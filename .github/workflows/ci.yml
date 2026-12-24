@@ -19,6 +19,7 @@ jobs:
       - run: npx -y -p typescript@5 tsc -p .
       - run: claude plugin test
       - run: node scripts/check-calls.mjs
+      - run: node scripts/check-links.mjs
       - run: for hook in scripts/hooks/*.py; do python3 "$hook" --test || exit 1; done
       - run: python3 scripts/hooks/block_private_text.py --files
       - run: node scripts/trace.mjs --test
