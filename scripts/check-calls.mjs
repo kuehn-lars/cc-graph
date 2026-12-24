@@ -34,7 +34,7 @@ for (const entry of [report.manifest, ...report.contents]) {
   }
 }
 
-// ponytail: regex scan, not a parser; a call built through a helper (spread argv) escapes it.
+// ponytail: regex scan, not a parser.
 const hooksDir = join(root, 'hooks')
 const sources = existsSync(hooksDir)
   ? readdirSync(hooksDir, { recursive: true }).filter(f => /\.[mc]?[jt]sx?$/.test(f)).map(f => join(hooksDir, f))
@@ -42,10 +42,9 @@ const sources = existsSync(hooksDir)
 for (const file of sources) {
   const src = readFileSync(file, 'utf8')
   const at = i => `${file}:${src.slice(0, i).split('\n').length}`
-  for (const m of src.matchAll(/\.process\.run\(\s*(\S)/g))
-    if (m[1] !== '[' && !/[\w$]/.test(m[1])) problems.push(`NFR-S4: ${at(m.index)}: process.run takes an argument list`)
-  for (const m of src.matchAll(/\.process\.run\(\s*\[\s*['"`](sh|bash|zsh|cmd|powershell|pwsh)['"`]/g))
-    problems.push(`NFR-S4: ${at(m.index)}: process.run through a shell (${m[1]})`)
+  // An allowlist, not a list of shells: `/bin/sh`, `env sh`, a variable or a command split in place would each get past one.
+  for (const m of src.matchAll(/\.process\.run\b(?!\(\s*(\[\s*(['"`])git\2\s*,\s*['"`]|editorArgs\())/g))
+    problems.push(`NFR-S4: ${at(m.index)}: process.run takes a git list written out at the call, or editorArgs(…)`)
   for (const m of src.matchAll(/\[\s*['"`]git['"`]\s*,\s*['"`]([^'"`]+)['"`](\s*,\s*['"`]--(name-status|numstat)['"`])?/g))
     if (!['rev-parse', 'status', 'grep'].includes(m[1]) && !(m[1] === 'diff' && m[2])) problems.push(`NFR-S5: ${at(m.index)}: git ${m[1]} is not read-only`)
   if (/['"`]git['"`]/.test(src) && !/GIT_OPTIONAL_LOCKS\s*:\s*['"`]0['"`]/.test(src))

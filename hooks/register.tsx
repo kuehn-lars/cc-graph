@@ -213,8 +213,8 @@ async function withLines($: Pick<CoreEngineInterface, 'process' | 'ui'>, top: st
   const out: ShellChange[] = []
   for (const c of changes) {
     if (!c.count || (c.change !== 'created' && c.change !== 'edited') || n++ >= MAX_COUNTS) { out.push(c); continue }
-    const argv = c.count!.untracked ? ['git', 'diff', '--numstat', '--no-index', '--', '/dev/null', c.count!.path] : ['git', 'diff', '--numstat', '--', c.count!.path]
-    const r = await $.process.run(argv, { cwd: top, ...GIT }).catch((err: unknown) => ($.ui.log(`git count dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), null))
+    const against = c.count.untracked ? ['--no-index', '--', '/dev/null'] : ['--']
+    const r = await $.process.run(['git', 'diff', '--numstat', ...against, c.count.path], { cwd: top, ...GIT }).catch((err: unknown) => ($.ui.log(`git count dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), null))
     const lines = r ? linesOf(r.stdout) : null // --no-index exits 1 when the file is not empty
     out.push(lines ? { ...c, ...lines } : c)
   }
