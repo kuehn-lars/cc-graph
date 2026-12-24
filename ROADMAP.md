@@ -61,7 +61,7 @@ Files that import a change but were never opened, and files a shell command chan
 
 ## v0.4 Why it did that
 
-Thinking excerpts linked to the files they led to, and the card with its three actions: mention, ask why, open.
+Thinking excerpts linked to the files they led to, and the card with its three actions: mention, ask why, open. The excerpts (F05) and `captureThinking` shipped early, in v0.3.1.
 
 **Exit gate:** every criterion of F05, F11 and F14 (`captureThinking`, `editorCommand`); NFR-P2 and S2; spike S2 recorded and the README says which models show thinking.
 
