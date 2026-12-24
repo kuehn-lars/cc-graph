@@ -2,7 +2,7 @@
 import type { Graph, Layout, Point } from '../../types'
 import { CANVAS, folderOf, seedPoint, startPoint } from './seed'
 
-const ITERATIONS = 200 // F09-R4
+const ITERATIONS = 120 // F09-R4 allows 200; past 120 the picture gains nothing and a pass takes longer (F09-AC3)
 const MAX_MOVE = 2 // F09-R4: units a node may move in one pass
 const REPEL = 40
 const SPRING = 0.02
