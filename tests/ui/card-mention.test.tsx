@@ -39,3 +39,18 @@ for (const surface of ['terminal', 'desktop'] as const)
     expect(filled).toHaveLength(1)
     expect(toasts).toEqual(["Couldn't add the file to the prompt."])
   })
+
+// No hook beneath answers `prompt.fill`, so the call rejects.
+for (const surface of ['terminal', 'desktop'] as const)
+  test(`F11-R2 when the fill of m rejects, the same toast says so and the reason goes to the debug log, on ${surface}`, async ($, on) => {
+    const { toasts } = ui(on)
+    const logs: { text: string; to?: string }[] = []
+    on('ui.log', (_$, e) => (logs.push({ text: e.text, to: e.to }), { value: undefined }))
+    seed(on, node('src/a.ts', 1))
+    await start($)
+    const pane = await mount($, surface)
+    await pane.press({ key: 'src/a.ts' })
+    await pane.press({ key: 'card-m' })
+    expect(toasts).toEqual(["Couldn't add the file to the prompt."])
+    expect(logs).toEqual([{ text: expect.stringMatching(/^mention failed: ./), to: 'debug' }])
+  })

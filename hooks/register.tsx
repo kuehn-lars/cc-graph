@@ -96,7 +96,8 @@ async function select($: StateDollar, path: string | null) {
 
 // F11-R2: the path goes in at the prompt's cursor; the person sends it.
 async function mention($: Pick<CoreEngineInterface, 'prompt' | 'ui'>, path: string) {
-  const { isFilled } = await $.prompt.fill({ text: ` @${path} `, mode: 'insert' })
+  const isFilled = await $.prompt.fill({ text: ` @${path} `, mode: 'insert' })
+    .then(r => r.isFilled, (err: unknown) => ($.ui.log(`mention failed: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), false))
   if (!isFilled) $.ui.toast("Couldn't add the file to the prompt.")
 }
 
