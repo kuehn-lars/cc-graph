@@ -133,7 +133,7 @@ for (const surface of DRAWN)
 
 test('F11-R1 a file only subagents touched does not claim to be in the conversation\'s context', async ($, on) => {
   const rows = await cardFor($, on, { graph: graphOf([node('src/a.ts', 1, { agents: ['a1'], mainLoop: false })]), agents: agent('a1', 'Explore', 'Find the callers') }, 'src/a.ts')
-  expect(rows![1]).toBe('in context · subagents only · ≈100 tokens · 10 lines')
+  expect(rows![1]).toBe('in context · subagent only · ≈100 tokens · 10 lines')
 })
 
 const thought = (turn: number, text: string, over: Partial<ThinkingNote> = {}): ThinkingNote => ({ turn, step: 0, text, chars: [...text].length, files: ['src/a.ts'], ...over })

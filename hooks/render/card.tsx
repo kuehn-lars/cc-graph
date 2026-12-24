@@ -26,7 +26,7 @@ const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? 
 /** What of the file is in context, a subagent's kept apart from the conversation's: `partly read · ≈100 tokens · first 10 lines`. */
 const stateSegs = (n: FileNode): Seg[] => [
   { text: STATE_WORD[n.state], color: STATE_TONE[n.state].key },
-  dim(`${solid(n.state) && !n.mainLoop ? ' · subagents only' : ''} · ${n.tokens === null ? 'size unknown' : `≈${plural(n.tokens, 'token')}`}${n.seen && ` · ${n.seen}`}`),
+  dim(`${solid(n.state) && !n.mainLoop ? ' · subagent only' : ''} · ${n.tokens === null ? 'size unknown' : `≈${plural(n.tokens, 'token')}`}${n.seen && ` · ${n.seen}`}`),
 ]
 
 /** `edited +3 −1 · changed by …`: the change and its reason; no change, nothing. */
