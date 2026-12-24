@@ -62,6 +62,13 @@ for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }
   if (/\b(performance|Date)\.now\(/.test(src) && !/\bbestUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without bestUnder (tests/bench/best.ts)`)
 }
 
+// People install on the version the documentation names, so it has to be the oldest one CI runs.
+const ci = join(root, '.github/workflows/ci.yml')
+const oldest = existsSync(ci) && readFileSync(ci, 'utf8').match(/claude: \['([\d.]+)'/)?.[1]
+for (const f of oldest ? ['README.md', 'docs/architecture.md', 'docs/non-functional-requirements.md'] : [])
+  for (const [version] of readFileSync(join(root, f), 'utf8').matchAll(/2\.1\.\d+/g))
+    if (version !== oldest) problems.push(`NFR-C1: ${f} names Claude Code ${version}, but the oldest version CI runs is ${oldest}`)
+
 for (const p of problems) console.error(p)
 console.log(`check-calls: ${problems.length} problem${problems.length === 1 ? '' : 's'}`)
 process.exit(problems.length ? 1 : 0)

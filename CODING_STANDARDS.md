@@ -29,4 +29,4 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 
 ## Mods API
 
-The committed `.claude-plugin/types/claude-code/index.d.ts` is the authority on events and methods. It is pinned to the version in `ci.yml`, and both move in one change.
+The committed `.claude-plugin/types/claude-code/index.d.ts` is the authority on events and methods. It is the newest version's: update it by starting `claude --plugin-dir .` in a clone, and never commit `claude-code-mcp`, which lists your connectors. What the oldest supported version lacks shows in CI.

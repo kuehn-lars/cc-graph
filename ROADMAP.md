@@ -79,7 +79,7 @@ Claude's own decisions drawn next to the files they shaped (opt-in), and a timel
 
 ## v1.0 Hardening and listing
 
-- Every NFR verified on the pinned version; every spec closed.
+- Every NFR verified on the oldest supported version and the newest; every spec closed.
 - README with a screenshot per surface, the install line, the supported Claude Code versions, the privacy section, and the `claude plugin validate` output for the release.
 - REL-Q2 answered; the plugin submitted to Anthropic's community catalog once `claude plugin validate .` reports no error and no warning at all.
 
@@ -115,4 +115,4 @@ These are [non-goals](https://github.com/kuehn-lars/cc-graph/issues/18): code in
 
 - Versions follow semver. Each milestone is a minor release (`0.1.0`, `0.2.0`, …); fixes are patches. Before 1.0 a release may change behaviour, and the CHANGELOG says how.
 - Every release bumps `version` in `plugin.json`, adds a CHANGELOG entry, and is tagged `cc-graph--v<version>` (`cc-graph--v0.1.0`) on its merge commit, by a GitHub release or `claude plugin tag --push`.
-- Every release names the Claude Code versions it was tested on. CI runs the pinned version and `latest`; moving the pin updates the committed types in the same change.
+- Every release names the Claude Code versions it was tested on. CI runs the oldest supported version and the newest, and both must pass.

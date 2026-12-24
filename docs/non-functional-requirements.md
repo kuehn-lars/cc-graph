@@ -50,7 +50,7 @@ CC Graph handles the most sensitive things in a session: file contents in tool r
 
 | ID | Requirement | Checked by | From |
 | --- | --- | --- | --- |
-| NFR-C1 | Works on Claude Code v2.1.287 or later in the terminal and v2.1.286 or later in the desktop app. CI runs the pinned tested version and the latest | CI matrix | v0.1 |
+| NFR-C1 | Works on Claude Code v2.1.295 or later. CI runs that oldest version and the newest, and both must pass | CI matrix; `check-calls.mjs`: the documented version is the one CI runs | v0.1 |
 | NFR-C2 | Draws the graph where the surface's element table has `Raster` (terminal) or `Svg` (desktop), and the list everywhere else. Surfaces that draw no mod output today (the VS Code chat panel, remote surfaces) still run every hook without error | UI tests looping over `terminal`, `desktop`, `vscode`, `mobile` | v0.1 |
 | NFR-C3 | In sessions where nothing draws (`claude -p`, the Agent SDK), hooks run without error and `/graph` answers with a short text summary instead of a pane | Event test with no surface attached | v0.1 |
 | NFR-C4 | Paths behave the same on macOS, Linux and Windows (I4) | Unit tests over path fixtures from each platform | v0.1 |

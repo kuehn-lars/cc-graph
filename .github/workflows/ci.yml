@@ -10,8 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        claude: ['2.1.296', 'latest'] # NFR-C1: the pinned tested version and the latest
-    continue-on-error: ${{ matrix.claude == 'latest' }}
+        claude: ['2.1.295', 'latest'] # NFR-C1: the oldest version the README promises, and the newest
     steps:
       - uses: actions/checkout@v4
       - run: curl -fsSL https://claude.ai/install.sh | bash -s ${{ matrix.claude }}

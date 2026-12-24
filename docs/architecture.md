@@ -20,7 +20,7 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 
 ## What the platform allows
 
-- The Mods API is early access and can change between releases. Mods need Claude Code v2.1.287 in the terminal and v2.1.286 in the desktop app.
+- The Mods API is early access and can change between releases. CC Graph needs Claude Code v2.1.295: older versions lack events it hooks or answer them differently.
 - Hooks run in every session that loads the plugin, but only the terminal and the desktop app's Code tab show what a mod draws.
 - `Raster` and `Image` exist only in the terminal; `Svg` on the desktop, VS Code and mobile; `Client` in the terminal and on the desktop. A `Client` module can't draw any of the other three, and neither `Raster` nor `Svg` takes clicks.
 - A `Button` hotkey is one digit or one lowercase letter.
