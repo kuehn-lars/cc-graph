@@ -56,6 +56,12 @@ const resetState = async ($: StateDollar) => {
 
 const setView = ($: StateDollar, view: 'list' | 'graph') => update($, VIEW, () => view)
 
+// F11-R2: the path goes in at the prompt's cursor; the person sends it.
+async function mention($: Pick<CoreEngineInterface, 'prompt' | 'ui'>, path: string) {
+  const { isFilled } = await $.prompt.fill({ text: ` @${path} `, mode: 'insert' })
+  if (!isFilled) $.ui.toast("Couldn't add the file to the prompt.")
+}
+
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
 const jobs: (() => Promise<void>)[] = []
@@ -483,6 +489,7 @@ export const register: Register = (on, options) => {
     const card = file && cardOf({
       graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], columns: e.props.bodyColumns,
       keys: [
+        { hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
         { hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
         { hotkey: 'x', label: 'Close', press: () => update($, SELECTED, () => null) },
       ],

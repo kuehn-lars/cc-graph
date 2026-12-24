@@ -16,7 +16,9 @@ read path (inside ui.render, reads only)                         render (pure): 
   $.ui.resolve(e) ──▶ element table ──────────────────────────────▶ table from $.ui.resolve(e) ──▶ tree
 ```
 
-Pressing `o` on the card also runs `$.process.run`, with the person's editor command (NFR-S4). Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
+A press of `m` on the card puts the selected path into the prompt (`$.prompt.fill`). A press of `o` starts the person's editor command (`$.process.run`, NFR-S4).
+
+Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
 
 ## What the platform allows
 

@@ -41,7 +41,8 @@
 | <kbd>g</kbd> | <samp>graph view</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
 | <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |
-| <kbd>o</kbd> | <samp>on a card: open the file in your editor at the changed line</samp> |
+| <kbd>m</kbd> | <samp>put the card's file into your prompt as `@path`, without sending it</samp> |
+| <kbd>o</kbd> | <samp>open the card's file in your editor, at the changed line</samp> |
 | <kbd>x</kbd> | <samp>close the card</samp> |
 | `maxNodes` = `60` | <samp>most files in the graph, in /config</samp> |
 | `importEdges` = `on` | <samp>show file imports, in /config</samp> |
