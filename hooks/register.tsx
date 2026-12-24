@@ -12,7 +12,7 @@ import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinkin
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
-import { editorArgs, whyNot } from './parse/editor'
+import { editorArgs, editorFailure } from './parse/editor'
 import { PATHSPECS, importPattern, importersOf } from './parse/grep'
 import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
@@ -349,7 +349,7 @@ async function hiddenNote($: StateDollar, hidden: boolean) {
 // F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
 async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
   const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, worktreeName(file)), file.line ?? 1), { timeoutMs: 10_000 })
-    .then(r => (r.exitCode === 0 ? null : whyNot(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => whyNot(messageOf(err)))
+    .then(r => (r.exitCode === 0 ? null : editorFailure(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => editorFailure(messageOf(err)))
   if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
 }
 

@@ -12,4 +12,4 @@ export function editorArgs(command: string, path: string, line: number): string[
 }
 
 /** F11-R7: why the editor did not open, in one line: the first one of `said` that has text, else `otherwise`. */
-export const whyNot = (said: string, otherwise = ''): string => said.split('\n').map(l => l.trim()).find(Boolean) ?? otherwise
+export const editorFailure = (said: string, otherwise = ''): string => said.split('\n').map(l => l.trim()).find(Boolean) ?? otherwise
