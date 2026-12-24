@@ -9,24 +9,9 @@ How the engineering skills should consume this repo's domain documentation when 
 - **`docs/architecture.md`**, and before changing state or a node **`docs/data-model.md`**
 - **`CODING_STANDARDS.md`** before changing `hooks/`, `tests/` or `fixtures/`
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
-
 ## Requirement IDs
 
 The code and docs cite requirements such as `F07-R6`. For a shipped spec, the numbered text is in the file its issue links to under Further Notes ("Every requirement and criterion as it shipped").
-
-## File structure
-
-This is a single-context repo:
-
-```
-/
-├── GLOSSARY.md
-├── docs/adr/
-│   ├── 0001-observation-only.md
-│   └── 0002-no-file-reads.md
-└── hooks/
-```
 
 ## Use the glossary's vocabulary
 
