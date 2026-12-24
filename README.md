@@ -79,8 +79,8 @@
 ```sh
 git config core.hooksPath .githooks # once per clone: no commits on main, no private text pushed
 claude --plugin-dir .          # run with the mod loaded (use a copy of fixtures/sample-app)
-npx -y -p typescript@5 tsc -p . && claude plugin test && node scripts/check-calls.mjs && node scripts/check-links.mjs
-node scripts/trace.mjs --check # every criterion of a closed spec has a test (needs gh, signed in)
+scripts/check.sh               # every check a pull request has to pass (needs gh, signed in)
+scripts/check.sh 2.1.295       # the same on the oldest supported version
 ```
 
 </details>

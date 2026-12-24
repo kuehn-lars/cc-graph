@@ -2,7 +2,7 @@ import reference from '../../fixtures/sessions/reference'
 import { expect, test } from 'claude-code/testing'
 import { beneath, seedGraph, turn } from '../events/kit'
 import { node } from '../ui/kit'
-import { bestUnder } from './best'
+import { expectUnder } from './best'
 
 // NFR-P1: 200 calls cycled from the reference session's recorded tool calls, each answered at once beneath the mod,
 // on a graph seeded with 60 nodes. Each call is paired with a baseline: the same call under a tool name the mod's
@@ -25,7 +25,7 @@ test('NFR-P1 a tool.call hook takes under 10 ms median and 50 ms at p99 with 60 
     await $.tool.call(input)
     return Date.now() - t
   }
-  expect(await bestUnder(1, async () => {
+  await expectUnder(1, async () => {
     const own: number[] = []
     for (let i = 0; i < 200; i++) {
       const c = recorded[i % recorded.length]!
@@ -34,5 +34,5 @@ test('NFR-P1 a tool.call hook takes under 10 ms median and 50 ms at p99 with 60 
       own.push((await timed(c.input)) - base)
     }
     return Math.max(quantile(own, 0.5) / 10, quantile(own, 0.99) / 50)
-  })).toBeLessThan(1)
+  }, 'the closest to its limit')
 })

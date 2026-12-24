@@ -1,6 +1,6 @@
 import thinking from '../../fixtures/sessions/thinking'
 import { expect, test } from 'claude-code/testing'
-import { bestUnder } from './best'
+import { expectUnder } from './best'
 
 // NFR-P2: a 2,000-chunk step through the mod's `turn.step` hook, DERIVED from the recorded thinking chunks of the
 // shown session, cycled (refs dropped: a ref is one step's only). The kit's own cost is in the time too, so the bound
@@ -14,12 +14,12 @@ test('NFR-P2 a 2,000-chunk step through the turn.step hook takes under 1 ms per 
     for (const c of chunks) yield c
     return step.result
   })
-  expect(await bestUnder(1, async () => {
+  await expectUnder(1, async () => {
     let n = 0
     const t = Date.now()
     for await (const _ of $.turn.step(step.input)) n++
     const perChunk = (Date.now() - t) / n
     expect(n).toBe(2000)
     return perChunk
-  })).toBeLessThan(1)
+  }, 'ms per chunk')
 })

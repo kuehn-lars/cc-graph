@@ -23,10 +23,10 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 
 - A test's name starts with the ID it proves: `test('F03-AC4 a compacted node read whole again is read', …)`. [`trace.mjs`]
 - A bug fix starts with a failing test, named after the criterion the bug broke.
-- Time comes from `mock.clock(on)` and layout from a fixed seed, except in benchmarks, which measure through `bestUnder`, because the suite's own load makes a fixed number of runs fail at random. [`check-calls.mjs`]
+- Time comes from `mock.clock(on)` and layout from a fixed seed, except in benchmarks, which measure through `expectUnder`, because the suite's own load makes a fixed number of runs fail at random. [`check-calls.mjs`]
 - Tool output in fixtures is captured from real runs in a copy of `fixtures/sample-app`, never typed by hand. A result no session returns by itself (a `staged` flag, an error) may be derived from a recording or the type, and the test says so.
 - Recordings hold nothing personal: record in a temporary folder and check the prose for connectors and account details.
 
 ## Mods API
 
-The committed `.claude-plugin/types/claude-code/index.d.ts` is the authority on events and methods. It is the newest version's: update it by starting `claude --plugin-dir .` in a clone, and never commit `claude-code-mcp`, which lists your connectors. What the oldest supported version lacks shows in CI.
+The committed `.claude-plugin/types/claude-code/index.d.ts` is the authority on events and methods. It is the newest version's: update it by starting `claude --plugin-dir .` interactively, because `-p` doesn't write it. What the oldest supported version lacks shows in CI.

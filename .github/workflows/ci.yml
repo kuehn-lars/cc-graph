@@ -1,5 +1,9 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 6 * * 1' # Mondays: a new Claude Code can break or slow the mod without a push here
 
 permissions:
   contents: read
@@ -15,10 +19,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: curl -fsSL https://claude.ai/install.sh | bash -s ${{ matrix.claude }}
       - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: npx -y -p typescript@5 tsc -p .
-      - run: claude plugin test
-      - run: node scripts/check-calls.mjs
-      - run: node scripts/check-links.mjs
-      - run: for hook in scripts/hooks/*.py; do python3 "$hook" --test || exit 1; done
-      - run: python3 scripts/hooks/block_private_text.py --files
-      - run: node scripts/trace.mjs --test
+      - run: scripts/check.sh
+
+  # What the ruleset of `main` requires. One name for all versions, so that raising the oldest one doesn't change the ruleset.
+  ci:
+    if: always()
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - run: test '${{ needs.check.result }}' = success
