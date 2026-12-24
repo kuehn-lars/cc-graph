@@ -18,7 +18,7 @@ import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
-import { absolute, normalize, worktreeOf } from './parse/path'
+import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
@@ -58,6 +58,10 @@ const resetState = async ($: StateDollar) => {
   searched.clear()
 }
 
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
+/** Why something was dropped or failed, where only a debug log shows it. */
+const debug = ($: Pick<CoreEngineInterface, 'ui'>, what: string, err: unknown) => $.ui.log(`${what}: ${messageOf(err)}`, { to: 'debug' })
+
 const setView = ($: StateDollar, view: 'list' | 'graph') => update($, VIEW, () => view)
 
 // F11: the press of `w` whose answer is still wanted, set before anything is awaited, so that a second press finds it. A move, `x` or a reset empties it, and the answer is dropped when it comes.
@@ -75,7 +79,7 @@ async function askWhy($: StateDollar & Pick<CoreEngineInterface, 'model' | 'ui'>
     try {
       result = await $.model.fork({ prompt: whyPrompt(file) })
     } catch (err) {
-      $.ui.log(`ask why failed: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+      debug($, 'ask why failed', err)
     }
     // No longer pending on this file: a reload put a new copy of the module in place, and that copy has given this answer up.
     if (asking === mine) await update($, WHY, now => (asking === mine && now?.pending && now.path === file.path ? settledWhy(file.path, result) : now ?? null))
@@ -97,7 +101,7 @@ async function select($: StateDollar, path: string | null) {
 // F11-R2: the path goes in at the prompt's cursor; the person sends it.
 async function mention($: Pick<CoreEngineInterface, 'prompt' | 'ui'>, path: string) {
   const isFilled = await $.prompt.fill({ text: ` @${path} `, mode: 'insert' })
-    .then(r => r.isFilled, (err: unknown) => ($.ui.log(`mention failed: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), false))
+    .then(r => r.isFilled, (err: unknown) => (debug($, 'mention failed', err), false))
   if (!isFilled) $.ui.toast("Couldn't add the file to the prompt.")
 }
 
@@ -110,7 +114,7 @@ function enqueue($: Pick<CoreEngineInterface, 'clock' | 'ui'>, job: () => Promis
   if (draining) return
   draining = true
   $.clock.after(QUEUE_DELAY_MS, async () => {
-    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch((err: unknown) => $.ui.log(`queued job dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }))
+    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch((err: unknown) => debug($, 'queued job dropped', err))
     draining = false
   })
 }
@@ -119,7 +123,7 @@ function enqueue($: Pick<CoreEngineInterface, 'clock' | 'ui'>, job: () => Promis
 const TIMED_OUT = 'Blind-spot search timed out'
 const gitJob = ($: StateDollar & Pick<CoreEngineInterface, 'ui'>, job: () => Promise<void>) => async () => {
   await job().catch(async (err: unknown) => {
-    $.ui.log(`git job dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+    debug($, 'git job dropped', err)
     await update($, NOTES, ns => ((ns ?? []).includes(TIMED_OUT) ? ns ?? [] : [...(ns ?? []), TIMED_OUT]))
   })
 }
@@ -259,7 +263,7 @@ async function withLines($: Pick<CoreEngineInterface, 'process' | 'ui'>, top: st
   for (const c of changes) {
     if (!c.count || (c.change !== 'created' && c.change !== 'edited') || n++ >= MAX_COUNTS) { out.push(c); continue }
     const against = c.count.untracked ? ['--no-index', '--', '/dev/null'] : ['--']
-    const r = await $.process.run(['git', 'diff', '--numstat', ...against, c.count.path], { cwd: top, ...GIT }).catch((err: unknown) => ($.ui.log(`git count dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), null))
+    const r = await $.process.run(['git', 'diff', '--numstat', ...against, c.count.path], { cwd: top, ...GIT }).catch((err: unknown) => (debug($, 'git count dropped', err), null))
     const lines = r ? linesOf(r.stdout) : null // --no-index exits 1 when the file is not empty
     out.push(lines ? { ...c, ...lines } : c)
   }
@@ -283,7 +287,7 @@ async function findRoot($: StateDollar & Pick<CoreEngineInterface, 'process'>) {
 const refreshQueued = new Set<string>()
 function queueRefresh($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'process' | 'ui'>, path: string) {
   const worktree = worktreeOf(path, cwd)
-  const dir = worktree ? `${cwd}/.claude/worktrees/${worktree}` : cwd
+  const dir = worktree ? worktreeDir(worktree, cwd) : cwd
   if (!root || refreshQueued.has(dir)) return
   refreshQueued.add(dir)
   enqueue($, gitJob($, async () => {
@@ -306,7 +310,7 @@ function queueImporters($: StateDollar & Pick<CoreEngineInterface, 'process' | '
 
 // F07-R6, R14, R16: what one `Bash` call did. An agent's call looks in its worktree first, and in the working tree if `git` cannot run there.
 async function shellJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui' | 'agent'>, e: { command: string; agentId?: string }, start?: string) {
-  const wt = e.agentId ? `${cwd}/.claude/worktrees/agent-${e.agentId}` : null
+  const wt = e.agentId ? worktreeDir(`agent-${e.agentId}`, cwd) : null
   const inWt = wt ? await status($, wt).catch(() => null) : null
   const dir = inWt ? wt! : cwd
   const now = inWt ?? (await status($))
@@ -345,7 +349,7 @@ async function hiddenNote($: StateDollar, hidden: boolean) {
 // F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
 async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
   const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, worktreeName(file)), file.line ?? 1), { timeoutMs: 10_000 })
-    .then(r => (r.exitCode === 0 ? null : whyNot(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => whyNot(err instanceof Error ? err.message : String(err)))
+    .then(r => (r.exitCode === 0 ? null : whyNot(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => whyNot(messageOf(err)))
   if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
 }
 
@@ -382,7 +386,7 @@ export const register: Register = (on, options) => {
         await hiddenNote($, !held?.length)
       }
     } catch (err) {
-      $.ui.log(`thinking note dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+      debug($, 'thinking note dropped', err)
     }
     return result
   })

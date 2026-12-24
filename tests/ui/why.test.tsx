@@ -1,14 +1,11 @@
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
-import type { FileNode, Graph } from '../../types'
+import type { FileNode } from '../../types'
 import { replay } from '../events/kit'
-import { mount, node, rowButtons, seedState, start, ui } from './kit'
+import { cardRows, graphOf, mount, node, rowButtons, seedState, start, ui } from './kit'
 
 const DRAWN = ['terminal', 'desktop'] as const
 const HEADING = 'Side answer, not added to the conversation'
-
-const graphOf = (nodes: FileNode[]): Graph =>
-  ({ seq: Math.max(...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], decisions: [], compactions: [] })
 
 /** The bottom hook of `$.model.fork`: every call waits until the test answers it, or makes it reject (a hook that throws leaves the call without an answer). */
 function forks(on: any) {
@@ -17,13 +14,6 @@ function forks(on: any) {
   return calls
 }
 const said = (text: string) => ({ isAnswered: true, text, usage: {} })
-
-/** The card's rows of text, top to bottom, without its keys; null where no card is drawn. */
-async function card(pane: any): Promise<string[] | null> {
-  const text = (el: any): string => (typeof el === 'string' ? el : el.children.map(text).join(''))
-  const drawn = await pane.find({ key: 'card' })
-  return drawn ? drawn.children.filter((c: any) => c.type === 'Text').map(text) : null
-}
 
 /** A pane over `src/a.ts` and `src/b.ts` with `src/a.ts` picked; `settle` lets everything under way run on, up to the forks the test has not answered. */
 async function open($: any, on: any, surface: 'terminal' | 'desktop' = 'terminal', a: Partial<FileNode> = {}) {
@@ -71,11 +61,11 @@ for (const surface of DRAWN)
     expect(calls).toHaveLength(0)
     expect(button.key).toBe('card-w')
     const { press } = await ask()
-    expect((await card(pane))!.slice(-2)).toEqual([HEADING, '  Waiting for the answer…'])
+    expect((await cardRows(pane))!.slice(-2)).toEqual([HEADING, '  Waiting for the answer…'])
     calls[0]!.answer(said('To see how the limiter is configured.'))
     await press
     expect(calls).toHaveLength(1)
-    expect((await card(pane))!.slice(-2)).toEqual([HEADING, '  To see how the limiter is configured.'])
+    expect((await cardRows(pane))!.slice(-2)).toEqual([HEADING, '  To see how the limiter is configured.'])
   })
 
 for (const [turns, when] of [[{ firstTurn: 3, lastTurn: 3 }, 'in turn 3'], [{ firstTurn: 1, lastTurn: 4 }, 'between turns 1 and 4']] as const)
@@ -127,7 +117,7 @@ for (const [reason, words] of [
       const { press } = await o.ask()
       o.calls[0]!.answer({ isAnswered: false, ...reason })
       await press
-      expect((await card(o.pane))!.slice(-2)).toEqual([HEADING, `  ${words}`])
+      expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, `  ${words}`])
     })
 
 test('F11-AC7 an answer of nothing but spaces counts as empty', async ($, on) => {
@@ -135,7 +125,7 @@ test('F11-AC7 an answer of nothing but spaces counts as empty', async ($, on) =>
   const { press } = await o.ask()
   o.calls[0]!.answer(said(' \n'))
   await press
-  expect((await card(o.pane))!.at(-1)).toBe('  The answer was empty.')
+  expect((await cardRows(o.pane))!.at(-1)).toBe('  The answer was empty.')
 })
 
 for (const surface of DRAWN)
@@ -147,13 +137,13 @@ for (const surface of DRAWN)
     await second
     o.calls[0]!.answer(said('First.'))
     await press
-    expect((await card(o.pane))!.at(-1)).toBe('  First.')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  First.')
     const { press: again } = await o.ask()
     expect(o.calls).toHaveLength(2)
-    expect((await card(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
     o.calls[1]!.answer(said('Second.'))
     await again
-    expect((await card(o.pane))!.at(-1)).toBe('  Second.')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  Second.')
   })
 
 test('F11-AC6 two presses before the first write of why has landed make one call', async ($, on) => {
@@ -167,7 +157,7 @@ test('F11-AC6 two presses before the first write of why has landed make one call
   await second
   o.calls[0]!.answer(said('Once.'))
   await press
-  expect((await card(o.pane))!.at(-1)).toBe('  Once.')
+  expect((await cardRows(o.pane))!.at(-1)).toBe('  Once.')
 })
 
 const PENDING = { path: 'src/a.ts', pending: true, text: null, failure: null }
@@ -181,10 +171,10 @@ for (const surface of DRAWN)
     expect(o.why).toEqual([PENDING, null])
     o.calls[0]!.answer(said(LATE))
     await press
-    expect((await card(o.pane))![0]).toBe('src/b.ts')
-    expect(await card(o.pane)).not.toContain(HEADING)
+    expect((await cardRows(o.pane))![0]).toBe('src/b.ts')
+    expect(await cardRows(o.pane)).not.toContain(HEADING)
     await o.pane.press({ key: 'src/a.ts' })
-    expect(await card(o.pane)).not.toContain(HEADING)
+    expect(await cardRows(o.pane)).not.toContain(HEADING)
     expect(o.why.at(-1)).toBeNull()
   })
 
@@ -193,15 +183,15 @@ for (const surface of DRAWN)
     const o = await open($, on, surface)
     const presses = [(await o.ask()).press]
     for (const key of ['src/b.ts', 'src/a.ts']) await o.pane.press({ key })
-    expect(await card(o.pane)).not.toContain(HEADING)
+    expect(await cardRows(o.pane)).not.toContain(HEADING)
     presses.push((await o.ask()).press)
     expect(o.calls).toHaveLength(2)
     o.calls[0]!.answer(said(LATE))
     await presses[0]
-    expect((await card(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
     o.calls[1]!.answer(said('The second answer.'))
     await presses[1]
-    expect((await card(o.pane))!.slice(-2)).toEqual([HEADING, '  The second answer.'])
+    expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, '  The second answer.'])
   })
 
 test('F11-AC8 the first answer comes after the second: the second stays', async ($, on) => {
@@ -213,7 +203,7 @@ test('F11-AC8 the first answer comes after the second: the second stays', async 
   await second
   o.calls[0]!.answer(said(LATE))
   await first
-  expect((await card(o.pane))!.slice(-2)).toEqual([HEADING, '  The second answer.'])
+  expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, '  The second answer.'])
 })
 
 for (const surface of DRAWN)
@@ -226,10 +216,10 @@ for (const surface of DRAWN)
     const { press: again } = await o.ask()
     o.calls[0]!.answer(said(LATE))
     await press
-    expect((await card(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
     o.calls[1]!.answer(said('The second answer.'))
     await again
-    expect((await card(o.pane))!.at(-1)).toBe('  The second answer.')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  The second answer.')
   })
 
 test('F11-AC8 an answer already there goes with its file, and stays when the same file is picked again', async ($, on) => {
@@ -238,7 +228,7 @@ test('F11-AC8 an answer already there goes with its file, and stays when the sam
   o.calls[0]!.answer(said('Because of the limiter.'))
   await press
   await o.pane.press({ key: 'src/a.ts' })
-  expect((await card(o.pane))!.at(-1)).toBe('  Because of the limiter.')
+  expect((await cardRows(o.pane))!.at(-1)).toBe('  Because of the limiter.')
   await o.pane.press({ key: 'src/b.ts' })
   expect(o.why.at(-1)).toBeNull()
 })
@@ -255,7 +245,7 @@ test('F11-AC8 the selection moves before the first write of why has landed, and 
   expect(o.calls).toHaveLength(0) // nobody is left to read the answer, so the model is not asked
   expect(o.why.at(-1)).toBeNull()
   await o.pane.press({ key: 'src/a.ts' })
-  expect(await card(o.pane)).not.toContain(HEADING)
+  expect(await cardRows(o.pane)).not.toContain(HEADING)
 })
 
 test('F11-AC8 the selection moves while the answer is being written, and the clear lands first: the answer is dropped', async ($, on) => {
@@ -281,11 +271,11 @@ test('F11-AC8 w on src/b.ts while the answer for src/a.ts is still being cleared
   const { press: second } = await o.ask()
   expect(o.held).toHaveLength(2)
   await land(1)
-  expect((await card(o.pane))!.slice(-2)).toEqual([HEADING, '  Waiting for the answer…'])
+  expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, '  Waiting for the answer…'])
   o.calls[0]!.answer(said(LATE))
   o.calls[1]!.answer(said('Because of a.ts.'))
   await Promise.all([first, move, second])
-  expect((await card(o.pane))!.slice(-2)).toEqual([HEADING, '  Because of a.ts.'])
+  expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, '  Because of a.ts.'])
 })
 
 for (const source of ['clear', 'resume', 'fork'] as const)
@@ -299,12 +289,12 @@ for (const source of ['clear', 'resume', 'fork'] as const)
     await press
     expect(o.why.at(-1)).toBeNull()
     await o.pane.press({ key: 'src/a.ts' })
-    expect(await card(o.pane)).not.toContain(HEADING)
+    expect(await cardRows(o.pane)).not.toContain(HEADING)
     const { press: again } = await o.ask() // the dropped answer does not keep w from asking
     expect(o.calls).toHaveLength(2)
     o.calls[1]!.answer(said('Fresh.'))
     await again
-    expect((await card(o.pane))!.at(-1)).toBe('  Fresh.')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  Fresh.')
   })
 
 test('F11-R4 a reset before the first write of why has landed, and the reset lands first: why ends empty and the model is not asked', async ($, on) => {
@@ -327,12 +317,12 @@ for (const surface of DRAWN)
     const { press } = await o.ask()
     o.calls[0]!.reject(new Error('malformed request'))
     await press
-    expect((await card(o.pane))!.slice(-2)).toEqual([HEADING, '  The request failed.'])
+    expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, '  The request failed.'])
     const { press: again } = await o.ask()
     expect(o.calls).toHaveLength(2)
     o.calls[1]!.answer(said('Because.'))
     await again
-    expect((await card(o.pane))!.at(-1)).toBe('  Because.')
+    expect((await cardRows(o.pane))!.at(-1)).toBe('  Because.')
   })
 
 test('F11-R4 closing the pane keeps the answer: one that arrives meanwhile is there when it opens again', async ($, on) => {
@@ -341,7 +331,7 @@ test('F11-R4 closing the pane keeps the answer: one that arrives meanwhile is th
   await o.pane.unmount()
   o.calls[0]!.answer(said('Because of the limiter.'))
   await press
-  expect((await card(await mount($, 'terminal')))!.slice(-2)).toEqual([HEADING, '  Because of the limiter.'])
+  expect((await cardRows(await mount($, 'terminal')))!.slice(-2)).toEqual([HEADING, '  Because of the limiter.'])
 })
 
 // A reload puts a new copy of the module in place, which knows nothing of the press; `$.state` outlives it.
@@ -355,23 +345,23 @@ for (const surface of DRAWN)
     on('state.set', (_$: any, e: any, next: any) => (e.key === 'why' && (left = null), next(e)))
     await start($)
     const pane = await mount($, surface)
-    expect((await card(pane))!.slice(-2)).toEqual([HEADING, '  The request was stopped.'])
+    expect((await cardRows(pane))!.slice(-2)).toEqual([HEADING, '  The request was stopped.'])
     const press = pane.press({ key: 'card-w' })
     await clock.settle()
     expect(calls).toHaveLength(1)
     calls[0]!.answer(said('Because.'))
     await press
-    expect((await card(pane))!.at(-1)).toBe('  Because.')
+    expect((await cardRows(pane))!.at(-1)).toBe('  Because.')
   })
 
 test('F11-R4 a session.start while this copy waits for an answer leaves it: the answer shows', async ($, on) => {
   const o = await open($, on)
   const { press } = await o.ask()
   await start($)
-  expect((await card(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
+  expect((await cardRows(o.pane))!.at(-1)).toBe('  Waiting for the answer…')
   o.calls[0]!.answer(said('Because.'))
   await press
-  expect((await card(o.pane))!.at(-1)).toBe('  Because.')
+  expect((await cardRows(o.pane))!.at(-1)).toBe('  Because.')
 })
 
 for (const [what, now] of [
@@ -414,7 +404,7 @@ for (const surface of DRAWN)
     expect(files.length).toBeGreaterThan(5)
     for (const key of files) {
       await pane.press({ key })
-      expect((await card(pane))![0]).toBe(key)
+      expect((await cardRows(pane))![0]).toBe(key)
     }
     expect(await pane.find({ key: 'card-w' })).toBeDefined()
     await pane.press({ key: 'card-x' })
@@ -430,7 +420,7 @@ for (const columns of [24, 40, 64])
     await start($)
     const rows = async () => {
       const pane = await mount($, 'terminal', columns, 60)
-      const drawn = [(await pane.find({ type: 'Raster' })).props.rows, await card(pane)] as const
+      const drawn = [(await pane.find({ type: 'Raster' })).props.rows, await cardRows(pane)] as const
       await pane.unmount()
       return drawn
     }
@@ -453,6 +443,6 @@ for (const [answer, rows] of [
     ui(on)
     seedState(on, { graph: graphOf([node('src/a.ts', 1)]), selected: 'src/a.ts', why: { path: 'src/a.ts', pending: false, text: answer, failure: null } })
     await start($)
-    const drawn = (await card(await mount($, 'terminal', 24)))!
+    const drawn = (await cardRows(await mount($, 'terminal', 24)))!
     expect(drawn.slice(drawn.findIndex(r => r.startsWith('  ')))).toEqual(rows.map(r => `  ${r}`))
   })

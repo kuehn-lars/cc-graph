@@ -1,7 +1,7 @@
 import subagents from '../../fixtures/sessions/subagents'
 import { expect, test } from 'claude-code/testing'
-import type { FileNode, Graph } from '../../types'
-import { mount, node, seedState, start, ui } from './kit'
+import type { FileNode } from '../../types'
+import { graphOf, mount, node, seedState, start, ui } from './kit'
 
 const DRAWN = ['terminal', 'desktop'] as const
 
@@ -22,8 +22,7 @@ function editor(on: any, answer: Result = exits(0)) {
 /** Mounts the pane of a session in `/w` with `file` selected, and presses `o`. */
 async function pressO($: any, on: any, file: FileNode, surface: 'terminal' | 'desktop' = 'terminal') {
   const { toasts } = ui(on)
-  const graph: Graph = { seq: 1, files: { [file.path]: file }, edges: [], decisions: [], compactions: [] }
-  seedState(on, { graph, selected: file.path })
+  seedState(on, { graph: graphOf([file]), selected: file.path })
   await start($)
   await (await mount($, surface)).press({ key: 'card-o' })
   return toasts

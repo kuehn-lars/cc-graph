@@ -1,19 +1,11 @@
 import { expect, test } from 'claude-code/testing'
-import type { Edge, FileNode, Graph, ThinkingNote } from '../../types'
-import { mount, node, seedState, start, ui, writes } from './kit'
+import type { Edge, FileNode, ThinkingNote } from '../../types'
+import { cardRows, graphOf, mount, node, seedState, start, ui, writes } from './kit'
 
 const DRAWN = ['terminal', 'desktop'] as const
 
 const imports = (from: string, to: string, over: Partial<Edge> = {}): Edge => ({ from, to, kind: 'import', blind: false, guessed: false, ...over })
-const graphOf = (nodes: FileNode[], edges: Edge[] = []): Graph =>
-  ({ seq: Math.max(...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges, decisions: [], compactions: [] })
 
-/** The card's rows of text, top to bottom, without its keys; null where no card is drawn. */
-async function cardOf(pane: any): Promise<string[] | null> {
-  const card = await pane.find({ key: 'card' })
-  const text = (el: any): string => (typeof el === 'string' ? el : el.children.map(text).join(''))
-  return card ? card.children.filter((c: any) => c.type === 'Text').map(text) : null
-}
 /** The rows under the heading `title`, up to the next one: the indented ones. */
 const under = (rows: string[] | null, title: string) => {
   const at = rows!.findIndex(r => r.startsWith(title)) + 1
@@ -27,9 +19,9 @@ for (const surface of DRAWN)
     seedState(on, { graph: graphOf([node('src/auth/login.ts', 2), node('src/api/users.ts', 1, { state: 'ghost', tokens: null, seen: '' })], [imports('src/api/users.ts', 'src/auth/login.ts')]) })
     await start($)
     const pane = await mount($, surface)
-    expect(await cardOf(pane)).toBeNull()
+    expect(await cardRows(pane)).toBeNull()
     await pane.press({ key: 'src/auth/login.ts' })
-    expect(under(await cardOf(pane), 'Imported by')).toEqual(['src/api/users.ts (never opened)'])
+    expect(under(await cardRows(pane), 'Imported by')).toEqual(['src/api/users.ts (never opened)'])
   })
 
 /** The Button of the card that `hotkey` presses. */
@@ -44,11 +36,11 @@ for (const surface of DRAWN)
     const pane = await mount($, surface)
     expect(await key(pane, 'x')).toBeUndefined()
     await pane.press({ key: 'src/a.ts' })
-    expect(await cardOf(pane)).toContain('src/a.ts')
+    expect(await cardRows(pane)).toContain('src/a.ts')
     expect((await key(pane, 'x')).props.label).toBe('Close')
     await pane.press({ key: (await key(pane, 'x')).key })
     expect(seen).toEqual([{ key: 'selected', value: 'src/a.ts' }, { key: 'selected', value: null }])
-    expect(await cardOf(pane)).toBeNull()
+    expect(await cardRows(pane)).toBeNull()
     expect(await key(pane, 'x')).toBeUndefined()
   })
 
@@ -59,10 +51,10 @@ test('F11-AC10 a selection whose file has left the graph draws no card and no x,
   await start($)
   const pane = await mount($, 'terminal')
   for (const type of ['Raster', 'Button']) expect(await pane.find({ type })).toBeDefined()
-  expect([await cardOf(pane), await key(pane, 'x')]).toEqual([null, undefined])
+  expect([await cardRows(pane), await key(pane, 'x')]).toEqual([null, undefined])
   values.view = 'list'
   const list = await mount($, 'desktop')
-  expect([await cardOf(list), await key(list, 'x')]).toEqual([null, undefined])
+  expect([await cardRows(list), await key(list, 'x')]).toEqual([null, undefined])
 })
 
 /** The card's rows with `state` seeded and the file `path` selected. */
@@ -70,7 +62,7 @@ async function cardFor($: any, on: any, state: Record<string, unknown>, path: st
   ui(on)
   seedState(on, { selected: path, ...state })
   await start($)
-  return cardOf(await mount($, surface, columns, 40))
+  return cardRows(await mount($, surface, columns, 40))
 }
 
 const npm = 'changed by `npm install left-pad`'
@@ -121,7 +113,7 @@ test('F11-R1 a card too tall to leave the graph its rows draws the list beneath 
   seedState(on, { view: 'graph', selected: 'src/a.ts', graph: importedBy(30) })
   await start($)
   const pane = await mount($, 'terminal', 64, 40)
-  expect(under(await cardOf(pane), 'Imported by')).toHaveLength(30)
+  expect(under(await cardRows(pane), 'Imported by')).toHaveLength(30)
   expect(await pane.find({ type: 'Raster' })).toBeUndefined()
   expect(await pane.find({ type: 'Text', text: 'Graph needs a taller pane' })).toBeDefined()
 })
@@ -275,11 +267,11 @@ test('NFR-A3 the card says the same beside the list as beside the graph', async 
   await start($)
   const graph = await mount($, 'terminal', 64, 60)
   expect(await graph.find({ type: 'Raster' })).toBeDefined()
-  const rows = await cardOf(graph)
+  const rows = await cardRows(graph)
   await graph.unmount()
   values.view = 'list'
   const list = await mount($, 'terminal', 64, 60)
   expect(await list.find({ type: 'Raster' })).toBeUndefined()
   expect(rows!.length).toBeGreaterThan(12)
-  expect(await cardOf(list)).toEqual(rows)
+  expect(await cardRows(list)).toEqual(rows)
 })

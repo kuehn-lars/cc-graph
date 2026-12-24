@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { copies } from './copies.mjs'
 import { forkCalls } from './fork-calls.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
 import { refusedRuns } from './process-runs.mjs'
@@ -52,6 +53,7 @@ for (const { file, src } of sources) {
 for (const at of refusedRuns(sources)) problems.push(`NFR-S4: ${at}: process.run takes a git list written out at the call, or editorArgs(…)`)
 const forks = forkCalls(sources)
 if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
+for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')

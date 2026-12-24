@@ -18,6 +18,7 @@ export function tail(s: string, max: number) {
 
 /** A run of a line in one colour (a theme key, `undefined` for the text colour), dimmed or bold. */
 export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean }
+export const dim = (text: string): Seg => ({ text, dim: true })
 
 /** F09-R21: the segments of a line cut from its end to `columns` and closed by a dimmed "…"; a memory path may hold wide characters, so each counts its columns. */
 export function cutSegs(segs: Seg[], columns: number): Seg[] {

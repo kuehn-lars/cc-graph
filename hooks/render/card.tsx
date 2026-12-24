@@ -6,7 +6,7 @@ import { segLine } from './graph'
 import { CHANGE_WORD, STATE_WORD } from './legend'
 import { badge, fit, fitPath } from './list'
 import { CHANGE_TONE, STATE_TONE, TONE, solid } from './palette'
-import { cols, wrapSegs, type Seg } from './width'
+import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
@@ -22,8 +22,6 @@ const KEY_GAP = 2, KEY_COLUMNS = 3
 
 /** A heading and its entries, one row each; nothing without entries. */
 const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
-
-const dim = (text: string): Seg => ({ text, dim: true })
 
 /** What of the file is in context, a subagent's kept apart from the conversation's: `partly read · ≈100 tokens · first 10 lines`. */
 const stateSegs = (n: FileNode): Seg[] => [
