@@ -23,6 +23,8 @@ run node scripts/check-calls.mjs
 run node scripts/check-links.mjs
 for hook in scripts/hooks/*.py; do run python3 "$hook" --test; done
 run python3 scripts/hooks/block_private_text.py --files
+# Claude Code writes these two for each machine and nothing here needs them. Fails on, and prints, a tracked one.
+run sh -c '! git ls-files .claude-plugin/types/claude-code-mcp .claude-plugin/types/claude-code-tools | grep .'
 run node scripts/trace.mjs --test
 # CI has a workflow for this one, which knows what the pull request closes.
 [ -n "$CI" ] || run node scripts/trace.mjs --check
