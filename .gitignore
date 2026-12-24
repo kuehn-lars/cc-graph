@@ -3,6 +3,10 @@
 .claude/worktrees/
 .claude/scheduled_tasks.lock
 
+# Written by Claude Code for each machine; only types/claude-code is needed
+.claude-plugin/types/claude-code-mcp/
+.claude-plugin/types/claude-code-tools/
+
 # macOS
 .DS_Store
 
