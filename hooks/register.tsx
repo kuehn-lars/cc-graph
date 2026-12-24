@@ -1,20 +1,23 @@
 import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
+import type { FileNode } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
 import { together } from './model/batch'
 import { evict } from './model/evict'
 import { loaded, refreshed, sized } from './model/memory'
+import { changedIn } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
+import { editorArgs, whyNot } from './parse/editor'
 import { PATHSPECS, importPattern, importersOf } from './parse/grep'
 import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
-import { normalize, worktreeOf } from './parse/path'
+import { absolute, normalize, worktreeOf } from './parse/path'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
@@ -283,6 +286,8 @@ let importEdges = true
 let blindSpots = true
 // F05-R5, F14-R2: read once; off, no `turn.step` hook and no Thinking section.
 let captureThinking = true
+// F14-R2, R4: read once; empty means the default.
+let editorCommand = ''
 // F05-R4: the newest notes kept.
 const MAX_THINKING = 20
 
@@ -292,11 +297,19 @@ async function hiddenNote($: StateDollar, hidden: boolean) {
   if (withHiddenNote(notes, hidden) !== notes) await update($, NOTES, ns => withHiddenNote(ns ?? [], hidden))
 }
 
+// F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
+async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
+  const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, changedIn(file)), file.line ?? 1), { timeoutMs: 10_000 })
+    .then(r => (r.exitCode === 0 ? null : whyNot(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => whyNot(err instanceof Error ? err.message : String(err)))
+  if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
+}
+
 export const register: Register = (on, options) => {
   maxNodes = Math.min(200, Math.max(20, Number(options.maxNodes ?? 60)))
   importEdges = options.importEdges !== false
   blindSpots = options.blindSpots !== false
   captureThinking = options.captureThinking !== false
+  editorCommand = String(options.editorCommand ?? '')
 
   // F05-R1, R5, R7, R10, F14-R2: off, no hook at all. On, every chunk passes as it came and the stream's result is returned;
   // a stream that rejects or is closed passes that on, and stores nothing. Recording sits in a `try`, so it never costs a chunk.
@@ -470,6 +483,7 @@ export const register: Register = (on, options) => {
     const card = file && cardOf({
       graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], columns: e.props.bodyColumns,
       keys: [
+        { hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
         { hotkey: 'x', label: 'Close', press: () => update($, SELECTED, () => null) },
       ],
     })
