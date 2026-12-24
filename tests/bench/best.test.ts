@@ -9,6 +9,7 @@ test('a speed test passes on its first run under the limit, whatever came before
 
 test('a speed test that never gets under its limit says how its runs spread', async () => {
   const runs = [105, 103, 104]
-  const failure = await expectUnder(100, () => runs.shift() ?? 104, 'a pass', 20).catch((err: Error) => err.message)
-  expect(failure).toMatch(/^a pass took 103, and the limit is 100\. \d+ runs: median 104, slowest 105\./)
+  let clock = 0 // each run takes 25 of the 60 seconds, so the third is the last
+  const failure = await expectUnder(100, () => ((clock += 25_000), runs.shift()!), 'a pass', () => clock).catch((err: Error) => err.message)
+  expect(failure).toMatch(/^a pass took 103, and the limit is 100\. 3 runs: median 104, slowest 105\./)
 })
