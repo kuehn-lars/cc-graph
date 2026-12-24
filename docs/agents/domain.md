@@ -11,6 +11,10 @@ How the engineering skills should consume this repo's domain documentation when 
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
 
+## Requirement IDs
+
+The code and docs cite requirements such as `F07-R6`. For a shipped spec, the numbered text is in the file its issue links to under Further Notes ("Every requirement and criterion as it shipped").
+
 ## File structure
 
 This is a single-context repo:

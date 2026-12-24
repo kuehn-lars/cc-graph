@@ -18,7 +18,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 
 ## `$.state` contract
 
-[`types/index.d.ts`](../types/index.d.ts) declares the contract, with a comment on every field; `plugin.json` names it under `types`, and `claude plugin validate` holds every key the module reads or writes to it. Every value is plain JSON. Each key is written on its own, so a key press never rewrites the graph and a layout pass never rewrites anything but positions.
+[`types/index.d.ts`](../types/index.d.ts) declares the contract; `plugin.json` names it under `types`, and `claude plugin validate` holds every key the module reads or writes to it. Every value is plain JSON. Each key is written on its own, so a key press never rewrites the graph and a layout pass never rewrites anything but positions.
 
 ## Node states
 
