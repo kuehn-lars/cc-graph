@@ -16,7 +16,7 @@ read path (inside ui.render, reads only)                         render (pure): 
   $.ui.resolve(e) ──▶ element table ──────────────────────────────▶ table from $.ui.resolve(e) ──▶ tree
 ```
 
-Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
+A press writes a UI key, and `w` also asks the model one question, the only call that leaves the machine (NFR-S6). Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
 
 ## What the platform allows
 

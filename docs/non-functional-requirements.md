@@ -23,14 +23,14 @@ CC Graph handles the most sensitive things in a session: file contents in tool r
 | --- | --- | --- | --- |
 | NFR-S1 | The hooks module calls only these `$` methods: `$.agent.list`, `$.clock.after`, `$.clock.now`, `$.command.register`, `$.model.fork`, `$.process.run`, `$.prompt.fill`, `$.session.cwd`, `$.session.surfaces`, `$.session.usage`, `$.state.get`, `$.state.set`, `$.tool.register`, `$.ui.blit`, `$.ui.log` (only with `{ to: 'debug' }`), `$.ui.open`, `$.ui.resolve`, `$.ui.toast`. In particular no `$.http`, `$.store`, `$.fs`, `$.env` or `$.session.send` | `check-calls.mjs`: the `calls:` line of `claude plugin validate --json` is a subset of the allowlist | v0.1 |
 | NFR-S2 | Thinking text and file contents are never written anywhere but `$.state`, and thinking is cut to 400 characters a note | NFR-S1 plus F05-AC3 | v0.4 |
-| NFR-S3 | No telemetry: no hook on `telemetry.*`, and no data leaves through any `$` call | `check-calls.mjs` reads the `hooks:` line | v0.1 |
+| NFR-S3 | No telemetry: no hook on `telemetry.*`, and no data leaves through any `$` call but the question of an "Ask why" press (NFR-S6) | `check-calls.mjs` reads the `hooks:` line | v0.1 |
 | NFR-S4 | `$.process.run` runs only `git` and the person's configured editor command, always as an argument list, never through a shell. Values substituted into the editor command never split into extra arguments | Source scan for `process.run` call sites; F14-AC6 | v0.3 |
 | NFR-S5 | `git` runs read-only: `rev-parse`, `status`, `grep`, `diff --name-status`, `diff --numstat`, with `GIT_OPTIONAL_LOCKS=0` so it never takes the index lock. (Claude Code also runs `git` from mods with repository hooks off.) | Source scan of the `git` argument lists | v0.3 |
 | NFR-S6 | `$.model.fork` is called only from the "Ask why" press handler; no other model call exists. `$.session.usage` is never called with `breakdown: 'full'`, which sends one token-count request per file | Source scan; F11-AC4; F04-AC3 | v0.1 |
 
 ### Threat model
 
-- **What CC Graph could leak.** Paths, search hits, excerpts of thinking. NFR-S1 leaves it no channel off the machine and no disk to write to.
+- **What CC Graph could leak.** Paths, search hits, excerpts of thinking. NFR-S1 leaves it no disk to write to and one channel off the machine: the question an "Ask why" press sends to Claude, which names the selected file and its turns.
 - **Other installed mods.** Any plugin can read another's `$.state` values. That exposes nothing new: any mod can already hook `tool.call` and `turn.step` and see the same data first-hand.
 - **Commands it runs.** Only read-only `git` and the editor command the person configured, by argument list (NFR-S4, NFR-S5). File paths come from tool results and could be crafted by a repository; substituting a path never creates a new argument, and `git` receives paths after `--`.
 - **What people can verify.** `claude plugin validate` on a clone prints every event CC Graph hooks and every `$` method it calls, before installing. The README shows that list.

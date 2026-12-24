@@ -1,4 +1,5 @@
 import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
+import type { FileNode } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
@@ -7,6 +8,7 @@ import { evict } from './model/evict'
 import { loaded, refreshed, sized } from './model/memory'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
+import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
 import { PATHSPECS, importPattern, importersOf } from './parse/grep'
@@ -35,6 +37,7 @@ const MEMORY = { plugin: 'cc-graph', key: 'memory' } as const
 const NOTES = { plugin: 'cc-graph', key: 'notes' } as const
 const LAYOUT = { plugin: 'cc-graph', key: 'layout' } as const
 const THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
+const WHY = { plugin: 'cc-graph', key: 'why' } as const
 
 // F03-R7: every key but `view` back to its empty value; each later feature adds its key here (the scan wants literal refs, so no table).
 const resetState = async ($: StateDollar) => {
@@ -47,11 +50,47 @@ const resetState = async ($: StateDollar) => {
   await update($, NOTES, () => [])
   await update($, LAYOUT, () => ({}))
   await update($, THINKING, () => []) // F05-R11
+  asking = null
+  await update($, WHY, () => null)
   named.clear()
   searched.clear()
 }
 
 const setView = ($: StateDollar, view: 'list' | 'graph') => update($, VIEW, () => view)
+
+// F11: the press of `w` whose answer is still wanted, set before anything is awaited, so that a second press finds it. A move, `x` or a reset empties it, and the answer is dropped when it comes.
+// `update` runs its function again after another write got in between, so each write of `why` asks there whose turn it is.
+let asking: object | null = null
+
+/** `w`: asks Claude, outside the conversation, why it touched a file. The only model call there is (NFR-S6). */
+async function askWhy($: StateDollar & Pick<CoreEngineInterface, 'model' | 'ui'>, file: FileNode) {
+  if (asking) return
+  const mine = (asking = {})
+  try {
+    await update($, WHY, now => (asking === mine ? pendingWhy(file.path) : now ?? null))
+    if (asking !== mine) return
+    let result = null
+    try {
+      result = await $.model.fork({ prompt: whyPrompt(file) })
+    } catch (err) {
+      $.ui.log(`ask why failed: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+    }
+    // No longer pending on this file: a reload put a new copy of the module in place, and that copy has given this answer up.
+    if (asking === mine) await update($, WHY, now => (asking === mine && now?.pending && now.path === file.path ? settledWhy(file.path, result) : now ?? null))
+  } finally {
+    if (asking === mine) asking = null
+  }
+}
+
+/** Picks a file, or closes the card (null). A side answer belongs to one pick, so a move drops it, there or on its way; the same file picked again is no move. */
+async function select($: StateDollar, path: string | null) {
+  let before: string | null = null
+  await update($, SELECTED, now => ((before = now ?? null), path))
+  if (before === path) return
+  const wasAsking = asking !== null // its first write may not have landed, so `why` can't tell
+  asking = null
+  if (wasAsking || (await read($, WHY))) await update($, WHY, now => (asking ? now ?? null : null)) // a press since then has `why`
+}
 
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
@@ -331,6 +370,8 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     cwd = out.cwd
+    // F11: a reload while an answer was on its way leaves `why` pending, and no press in this copy waits for it.
+    if (!asking && (await read($, WHY))?.pending) await update($, WHY, now => (!asking && now?.pending ? stoppedWhy(now.path) : now ?? null))
     // F05-R5: state outlives the reload that switched capture off, so what it held goes; each key written only if it holds something.
     if (!captureThinking) {
       if ((await read($, THINKING))?.length) await update($, THINKING, () => [])
@@ -468,9 +509,10 @@ export const register: Register = (on, options) => {
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
     const card = file && cardOf({
-      graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], columns: e.props.bodyColumns,
+      graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
       keys: [
-        { hotkey: 'x', label: 'Close', press: () => update($, SELECTED, () => null) },
+        { hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+        { hotkey: 'x', label: 'Close', press: () => select($, null) },
       ],
     })
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
@@ -489,7 +531,7 @@ export const register: Register = (on, options) => {
         {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown
           ? renderGraph(table, graph, await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, graph, await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => update($, SELECTED, () => path), blindSpots, await readThinking())}
+          : renderList(table, graph, await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
   })

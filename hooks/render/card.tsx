@@ -1,11 +1,11 @@
 // Pure: the card of the selected file (F11), between the header and the graph or list.
 import type { Elements } from 'claude-code'
-import type { Agent, Edge, FileNode, Graph, ThinkingNote } from '../../types'
+import type { Agent, Edge, FileNode, Graph, ThinkingNote, Why } from '../../types'
 import { plural } from '../parse/measure'
 import { segLine } from './graph'
 import { CHANGE_WORD, STATE_WORD } from './legend'
 import { badge, fit, fitPath } from './list'
-import { CHANGE_TONE, STATE_TONE, solid } from './palette'
+import { CHANGE_TONE, STATE_TONE, TONE, solid } from './palette'
 import { cols, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
@@ -63,6 +63,12 @@ function thoughtEntry(n: ThinkingNote, columns: number): Seg[] {
   return [dim(head), { text: fit(whole ? text : `${text}…`, room) }, dim(of)]
 }
 
+/** The answer to "Ask why", whole, over as many rows as it takes: what it is, then its text, that it is on its way, or why there is none. */
+const sideAnswer = (w: Why, columns: number): Seg[][] => [
+  ...wrapSegs([{ text: 'Side answer, not added to the conversation', bold: true }], columns),
+  ...wrapSegs([w.pending ? dim('Waiting for the answer…') : { text: w.text ?? w.failure ?? '', color: w.failure ? TONE.blind.key : undefined }], columns - cols(INDENT)).map(l => [{ text: INDENT }, ...l]),
+]
+
 /** The keys in their order, as many to a row as `columns` hold; a plain Button draws "x: " before its label, and a label wider than the pane is cut. */
 function keyRows(keys: CardKey[], columns: number): CardKey[][] {
   const rows: CardKey[][] = []
@@ -77,9 +83,9 @@ function keyRows(keys: CardKey[], columns: number): CardKey[][] {
 }
 
 /** Everything the card can say; `thinking` oldest first. */
-type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; thinking: ThinkingNote[]; keys: CardKey[]; columns: number }
+type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; thinking: ThinkingNote[]; why: Why | null; keys: CardKey[]; columns: number }
 
-export function cardOf({ graph, file, agents, thinking, keys, columns }: Facts): Card {
+export function cardOf({ graph, file, agents, thinking, why, keys, columns }: Facts): Card {
   const edges = graph.edges.filter(e => e.kind === 'import'), room = columns - cols(INDENT)
   const slash = file.path.lastIndexOf('/') + 1
   const lines = [
@@ -90,6 +96,7 @@ export function cardOf({ graph, file, agents, thinking, keys, columns }: Facts):
     ...section('Imported by', importEntries(graph, edges.filter(e => e.to === file.path), 'from', room)),
     ...section('Subagents', file.agents.map(id => agentEntry(id, agents[id])).reverse()),
     ...section('Thinking', thinking.filter(t => t.files.includes(file.path)).slice(-SHOWN).reverse().map(t => thoughtEntry(t, room))),
+    ...(why?.path === file.path ? sideAnswer(why, columns) : []),
   ]
   const rows = keyRows(keys, columns)
   return { lines, keys: rows, rows: lines.length + rows.length }

@@ -9,7 +9,7 @@
 [![Surface](https://img.shields.io/badge/surface-terminal-5769F7?style=plastic&logo=gnometerminal&logoColor=white)](#install)
 [![TypeScript](https://img.shields.io/badge/hooks-TypeScript-3178C6?style=plastic&logo=typescript&logoColor=white)](hooks/register.tsx)
 [![CI](https://img.shields.io/github/actions/workflow/status/kuehn-lars/cc-graph/ci.yml?branch=main&style=plastic&label=CI&logo=githubactions&logoColor=white)](https://github.com/kuehn-lars/cc-graph/actions/workflows/ci.yml)
-[![Network](https://img.shields.io/badge/network-none-4EBA65?style=plastic&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzRFQkE2NSIgZD0iTTEyIDFhNSA1IDAgMCAwLTUgNXY0SDVhMSAxIDAgMCAwLTEgMXYxMWExIDEgMCAwIDAgMSAxaDE0YTEgMSAwIDAgMCAxLTFWMTFhMSAxIDAgMCAwLTEtMWgtMlY2YTUgNSAwIDAgMC01LTV6bS0zIDVhMyAzIDAgMSAxIDYgMHY0SDlWNnoiLz48L3N2Zz4=)](#privacy)
+[![Network](https://img.shields.io/badge/network-none_unless_you_ask-4EBA65?style=plastic&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iIzRFQkE2NSIgZD0iTTEyIDFhNSA1IDAgMCAwLTUgNXY0SDVhMSAxIDAgMCAwLTEgMXYxMWExIDEgMCAwIDAgMSAxaDE0YTEgMSAwIDAgMCAxLTFWMTFhMSAxIDAgMCAwLTEtMWgtMlY2YTUgNSAwIDAgMC01LTV6bS0zIDVhMyAzIDAgMSAxIDYgMHY0SDlWNnoiLz48L3N2Zz4=)](#privacy)
 [![License](https://img.shields.io/github/license/kuehn-lars/cc-graph?style=plastic&color=8c8b86&logo=opensourceinitiative&logoColor=white)](LICENSE)
 
 <samp>[install](#install) · [the pane](#the-pane) · [privacy](#privacy) · [roadmap](#roadmap) · [changelog](CHANGELOG.md)</samp>
@@ -41,6 +41,7 @@
 | <kbd>g</kbd> | <samp>graph view</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
 | <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |
+| <kbd>w</kbd> | <samp>with a card open, ask Claude why it touched the file: one model call, and the answer stays out of the conversation</samp> |
 | <kbd>x</kbd> | <samp>close the card</samp> |
 | `maxNodes` = `60` | <samp>most files in the graph, in /config</samp> |
 | `importEdges` = `on` | <samp>show file imports, in /config</samp> |
@@ -57,8 +58,8 @@
 
 <samp>cc-graph only watches. Its hooks pass every tool result on untouched and record what happened in session memory.</samp>
 
-- <samp>**Nothing leaves your machine.** No network requests, no model calls, no files written.</samp>
-- <samp>**Paths, sizes and counts**, never file contents. The one exception is Claude's newest 20 thinking excerpts, at most 400 characters each, and only while `captureThinking` is on. All of it is gone when the conversation ends or on /clear.</samp>
+- <samp>**Nothing leaves your machine unless you press <kbd>w</kbd>.** No network requests, no files written. <kbd>w</kbd> makes the only model call: one press asks Claude one question about the file, over the conversation it already has.</samp>
+- <samp>**Paths, sizes and counts**, never file contents. The exceptions are Claude's newest 20 thinking excerpts, at most 400 characters each and only while `captureThinking` is on, and its answer to your last <kbd>w</kbd>. All of it is gone when the conversation ends or on /clear.</samp>
 - <samp>**The only process it starts is read-only git**, by argument list, never through a shell.</samp>
 - <samp>**Check it yourself:** claude plugin validate lists every event cc-graph hooks and every API method it calls. CI fails if the code goes beyond the [allowed list](docs/non-functional-requirements.md#privacy-and-security).</samp>
 

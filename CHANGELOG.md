@@ -5,6 +5,7 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 ## Unreleased
 
 - F11 detail card: picking a file opens a card between the header and the graph or list. It has the whole path, the state in words, the size, what Claude saw, the change with its reason, "Imports" and "Imported by" (a file never opened and a guessed path say so), the subagents that touched the file, and the newest 3 thinking notes that name it. Each heading names at most three files or subagents, the never opened ones first, and says how many there are. `x` closes it (F11-AC1, AC10).
+- F11 ask why: with a card open, `w` asks Claude why it touched the file, in a side question that never joins the conversation. Its label says it makes a model call; one press makes one, a second press while the answer is on its way makes none, and nothing else in the mod makes any. The card shows the answer under "Side answer, not added to the conversation", or says why there is none. Picking another file, `x`, `/clear`, `/resume` and `/branch` drop the answer, also one still on its way; closing the pane keeps it (F11-AC3, AC4, AC6..AC8).
 - `check-calls.mjs` counts the call sites of `$.model.fork` over all files together; it counted each file on its own, so a second call in another file passed (NFR-S6).
 - F09 the graph gives up rows to the open card, and the list is drawn when fewer than 8 are left. The "selected" line under the graph no longer repeats the reason and what Claude saw; the "now" line keeps both (F09-AC45).
 
