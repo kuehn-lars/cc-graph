@@ -70,7 +70,7 @@
 <br>
 <img src=".github/assets/h-roadmap.svg" alt="roadmap" width="100%">
 
-<img src=".github/assets/roadmap.svg" alt="Roadmap: M0 Foundations, v0.1 What Claude knows, v0.2 The graph and v0.3 Blind spots shipped; next v0.4 Why it did that, then v0.5 Desktop graph and pointer, v0.6 Decisions and timeline, v1.0 Hardening and listing" width="100%">
+<img src=".github/assets/roadmap.svg" alt="Roadmap: M0 Foundations, v0.1 What Claude knows, v0.2 The graph, v0.3 Blind spots and v0.4 Why it did that shipped; next v0.5 Desktop graph and pointer, then v0.6 Decisions and timeline, v1.0 Hardening and listing" width="100%">
 
 <samp>Features, exit gates and spikes per milestone are in [ROADMAP.md](ROADMAP.md).</samp>
 
