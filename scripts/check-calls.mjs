@@ -55,11 +55,11 @@ for (const file of sources) {
     problems.push(`NFR-S6: ${file}: $.model.fork has more than one call site (only the "Ask why" press)`)
 }
 
-// A speed test with its own number of runs fails at random under the suite's load; `bestUnder` outlasts it.
+// A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
 for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {
   const src = readFileSync(join(testsDir, f), 'utf8')
-  if (/\b(performance|Date)\.now\(/.test(src) && !/\bbestUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without bestUnder (tests/bench/best.ts)`)
+  if (/\b(performance|Date)\.now\(/.test(src) && !/\bexpectUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without expectUnder (tests/bench/best.ts)`)
 }
 
 // People install on the version the documentation names, so it has to be the oldest one CI runs.

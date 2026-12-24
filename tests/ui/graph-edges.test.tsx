@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { bestUnder } from '../bench/best'
+import { expectUnder } from '../bench/best'
 import { SURFACES, mount, node, start, ui, viewLaidOut } from './kit'
 
 test('NFR-P3 a render of 60 nodes and 120 edges builds its tree in under 50 ms on each surface', { timeoutMs: 90_000 }, async ($, on) => {
@@ -9,12 +9,12 @@ test('NFR-P3 a render of 60 nodes and 120 edges builds its tree in under 50 ms o
   viewLaidOut(on, nodes, edges, Object.fromEntries(nodes.map((n, i) => [n.path, { x: (i * 37) % 100, y: (i * 23) % 64 }])))
   await start($)
   for (const surface of SURFACES) {
-    expect(await bestUnder(50, async () => {
+    await expectUnder(50, async () => {
       const t = performance.now()
       const pane = await mount($, surface, 120, 50)
       const took = performance.now() - t
       await pane.unmount()
       return took
-    }), surface).toBeLessThan(50)
+    }, `ms on ${surface}`)
   }
 })
