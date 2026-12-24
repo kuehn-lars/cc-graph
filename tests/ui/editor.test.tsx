@@ -82,9 +82,9 @@ test('NFR-S4 a setting that names no program, "{path}", never runs the file itse
 // The recorded subagent's Edit of login.ts in its worktree (fixtures/sessions/subagents.ts), one node with the repository's file (I4).
 const cwd = (subagents.events[0]!.input as any).cwd as string
 const wtEdit = subagents.events.find((r: any) => r.event === 'tool.call' && r.input.agentId && r.input.tool === 'Edit') as any
-const line = wtEdit.result.result.structuredPatch[0].newStart
+const line = 20 // where it adds its comment; its hunk starts at 17, with three unchanged lines
 
-test('F11-R6 a change in a subagent\'s worktree opens the worktree\'s copy, which holds it; after the conversation\'s own edit, the working tree\'s file (DERIVED: the recorded Edit as a main-loop row)', async ($, on) => {
+test('F11-R6 a change in a subagent\'s worktree opens the worktree\'s copy, which holds it, at the changed line; after the conversation\'s own edit, the working tree\'s file (DERIVED: the recorded Edit as a main-loop row)', async ($, on) => {
   ui(on)
   const runs = editor(on)
   on('tool.call', () => wtEdit.result)

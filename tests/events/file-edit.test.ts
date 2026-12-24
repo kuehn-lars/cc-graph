@@ -9,14 +9,14 @@ const notebook = ($: any, notebook_path: string) => $.tool.call({ tool: 'Noteboo
 
 // The recorded replace_all Edit is the one Edit recording; AC4 asserts what its written patch holds (6 plus, 6 minus lines).
 const patchLines = (sign: string) => editReplaceAll.result.structuredPatch.flatMap(h => h.lines).filter(l => l[0] === sign).length
-test('F01-AC4 a read node stays read, becomes edited, counts the + and - lines of the written patch and points at the first hunk', async ($, on) => {
+test('F01-AC4 a read node stays read, becomes edited, counts the + and - lines of the written patch and points at the first changed line', async ($, on) => {
   const answer = engine(on, readWhole)
   await start($)
   await $.tool.call({ tool: 'Read', file_path: '/w/src/auth/login.ts' })
   answer.result = editReplaceAll.result as any
   await edit($, '/w/src/auth/login.ts')
   const n = await nodeOf('src/auth/login.ts')
-  expect(n).toMatchObject({ state: 'read', change: 'edited', seen: '49 lines', added: patchLines('+'), removed: patchLines('-'), line: 8 })
+  expect(n).toMatchObject({ state: 'read', change: 'edited', seen: '49 lines', added: patchLines('+'), removed: patchLines('-'), line: 11 })
   expect([n?.added, n?.removed]).toEqual([6, 6])
   expect(n?.tokens).toBe(Math.ceil(readWhole.result.file.content.length / 4))
 })
@@ -26,10 +26,25 @@ test('F01-AC14 replace_all counts the + and - lines across all hunks (recorded: 
   await start($)
   await edit($, '/w/src/auth/login.ts')
   const n = await nodeOf('src/auth/login.ts')
-  expect(n).toMatchObject({ added: 6, removed: 6, line: 8 })
+  expect(n).toMatchObject({ added: 6, removed: 6, line: 11 })
   const patch: string[] = editReplaceAll.result.structuredPatch.flatMap(h => h.lines)
   expect([patch.filter(l => l[0] === '+').length, patch.filter(l => l[0] === '-').length]).toEqual([6, 6])
 })
+
+// DERIVED: the recorded hunks (one that starts at line 8, one that ends the file at line 48) without their added lines; no recording only removes.
+const removes = (hunk: number) => ({ ...editReplaceAll.result.structuredPatch[hunk]!, lines: editReplaceAll.result.structuredPatch[hunk]!.lines.filter(l => l[0] !== '+') })
+for (const [what, structuredPatch, line] of [
+  ['that only removes lines points at the line now in their place', [removes(0)], 11],
+  ['that removes the last lines of the file points at the last one left', [removes(2)], 47],
+  ['that empties the file points at line 1', [{ newStart: 1, lines: ['-const a = 1', '-const b = 2'] }], 1],
+  ['with an empty patch points nowhere', [], null],
+] as const)
+  test(`F11-R6 an Edit ${what}`, async ($, on) => {
+    engine(on, { ...editReplaceAll, result: { ...editReplaceAll.result, structuredPatch } })
+    await start($)
+    await edit($, '/w/src/auth/login.ts')
+    expect((await nodeOf('src/auth/login.ts'))!.line).toBe(line)
+  })
 
 test('F01-R4 an edited file without a node starts partial, "only the edited lines"', async ($, on) => {
   engine(on, editReplaceAll)
