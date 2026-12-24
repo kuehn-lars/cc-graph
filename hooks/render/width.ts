@@ -1,13 +1,16 @@
 // Pure: how many terminal columns a string takes.
-// ponytail: wide = CJK, Hangul, fullwidth forms and emoji blocks; zero = combining marks and joiners. No full East Asian Width table; add one if a path shows a gap.
-const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦\u{1f300}-\u{1f64f}\u{1f900}-\u{1f9ff}\u{20000}-\u{3fffd}]/u
-const ZERO = /[̀-ͯ​-‏︀-️]/
+// ponytail: wide = CJK, Hangul, fullwidth forms, emoji blocks and what is drawn as an emoji, by itself (✅) or by the selector U+FE0F after it (⚠️), but for the letters of a flag, one column each; zero = combining marks and joiners. No full East Asian Width table; add one if a path shows a gap.
+const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦\u{1f300}-\u{1f64f}\u{1f900}-\u{1f9ff}\u{20000}-\u{3fffd}]|(?![\u{1f1e6}-\u{1f1ff}])\p{Emoji_Presentation}|[^]\ufe0f/u
+const ZERO = /[̀-ͯ​-‏︀-️\u20d0-\u20f0]/
 
-export const cols = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s.length : [...s].reduce((w, c) => w + (ZERO.test(c) ? 0 : WIDE.test(c) ? 2 : 1), 0)) // printable ASCII: one column each
+/** The characters of `s`, each with the emoji selector that follows it. */
+const charsOf = (s: string): string[] => s.match(/[^]\ufe0f?/gu) ?? []
+
+export const cols = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? s.length : charsOf(s).reduce((w, c) => w + (WIDE.test(c) ? 2 : ZERO.test(c) ? 0 : 1), 0)) // printable ASCII: one column each
 
 /** The longest end of `s` that takes at most `max` columns. */
 export function tail(s: string, max: number) {
-  const chars = [...s]
+  const chars = charsOf(s)
   let i = chars.length
   for (let w = 0; i > 0 && (w += cols(chars[i - 1]!)) <= max; i--);
   return chars.slice(i).join('')
@@ -23,7 +26,7 @@ export function cutSegs(segs: Seg[], columns: number): Seg[] {
   let room = columns - 1
   for (const s of segs) {
     let text = ''
-    for (const c of s.text) if ((room -= cols(c)) >= 0) text += c; else break
+    for (const c of charsOf(s.text)) if ((room -= cols(c)) >= 0) text += c; else break
     if (text) out.push({ ...s, text })
     if (room <= 0) break
   }
@@ -32,7 +35,7 @@ export function cutSegs(segs: Seg[], columns: number): Seg[] {
 
 /** A text of any length as lines of at most `columns`, so that the rows it takes are known before it is drawn: broken at a space where the line has one, else inside the word. A newline or a tab counts as a space. */
 export function wrapSegs(segs: Seg[], columns: number): Seg[][] {
-  const chars = segs.flatMap(s => [...s.text.replace(/\s/g, ' ')].map(text => ({ ...s, text })))
+  const chars = segs.flatMap(s => charsOf(s.text.replace(/\s/g, ' ')).map(text => ({ ...s, text })))
   const lines: Seg[][] = []
   for (let start = 0; start < chars.length;) {
     let end = start, space = -1

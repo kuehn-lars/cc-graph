@@ -5,14 +5,15 @@ const COLUMNS = 64
 const ROWS = 25 // a 30-row pane less the view keys, the meter line, the now line and two legend lines
 const raster = async ($: any) => decode(await (await mount($, 'terminal', COLUMNS, 30)).find({ type: 'Raster' }))
 
-test('F09-AC11 the selected node src/日本.ts: the Raster is drawn and its box reads ??.ts (derived: no recording has such a path)', async ($, on) => {
-  ui(on)
-  viewLaidOut(on, [node('src/日本.ts', 1)], [], { 'src/日本.ts': { x: 10, y: 10 } }, [], 'src/日本.ts')
-  await start($)
-  const cells = await raster($)
-  expect(cells).toHaveLength(COLUMNS * (ROWS - 3)) // its card takes three rows: the path, the state and the key
-  expect(boxOf(cells, COLUMNS, '??.ts')?.rows[1]).toBe('│ ● ??.ts │')
-})
+for (const [path, name] of [['src/日本.ts', '??.ts'], ['src/⚡.ts', '?.ts']] as const)
+  test(`F09-AC11 the selected node ${path}: the Raster is drawn and its box reads ${name} (derived: no recording has such a path)`, async ($, on) => {
+    ui(on)
+    viewLaidOut(on, [node(path, 1)], [], { [path]: { x: 10, y: 10 } }, [], path)
+    await start($)
+    const cells = await raster($)
+    expect(cells).toHaveLength(COLUMNS * (ROWS - 3)) // its card takes three rows: the path, the state and the key
+    expect(boxOf(cells, COLUMNS, name)?.rows[1]).toBe(`│ ● ${name} │`)
+  })
 
 test('F09-R24 the change words: external reads "changed", blind "changed unseen"', async ($, on) => {
   ui(on)

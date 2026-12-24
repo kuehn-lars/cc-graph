@@ -441,3 +441,18 @@ for (const columns of [24, 40, 64])
     expect(added.join('').replace(/ /g, '')).toBe((HEADING + answer).replace(/ /g, ''))
     expect(before - after).toBe(added.length)
   })
+
+// Two columns each on a terminal: an emoji, one made of a text character and the emoji selector, a flag of two letters, a keycap. The answer has 22 columns.
+for (const [answer, rows] of [
+  ['✅ The limiter is fixed ⚡ and 🚀 ships', ['✅ The limiter is', 'fixed ⚡ and 🚀 ships']],
+  ['⚠️ The limiter is fixed', ['⚠️ The limiter is', 'fixed']],
+  ['🇩🇪 The limiter is fine', ['🇩🇪 The limiter is fine']],
+  ['1️⃣ The limiter is fine', ['1️⃣ The limiter is fine']],
+] as const)
+  test(`F11-R4 in a pane 24 columns wide the answer "${answer}" takes ${rows.length} rows, none wider than the pane`, async ($, on) => {
+    ui(on)
+    seedState(on, { graph: graphOf([node('src/a.ts', 1)]), selected: 'src/a.ts', why: { path: 'src/a.ts', pending: false, text: answer, failure: null } })
+    await start($)
+    const drawn = (await card(await mount($, 'terminal', 24)))!
+    expect(drawn.slice(drawn.findIndex(r => r.startsWith('  ')))).toEqual(rows.map(r => `  ${r}`))
+  })
