@@ -1,11 +1,12 @@
 // node scripts/record-subagents-session.mjs <out.ts> <probe-log.json>
 // Turns the log the subagents probe wrote (fixtures/sessions/subagents-probe) into fixtures/sessions/subagents.ts.
-// Every input and result is kept exactly as the hook saw it; this script only labels each row with its step in
+// Every input and result is kept exactly as the hook saw it, after `redact`; this script only labels each row with its step in
 // fixtures/sessions/subagents-turn1.txt. See fixtures/sessions/README.md.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { redact } from './redact.mjs'
 
 const [out, log] = process.argv.slice(2)
-const rows = JSON.parse(readFileSync(log, 'utf8'))
+const rows = JSON.parse(redact(readFileSync(log, 'utf8')))
 // Step by the tool call that opens it: the Explore Agent call is 1, the main loop's Read 2, the worktree Agent call 3.
 const events = rows.map(row => {
   const { tool, agentId } = row.input ?? {}

@@ -31,7 +31,7 @@ How the recording differs from the story (the spec follows the recording, not th
    3. In `reference-probe/hooks/register.tsx` set `let decisions = 1` (process 3 numbers D2), then the same command with `--resume <uuid>` and `reference-turn2.txt`. Set it back to 0.
    The prompts spell the steps out, one tool call each, because Claude will not take them on its own; Haiku followed them exactly. `npm install` needs the network.
 3. `node scripts/record-reference-session.mjs fixtures/sessions/reference.ts /tmp/cc-graph-reference/log-*.json`, the three logs in order of their timestamps.
-4. Check no personal text got in (`grep -c "icloud" fixtures/sessions/reference.ts` is 0) and `claude plugin test`.
+4. Check no personal text got in (`git add` the file, then `python3 scripts/hooks/block_private_text.py --files` says ok) and `claude plugin test`.
 
 ## `subagents.ts`: an Explore agent and a worktree agent (F15)
 
@@ -62,7 +62,7 @@ F15-R4 and F15-R9 hold: the id is in the list at first sight, and the worktree p
 1. Copy `fixtures/sample-app` to `/private/tmp/claude-501/rec-sub/sample-app`, `git init`, commit. Between attempts: remove the worktrees (`git worktree remove --force .claude/worktrees/*`), `git checkout . && git clean -fdx`, and empty `/tmp/cc-graph-subagents/`.
 2. From inside the copy: `claude -p --model haiku --setting-sources project --plugin-dir <repo>/fixtures/sessions/subagents-probe --permission-mode acceptEdits --session-id <new uuid> --allowedTools "Bash(rg:*)" < /dev/null -- "$(cat <repo>/fixtures/sessions/subagents-turn1.txt)"`
 3. `node scripts/record-subagents-session.mjs fixtures/sessions/subagents.ts /tmp/cc-graph-subagents/log-*.json`
-4. Check no personal text got in (`grep -ci "icloud\|kuehn\|lars" fixtures/sessions/subagents.ts` is 0).
+4. Check no personal text got in (`git add` the file, then `python3 scripts/hooks/block_private_text.py --files` says ok).
 
 ## `memory.ts`: a nested CLAUDE.md loads mid-turn (F04)
 
@@ -88,7 +88,7 @@ One `claude -p` run (Haiku, Claude Code 2.1.296, 2026-10-12) in a copy of `fixtu
 1. Copy `fixtures/sample-app` to `/private/tmp/claude-501/rec-mem/sample-app`, `git init`, commit. Empty `/tmp/cc-graph-memory/`.
 2. From inside the copy: `claude -p --model haiku --setting-sources project --plugin-dir <repo>/fixtures/sessions/memory-probe --permission-mode acceptEdits --session-id <new uuid> < /dev/null -- "$(cat <repo>/fixtures/sessions/memory-turn1.txt)"`
 3. `node scripts/record-memory-session.mjs fixtures/sessions/memory.ts /tmp/cc-graph-memory/log-*.json`
-4. Check no personal text got in (`grep -ci "icloud\|kuehn\|lars" fixtures/sessions/memory.ts` is 0).
+4. Check no personal text got in (`git add` the file, then `python3 scripts/hooks/block_private_text.py --files` says ok).
 
 ## `wide.ts` and `many-changes.ts`: more files than a cap of 20 (F14)
 
@@ -104,7 +104,7 @@ How the runs differed from the ticket: the ticket asks for a throwaway config di
 1. `node scripts/record-wide-session.mjs gen /private/tmp/claude-501/rec-wide/wide`, `git init` and commit there. For the second recording make `/private/tmp/claude-501/rec-wide/many` with a `README.md`, `git init`, commit. Empty `/tmp/cc-graph-wide/` before each recording.
 2. From inside the copy: `claude -p --model haiku --setting-sources project --plugin-dir <repo>/fixtures/sessions/wide-probe --permission-mode acceptEdits --session-id <new uuid> --allowedTools "Bash(rg:*)" < /dev/null -- "$(cat <repo>/fixtures/sessions/wide-turn1.txt)"`, then the same with `--resume <that uuid>` and `wide-turn2.txt`. For `many-changes` only the first command, with `many-changes-turn1.txt` and no `--allowedTools`.
 3. `node scripts/record-wide-session.mjs fixtures/sessions/wide.ts 30 /tmp/cc-graph-wide/log-*.json` (the two logs in order of their timestamps), and `… fixtures/sessions/many-changes.ts 24 /tmp/cc-graph-wide/log-*.json`. The number is the tool calls expected.
-4. Check no personal text got in (`grep -ci "icloud\|kuehn\|lars\|/Users" fixtures/sessions/wide.ts fixtures/sessions/many-changes.ts` is 0).
+4. Check no personal text got in (`git add` the file, then `python3 scripts/hooks/block_private_text.py --files` says ok).
 
 ## `imports.ts`: reads of mixed and Python files (F06)
 
@@ -119,7 +119,7 @@ One `claude -p` run (Haiku, Claude Code 2.1.296, 2026-10-13) in a copy of `fixtu
 | 5 | `app/views.py` | `from .models import User`, `from . import models`, `import app.models` | F06-AC3, R4 |
 | 6 | `docs/usage.md` | `import { login } from '../src/auth/login'` in a fenced code block | F06-AC11 |
 
-Nothing is edited. `scripts/record-imports-session.mjs` writes the extra files into the copy (`gen`) and, when joining, rewrites the home folder to `/home/user` and adds `process`. The files are not committed; the script writes them. `app/__init__.py` is empty and never read.
+`scripts/record-imports-session.mjs` writes the extra files into the copy (`gen`) and, when joining, applies `scripts/redact.mjs` and adds `process`. The files are not committed; the script writes them. `app/__init__.py` is empty and never read.
 
 How the run differed from the ticket: it used the real config directory (a throwaway one is not logged in, as for `memory.ts`); it has no user `CLAUDE.md` and no rules folder, the copy's path has no auto-memory, and `--setting-sources project` kept the settings out. No `--allowedTools` is needed, there is no `Bash` call. No other difference; the first run was the recording.
 
@@ -128,7 +128,7 @@ How the run differed from the ticket: it used the real config directory (a throw
 1. `node scripts/record-imports-session.mjs gen /private/tmp/claude-501/rec-imports/sample-app`, then `git init` and commit there. Empty `/tmp/cc-graph-imports/`.
 2. From inside the copy: `claude -p --model haiku --setting-sources project --plugin-dir <repo>/fixtures/sessions/imports-probe --permission-mode acceptEdits --session-id <new uuid> < /dev/null -- "$(cat <repo>/fixtures/sessions/imports-turn1.txt)"`
 3. `node scripts/record-imports-session.mjs fixtures/sessions/imports.ts 6 /tmp/cc-graph-imports/log-*.json`
-4. Check no personal text got in (`grep -ci "icloud\|kuehn\|lars\|/Users" fixtures/sessions/imports.ts` is 0).
+4. Check no personal text got in (`git add` the file, then `python3 scripts/hooks/block_private_text.py --files` says ok).
 
 ## `spike-s1/`
 

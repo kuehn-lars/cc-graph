@@ -3,11 +3,11 @@
 //   git init and commit it yourself.
 // node scripts/record-imports-session.mjs <out.ts> <expected tool calls> <probe-log.json>
 //   turns the log the imports probe wrote into fixtures/sessions/imports.ts. Every input and result is kept exactly as
-//   the hook saw it; the home folder becomes `/home/user` (the repository is public). See fixtures/sessions/README.md.
-import { homedir } from 'node:os'
+//   the hook saw it, after `redact` (the repository is public). See fixtures/sessions/README.md.
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { redact } from './redact.mjs'
 
 const [first, ...rest] = process.argv.slice(2)
 if (first === 'gen') {
@@ -31,7 +31,7 @@ if (first === 'gen') {
   }
 } else {
   const [expected, log] = rest
-  const events = JSON.parse(readFileSync(log, 'utf8').replaceAll(homedir(), '/home/user')).map(row => ({ process: 1, ...row }))
+  const events = JSON.parse(redact(readFileSync(log, 'utf8'))).map(row => ({ process: 1, ...row }))
   const calls = events.filter(e => e.event === 'tool.call').length
   if (calls !== Number(expected)) throw new Error(`expected ${expected} tool calls, found ${calls}`)
   // .ts, not .json: a test can import only code-named files (as in fixtures/tool-results).

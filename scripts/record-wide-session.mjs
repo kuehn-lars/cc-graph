@@ -2,11 +2,11 @@
 //   writes the wide project (30 small files, three with a TODO) into <dir>; git init and commit it yourself.
 // node scripts/record-wide-session.mjs <out.ts> <expected tool calls> <probe-log.json>...
 //   joins the logs the wide probe wrote (one per `claude -p` process, in order) into <out.ts>, for
-//   fixtures/sessions/wide.ts and many-changes.ts. Every input and result is kept exactly as the hook saw it; the home
-//   folder becomes `/home/user` (the repository is public) and each row gets its process number.
+//   fixtures/sessions/wide.ts and many-changes.ts. Every input and result is kept exactly as the hook saw it, after
+//   `redact` (the repository is public), and each row gets its process number.
 //   See fixtures/sessions/README.md.
-import { homedir } from 'node:os'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { redact } from './redact.mjs'
 
 const [first, ...rest] = process.argv.slice(2)
 if (first === 'gen') {
@@ -22,7 +22,7 @@ if (first === 'gen') {
   const [expected, ...logs] = rest
   const events = []
   logs.forEach((f, i) => {
-    for (const row of JSON.parse(readFileSync(f, 'utf8').replaceAll(homedir(), '/home/user'))) events.push({ process: i + 1, ...row })
+    for (const row of JSON.parse(redact(readFileSync(f, 'utf8')))) events.push({ process: i + 1, ...row })
   })
   const calls = events.filter(e => e.event === 'tool.call').length
   if (calls !== Number(expected)) throw new Error(`expected ${expected} tool calls, found ${calls}`)
