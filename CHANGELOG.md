@@ -5,6 +5,7 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 ## Unreleased
 
 - F11 detail card: picking a file opens a card between the header and the graph or list. It has the whole path, the state in words, the size, what Claude saw, the change with its reason, "Imports" and "Imported by" (a file never opened and a guessed path say so), the subagents that touched the file, and the newest 3 thinking notes that name it. Each heading names at most three files or subagents, the never opened ones first, and says how many there are. `x` closes it (F11-AC1, AC10).
+- `check-calls.mjs` counts the call sites of `$.model.fork` over all files together; it counted each file on its own, so a second call in another file passed (NFR-S6).
 - F09 the graph gives up rows to the open card, and the list is drawn when fewer than 8 are left. The "selected" line under the graph no longer repeats the reason and what Claude saw; the "now" line keeps both (F09-AC45).
 
 ## 0.3.2 (2026-12-24)

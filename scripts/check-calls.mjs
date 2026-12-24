@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { forkCalls } from './fork-calls.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
 
 const root = resolve(process.argv[2] ?? '.')
@@ -51,9 +52,9 @@ for (const file of sources) {
   if (/['"`]git['"`]/.test(src) && !/GIT_OPTIONAL_LOCKS\s*:\s*['"`]0['"`]/.test(src))
     problems.push(`NFR-S5: ${file}: git runs without GIT_OPTIONAL_LOCKS: '0'`)
   for (const i of fullBreakdowns(src)) problems.push(`NFR-S6: ${at(i)}: $.session.usage with breakdown 'full'`)
-  if ((src.match(/\.model\.fork\(/g) ?? []).length > 1)
-    problems.push(`NFR-S6: ${file}: $.model.fork has more than one call site (only the "Ask why" press)`)
 }
+const forks = forkCalls(sources.map(file => ({ file, src: readFileSync(file, 'utf8') })))
+if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
