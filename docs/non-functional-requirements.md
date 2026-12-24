@@ -1,6 +1,6 @@
 # Non-functional requirements
 
-CC Graph must be invisible in cost. It adds no noticeable latency to tool calls or streaming, sends nothing off the machine, asks the engine for very little, and never breaks a session when it fails.
+CC Graph must be invisible in cost. It adds no noticeable latency to tool calls or streaming, sends nothing off the machine but the question of an "Ask why" press, asks the engine for very little, and never breaks a session when it fails.
 
 "From" names the milestone in which a requirement starts to be enforced in CI. Every requirement is verified before v1.0.
 
