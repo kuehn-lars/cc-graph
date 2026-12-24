@@ -162,18 +162,27 @@ def published(command, folder):
 
 
 def pushed(folder, lines):
-    """What a push publishes: names, messages and added lines of every commit no remote has. Lines are those Git gives pre-push."""
+    """What a push publishes: names, authors, messages and added lines of every commit no remote has. Lines are those Git gives pre-push.
+    Raises when Git fails, so a push that couldn't be read is refused."""
+    def read(*arguments):
+        return subprocess.run(["git", *arguments], cwd=folder, capture_output=True, text=True, errors="replace", check=True).stdout
+
     texts = []
     for line in lines:
         _, commit, remote_ref, _ = line.split()
         if not commit.strip("0"):
             continue  # deletes a branch
-        new = [commit, "--not", "--remotes"]
-        texts += [remote_ref, git(folder, "log", "--format=%B", *new)]
-        if git(folder, "cat-file", "-t", commit).strip() == "tag":
-            texts.append(git(folder, "cat-file", "-p", commit).partition("\n\n")[2])
+        texts.append(remote_ref)
+        if read("cat-file", "-t", commit).strip() == "tag":
+            texts.append(read("cat-file", "-p", commit))
+        # The options keep a person's Git settings and .gitattributes from changing or hiding lines.
         # remerge: of a merge, only what was changed by hand
-        patch = git(folder, "log", "-p", "--diff-merges=remerge", "--format=", *new)
+        def log(*arguments):
+            return read("log", "--no-color", "--no-show-signature", "--diff-merges=remerge", *arguments, commit, "--not", "--remotes")
+
+        texts.append(log("--no-patch", "--format=%an <%ae>%n%cn <%ce>%n%B"))
+        texts += ["/" + name for name in log("--name-only", "--diff-filter=d", "-z", "--format=").split("\0")]
+        patch = log("--patch", "--text", "--no-ext-diff", "--no-textconv", "--format=")
         texts += [added[1:] for added in patch.split("\n") if added.startswith("+")]
     return "\n".join(texts)
 
@@ -265,6 +274,38 @@ def self_check():
         assert len(git(folder, "log", "-1", "--format=%P").split()) == 2, "the test needs a real merge"
         assert push(), "text added while merging"
         assert not findings(pushed(folder, [f"(delete) {'0' * 40} refs/heads/x {'1' * 40}"])), "deleting a branch"
+
+        on_remote()
+        assert not push(), "all of it is public"
+        run("config", "color.ui", "always")
+        commit("colour", "clean.md", home)
+        assert push(), "a diff in colour"
+        run("config", "--unset", "color.ui")
+        on_remote()
+        commit("binary", "a.bin", f"\0{home}\0")
+        assert push(), "a binary file"
+        on_remote()
+        write(".gitattributes", "*.txt -diff")
+        run("add", ".gitattributes")
+        commit("no diff", "a.txt", home)
+        assert push(), "a file marked -diff"
+        on_remote()
+        (folder / home[1:]).parent.mkdir(parents=True)
+        run("mv", "clean.md", home[1:])
+        run("commit", "-m", "moved")
+        assert push(), "the new path of a renamed file"
+        on_remote()
+        run("commit", "--allow-empty", "-m", "x", "--author", f"Kim <{mail}>")
+        assert push(), "the author's email"
+        on_remote()
+        run("-c", f"user.email={mail}", "tag", "-a", "v2", "-m", "x")
+        assert push("v2", "refs/tags/v2"), "the tagger's email"
+        try:
+            pushed(folder, [f"refs/heads/x {'1' * 40} refs/heads/x {'0' * 40}"])
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise AssertionError("when Git fails, the push must not pass unchecked")
 
         (folder / ".git/private-words").write_text("Secretproject\nAcme Corp\n")
         run("worktree", "add", str(tree))
