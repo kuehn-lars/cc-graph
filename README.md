@@ -77,6 +77,7 @@
 <samp>The project is spec-driven: specs are GitHub issues, [#18](https://github.com/kuehn-lars/cc-graph/issues/18) says what is next, and each feature goes from spec to failing tests to code. Instructions for agents working on this repository are in [AGENTS.md](AGENTS.md).</samp>
 
 ```sh
+git config core.hooksPath .githooks # once per clone: no commits on main, no private text pushed
 claude --plugin-dir .          # run with the mod loaded (use a copy of fixtures/sample-app)
 npx -y -p typescript@5 tsc -p . && claude plugin test && node scripts/check-calls.mjs
 node scripts/trace.mjs --check # every criterion of a closed spec has a test (needs gh, signed in)

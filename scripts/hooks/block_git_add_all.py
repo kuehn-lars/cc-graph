@@ -3,78 +3,44 @@
 Exit code 2 blocks the command and shows stderr to the agent.
 Self-check: python3 scripts/hooks/block_git_add_all.py --test
 """
-import io
 import json
 import re
-import shlex
 import sys
 
-SEPARATORS = ";&|()<>`\n"
-STAGE_ALL = {"--all", ".", "./", "*", ":/"}
+from shell import commands, git_command, options
+
+EVERYTHING = re.compile(r"(?:\.{1,2}/?)+|\*+|:/?|:\(top\)[./]*")
+COMMIT_VALUES = {"-m", "-F", "-C", "-c", "-t", "--message", "--file", "--author", "--date", "--template", "--fixup", "--squash", "--trailer"}
 
 
-class Source(io.StringIO):
-    def readline(self, *args):
-        # shlex skips comments with readline(); keep the newline as a separator.
-        line = super().readline(*args)
-        if line.endswith("\n"):
-            self.seek(self.tell() - 1)
-        return line
-
-
-def tokenize(command):
-    command = command.replace("\\\n", " ")
-    # Heredoc bodies are data, not commands.
-    command = re.sub(
-        r"(<<-?\s*(['\"]?)(\w+)\2[^\n]*\n)(?:.*?\n)??[ \t]*\3(?=\n|$)",
-        r"\1", command, flags=re.S)
-    lexer = shlex.shlex(Source(command), posix=True, punctuation_chars=SEPARATORS)
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    try:
-        return list(lexer)
-    except ValueError:  # unbalanced quotes
-        return command.split()
-
-
-def git_arguments(words):
-    for i, word in enumerate(words):
-        if word.rsplit("/", 1)[-1] != "git":
-            continue
-        rest = words[i + 1:]
-        while rest and rest[0].startswith("-"):  # git's global options
-            rest = rest[2 if rest[0] in ("-C", "-c") else 1:]
-        yield rest
-
-
-# ponytail: does not look inside quoted shells (bash -c "...", "$(...)"), aliases
-# or scripts. This guards against a habit, not a determined bypass.
 def stages_everything(command):
-    segments = [[]]
-    for token in tokenize(command):
-        if token and all(c in SEPARATORS for c in token):
-            segments.append([])
-        else:
-            segments[-1].append(token)
-    return any(
-        rest[:1] in (["add"], ["stage"]) and any(
-            a in STAGE_ALL or re.fullmatch(r"-[a-zA-Z]*A[a-zA-Z]*", a) for a in rest[1:])
-        for words in segments for rest in git_arguments(words))
+    for folder, words, _ in commands(command):
+        name, *arguments = (git_command(folder, words) or (None, []))[1] or [None]
+        if name in ("add", "stage"):
+            given, paths = options(arguments, {"--pathspec-from-file"}), [a for a in arguments if not a.startswith("-")]
+            if {"-A", "--all"} & set(given) or any(EVERYTHING.fullmatch(p) for p in paths):
+                return True
+            if {"-u", "--update"} & set(given) and not paths:
+                return True
+        if name == "commit" and {"-a", "--all"} & set(options(arguments, COMMIT_VALUES)):
+            return True
+    return False
 
 
 def self_check():
     blocked = [
-        "git add -A", "git add --all", "git add .", "git add -vA", "git add -A src",
-        "git -C sub add -A", "git -c a.b=c add .", "/usr/bin/git add -A",
-        "cd x && git add -A && git commit -m y", "git status\ngit add -A",
-        "git add \\\n -A", "(git add -A)", "git add -A>/dev/null",
-        'git commit -m "fix #3" && git add -A', "cat <<E\nhi\nE\ngit add -A",
+        "git add -A", "git add --all", "git add .", "git add -vA", "git add -A src", "git add ..", "git add ../..",
+        "git add ':(top)'", "git add :/", "git add '*'", "git add -u", "git -C sub add -A", "git -c a.b=c add .",
+        "git --git-dir .git add -A", "/usr/bin/git add -A", "cd x && git add -A && git commit -m y",
+        "git status\ngit add -A", "git add \\\n -A", "(git add -A)", "git add -A>/dev/null",
+        'git commit -m "fix #3" && git add -A', "curl https://x.y/p#frag && git add -A", "cat <<E\nhi\nE\ngit add -A",
+        "git commit -am x", "git commit -a", "git commit --all -m x", "git commit -qa -m x",
     ]
     allowed = [
-        "git add README.md", "git add -p", "git add -u", "git add .gitignore ./src",
-        "git add foo\nls -A", "git add foo # note\nls -A .", "ls -A", "git status",
-        "git commit -m 'block git add -A'", "git log --all", "git add foo && ls .",
-        "cat > f <<'E'\ngit add -A\nE\nls",
+        "git add README.md", "git add -p", "git add -u src", "git add .gitignore ./src", "git add foo\nls -A",
+        "git add foo # note\nls -A .", "ls -A", "git status", "git commit -m 'block git add -A'", "git log --all",
+        "git add foo && ls .", "cat > f <<'E'\ngit add -A\nE\nls", "git commit -m '-a'", "git commit --amend",
+        "git commit -ma", "echo git add -A",
     ]
     for command in blocked:
         assert stages_everything(command), f"should block: {command!r}"

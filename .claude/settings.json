@@ -6,17 +6,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/block_git_add_all.py\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/block_git_add_all.py\"; [ ! -f \"$f\" ] || python3 \"$f\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/block_commit_on_main.py\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/block_no_verify.py\"; [ ! -f \"$f\" ] || python3 \"$f\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/block_private_text.py\"",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/scripts/hooks/block_private_text.py\"; [ ! -f \"$f\" ] || python3 \"$f\"",
             "timeout": 10
           }
         ]

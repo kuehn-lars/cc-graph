@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuses a push that would publish private text. Git passes the pushed refs on stdin.
+exec python3 scripts/hooks/block_private_text.py --push
