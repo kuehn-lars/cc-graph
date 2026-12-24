@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { forkCalls } from './fork-calls.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
+import { refusedRuns } from './process-runs.mjs'
 
 const root = resolve(process.argv[2] ?? '.')
 const ALLOWED = new Set([
@@ -38,21 +39,18 @@ for (const entry of [report.manifest, ...report.contents]) {
 // ponytail: regex scan, not a parser.
 const hooksDir = join(root, 'hooks')
 const sources = existsSync(hooksDir)
-  ? readdirSync(hooksDir, { recursive: true }).filter(f => /\.[mc]?[jt]sx?$/.test(f)).map(f => join(hooksDir, f))
+  ? readdirSync(hooksDir, { recursive: true }).filter(f => /\.[mc]?[jt]sx?$/.test(f)).map(f => join(hooksDir, f)).map(file => ({ file, src: readFileSync(file, 'utf8') }))
   : []
-for (const file of sources) {
-  const src = readFileSync(file, 'utf8')
+for (const { file, src } of sources) {
   const at = i => `${file}:${src.slice(0, i).split('\n').length}`
-  // An allowlist, not a list of shells: `/bin/sh`, `env sh`, a variable or a command split in place would each get past one.
-  for (const m of src.matchAll(/\.process\.run\b(?!\(\s*(\[\s*(['"`])git\2\s*,\s*['"`]|editorArgs\())/g))
-    problems.push(`NFR-S4: ${at(m.index)}: process.run takes a git list written out at the call, or editorArgs(…)`)
   for (const m of src.matchAll(/\[\s*['"`]git['"`]\s*,\s*['"`]([^'"`]+)['"`](\s*,\s*['"`]--(name-status|numstat)['"`])?/g))
     if (!['rev-parse', 'status', 'grep'].includes(m[1]) && !(m[1] === 'diff' && m[2])) problems.push(`NFR-S5: ${at(m.index)}: git ${m[1]} is not read-only`)
   if (/['"`]git['"`]/.test(src) && !/GIT_OPTIONAL_LOCKS\s*:\s*['"`]0['"`]/.test(src))
     problems.push(`NFR-S5: ${file}: git runs without GIT_OPTIONAL_LOCKS: '0'`)
   for (const i of fullBreakdowns(src)) problems.push(`NFR-S6: ${at(i)}: $.session.usage with breakdown 'full'`)
 }
-const forks = forkCalls(sources.map(file => ({ file, src: readFileSync(file, 'utf8') })))
+for (const at of refusedRuns(sources)) problems.push(`NFR-S4: ${at}: process.run takes a git list written out at the call, or editorArgs(…)`)
+const forks = forkCalls(sources)
 if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
