@@ -1,8 +1,8 @@
 # Recorded sessions
 
-## `reference.ts`: the reference session (specs/04-reference-session)
+## `reference.ts`: the reference session (docs/reference-session.md)
 
-The 13 steps, the compaction and the second turn of 04 Reference session, recorded from Claude Code 2.1.296 (Haiku, `claude -p`, 2026-10-12) in a copy of `fixtures/sample-app`. `export default { claudeCode, events }`; each event is `{ process, step?, event, input, result }`, in the order the hooks ran:
+The 13 steps, the compaction and the second turn of the reference session, recorded from Claude Code 2.1.296 (Haiku, `claude -p`, 2026-10-12) in a copy of `fixtures/sample-app`. `export default { claudeCode, events }`; each event is `{ process, step?, event, input, result }`, in the order the hooks ran:
 
 - `input` and `result` are what a throwaway probe mod saw at that event: `session.start`, `prompt.submit`, `turn.start`, `tool.call` (the `next(e)` result: `ref`, `result`, `text`, `isError`), `session.compact`, `prompt.attachment`, `classic.InstructionsLoaded`. Nothing is edited. Paths are those of the recording copy (`/private/tmp/claude-501/rec-ref/sample-app/…`).
 - `process` counts the `claude -p` runs: 1 turn 1, 2 the `/compact`, 3 turn 2 (`session.start` fires once in each).
@@ -132,7 +132,7 @@ How the run differed from the ticket: it used the real config directory (a throw
 
 ## `spike-s1/`
 
-The five `file` attachment texts and the compaction result captured in spike S1 (F03-Q1); see `specs/features/F03-context-layer/spike-s1.md`.
+The five `file` attachment texts and the compaction result captured in spike S1 (F03-Q1); see the comment on issue #26.
 
 ## `edited-text-file.ts`: an `edited_text_file` attachment (F07-Q1, F07-R7)
 

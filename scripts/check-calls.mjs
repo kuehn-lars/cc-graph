@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Static privacy and robustness checks; the rules are in specs/01-architecture/spec.md, CI.
+// Static privacy and robustness checks; the rules are in docs/non-functional-requirements.md.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -24,9 +24,7 @@ try {
 
 for (const entry of [report.manifest, ...report.contents]) {
   for (const e of entry.errors) problems.push(`error: ${entry.file}: ${e.path}: ${e.message}`)
-  for (const w of entry.warnings)
-    if (!(entry.file === join(root, 'CLAUDE.md') && w.path === 'root'))
-      problems.push(`warning: ${entry.file}: ${w.path}: ${w.message}`)
+  for (const w of entry.warnings) problems.push(`warning: ${entry.file}: ${w.path}: ${w.message}`)
   for (const g of entry.gatingHooks)
     if (!g.hasCatch) problems.push(`NFR-R1: gating hook without .catch: ${g.module} ${g.hook}`)
   for (const note of entry.notes) {

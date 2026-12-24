@@ -59,7 +59,7 @@
 - <samp>**Nothing leaves your machine.** No network requests, no model calls, no files written.</samp>
 - <samp>**Paths, sizes and counts**, never file contents. The one exception is Claude's newest 20 thinking excerpts, at most 400 characters each, and only while `captureThinking` is on. All of it is gone when the conversation ends or on /clear.</samp>
 - <samp>**The only process it starts is read-only git**, by argument list, never through a shell.</samp>
-- <samp>**Check it yourself:** claude plugin validate lists every event cc-graph hooks and every API method it calls. CI fails if the code goes beyond the [allowed list](specs/03-nfr/spec.md#privacy-and-security).</samp>
+- <samp>**Check it yourself:** claude plugin validate lists every event cc-graph hooks and every API method it calls. CI fails if the code goes beyond the [allowed list](docs/non-functional-requirements.md#privacy-and-security).</samp>
 
 <a name="roadmap"></a>
 <br>
@@ -74,12 +74,12 @@
 
 <br>
 
-<samp>The project is spec-driven: [specs/](specs/README.md) is the source of truth, and each feature goes from spec to failing tests to code. Instructions for Claude Code working on this repository are in [CLAUDE.md](CLAUDE.md).</samp>
+<samp>The project is spec-driven: specs are GitHub issues, [#18](https://github.com/kuehn-lars/cc-graph/issues/18) says what is next, and each feature goes from spec to failing tests to code. Instructions for agents working on this repository are in [AGENTS.md](AGENTS.md).</samp>
 
 ```sh
 claude --plugin-dir .          # run with the mod loaded (use a copy of fixtures/sample-app)
-npx tsc -p . && claude plugin test && node scripts/check-calls.mjs
-node scripts/trace.mjs --check # every approved acceptance criterion has a test
+npx -y -p typescript@5 tsc -p . && claude plugin test && node scripts/check-calls.mjs
+node scripts/trace.mjs --check # every criterion of a closed spec has a test (needs gh, signed in)
 ```
 
 </details>

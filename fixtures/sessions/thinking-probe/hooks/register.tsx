@@ -1,4 +1,4 @@
-// Throwaway recording probe for spike S2 (specs/features/F05-thinking-layer/spike-s2.md). Not part of the mod.
+// Throwaway recording probe for spike S2 (a comment on issue #28). Not part of the mod.
 // It logs session.start, turn.start (with agentId) and every turn.step: its input, each chunk as it streams, and the result.
 import type { Register } from 'claude-code'
 

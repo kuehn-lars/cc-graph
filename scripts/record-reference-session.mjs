@@ -2,7 +2,7 @@
 // Joins the logs a recording probe wrote (one per `claude -p` process, in order) into fixtures/sessions/reference.ts.
 // Every input and result is kept exactly as the hook saw it. This script only drops the prompt attachments that are
 // engine boilerplate (environment, model, skill listing, session context with the person's email, ...) and labels
-// each row with its process and, for tool calls, its step in specs/04-reference-session. See fixtures/sessions/README.md.
+// each row with its process and, for tool calls, its step in docs/reference-session.md. See fixtures/sessions/README.md.
 import { readFileSync, writeFileSync } from 'node:fs'
 
 const [out, ...logs] = process.argv.slice(2)

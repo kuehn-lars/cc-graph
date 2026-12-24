@@ -1,6 +1,11 @@
 name: CI
 on: [push, pull_request]
 
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -16,4 +21,13 @@ jobs:
       - run: npx -y -p typescript@5 tsc -p .
       - run: claude plugin test
       - run: node scripts/check-calls.mjs
-      - run: node scripts/trace.mjs --check
+      - run: for hook in scripts/hooks/*.py; do python3 "$hook" --test || exit 1; done
+      - run: python3 scripts/hooks/block_private_text.py --files
+      - name: Every criterion of a closed spec, or of one this pull request closes, has a test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          closes=
+          if [ -n "$PR" ]; then closes=$(gh pr view "$PR" --json closingIssuesReferences --jq '.closingIssuesReferences[].number'); fi
+          node scripts/trace.mjs --check $closes
