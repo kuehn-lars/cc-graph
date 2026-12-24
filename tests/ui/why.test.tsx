@@ -1,3 +1,4 @@
+import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import type { FileNode, Graph } from '../../types'
 import { replay } from '../events/kit'
@@ -87,6 +88,30 @@ for (const [turns, when] of [[{ firstTurn: 3, lastTurn: 3 }, 'in turn 3'], [{ fi
     o.calls[0]!.answer(said('Because.'))
     await press
   })
+
+test('F11-R3 a file whose import was found in turn 1 and that Claude first opened in turn 3 was touched in turn 3', async ($, on) => {
+  const calls = forks(on), clock = mock.clock(on)
+  ui(on)
+  on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
+  const contents: Record<string, string> = { '/w/src/a.ts': "import { b } from './b'", '/w/src/b.ts': 'export const b = 1' }
+  on('tool.call', (_$: any, e: any) => ({ ref: 0, text: '', result: { ...readWhole.result, file: { ...readWhole.result.file, filePath: e.file_path, content: contents[e.file_path]! } } }))
+  const turn = (n: number) => $.turn.start({ text: '', turnId: `t${n}` })
+  const read = (file_path: string) => $.tool.call({ tool: 'Read', file_path })
+  await start($)
+  await turn(1)
+  await read('/w/src/a.ts')
+  await turn(2)
+  await turn(3)
+  await read('/w/src/b.ts')
+  await clock.settle()
+  const pane = await mount($, 'terminal')
+  await pane.press({ key: 'src/b.ts' })
+  const press = pane.press({ key: 'card-w' })
+  await clock.settle()
+  expect(calls[0]!.prompt).toContain(' It was touched in turn 3. ')
+  calls[0]!.answer(said('Because.'))
+  await press
+})
 
 for (const [reason, words] of [
   [{ reason: 'api-error', status: 529, error: 'overloaded', usage: {} }, 'The request failed (HTTP 529).'],
