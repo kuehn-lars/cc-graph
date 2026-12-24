@@ -2,17 +2,20 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
-## Unreleased
+## 0.3.1 (2026-12-24)
 
-- The specs moved from `specs/` to short GitHub issues ([#18](https://github.com/kuehn-lars/cc-graph/issues/18)), and the glossary, decisions, data model, non-functional requirements and reference session into `GLOSSARY.md`, `CODING_STANDARDS.md` and `docs/`. `trace.mjs` checks the criteria of closed specs and of those a pull request closes. `AGENTS.md` and `docs/agents/` replace `CLAUDE.md`, so `check-calls.mjs` accepts no `validate` warning any more. Git hooks (`git config core.hooksPath .githooks`) refuse commits on `main` and pushes that hold private text; agent hooks block `git add -A`, skipping the Git hooks and posting private text through `gh`; CI scans the files, and `check-links.mjs` finds Markdown links to files that are gone.
-- A queued job that fails, such as a layout pass, says why in the debug log (F09-R4).
-- A layout pass takes 40% of the time it did. It runs 120 rounds instead of 200, so files sit slightly differently (F09-R4, AC3).
+**Needs Claude Code 2.1.295 or later.** Earlier releases promised 2.1.287, where they don't load; on 2.1.290 to 2.1.294 they load, but their tests fail. New: Claude's thinking in the list, linked to the files it led to (F05, part of v0.4). The graph's layout takes less than half the time. Tested on Claude Code 2.1.295 and 2.1.358.
+
 - CC Graph needs Claude Code 2.1.295. The README promised 2.1.287, but 2.1.287 to 2.1.289 can't load the mod, and the suite fails on 2.1.290 to 2.1.294. CI now runs 2.1.295 and the newest version, and both must pass (NFR-C1).
 - F05 thinking layer: Claude's visible thinking is kept per main-loop step as an excerpt (its first 400 characters, its full length, its turn and step) and linked to the files that step read, edited or wrote. The list's Thinking section, between Memory and Blind spots, shows the newest three as `turn 4  Check the limiter.  → login.ts, rateLimit.ts`; a long line shortens its text so the file names stay. The newest 20 are kept, in session memory only, and `/clear`, `/resume` and `/branch` drop them. Every chunk and the step's result pass on unchanged, and so does a stream that fails or is closed; a subagent's thinking is not kept (F05-AC1..AC13).
 - F05 hidden thinking: Claude Code streams thinking text only with `showThinkingSummaries` on, for every 5.5 model (spike S2). Without it the footer says "Thinking is hidden: turn on showThinkingSummaries to see it." until the first note; thinking of only whitespace counts as hidden (F05-AC7, AC9, AC15).
 - F14 the `captureThinking` setting (`/config`, "Keep thinking excerpts"): off, no `turn.step` hook is registered, the excerpts already held are dropped and the list has no Thinking section (F14-AC2, F05-AC12, AC14).
 - F15 since Claude Code 2.1.301 a subagent's run raises its own `turn.start`: it no longer counts as a turn, clears the turn's searches and commands, or runs the between-turns `git` check (F15-AC14).
+- A layout pass takes 40% of the time it did. It runs 120 rounds instead of 200, so files sit slightly differently (F09-R4, AC3).
+- A queued job that fails, such as a layout pass, says why in the debug log (F09-R4).
 - F08 a list row cut at the pane's edge counts wide characters as two columns.
+- The specs moved from `specs/` to short GitHub issues ([#18](https://github.com/kuehn-lars/cc-graph/issues/18)), and the glossary, decisions, data model, non-functional requirements and reference session into `GLOSSARY.md`, `CODING_STANDARDS.md` and `docs/`. `trace.mjs` checks the criteria of closed specs and of those a pull request closes. `AGENTS.md` and `docs/agents/` replace `CLAUDE.md`, so `check-calls.mjs` accepts no `validate` warning any more. Git hooks (`git config core.hooksPath .githooks`) refuse commits on `main` and pushes that hold private text; agent hooks block `git add -A`, skipping the Git hooks and posting private text through `gh`; CI scans the files, and `check-links.mjs` finds Markdown links to files that are gone.
+- `scripts/check.sh` runs every check, on any Claude Code version. CI uses it, and also runs every Monday.
 
 ## 0.3.0 (2026-10-16)
 
