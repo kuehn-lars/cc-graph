@@ -22,6 +22,7 @@ PATTERNS = {
     "a home folder": rf"/(?:Users|home)/{ANYONE}[A-Za-z][\w.-]*|[A-Za-z]:\\+Users\\+{ANYONE}[A-Za-z][\w.-]*|-Users-(?!(?:user|me)\b)[A-Za-z]\w*",
     "an email address": r"(?i)\b[\w.+-]+@(?!(?:example\.(?:com|org)|anthropic\.com|users\.noreply\.github\.com|github\.com)\b)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|de|io|dev|me|eu|co|uk|ch|at|fr|nl|app|ai|info)\b",
     "a secret": r"\b(?:gh[pousr]_|github_pat_|sk-ant-)[\w-]{10,}",
+    "a session": r"\bsession_[0-9A-Za-z]{10,}",  # Claude Code asks agents to end commits and pull requests with its link
     "a connected account": r"\bmcp__claude_ai_\w+",
     # Claude Code writes an entry for each tool of the person's servers into .claude-plugin/types/claude-code-mcp.
     "a connected server": r"""(?m)^[ \t]*(?:readonly[ \t]+)?["']?mcp__[\w-]+["']?\??[ \t]*:""",
@@ -191,7 +192,7 @@ def pushed(folder, lines):
 
 def self_check():
     home, mail = "/Us" + "ers/kim/x", "kim@" + "mail.com"  # split, so that this file passes its own check
-    for text in [home, "/home/" + "kim", "-Us" + "ers-kim-x", "/Us" + "ers/me-lastname/x", "C:" + r"\Users\kim\x", mail, "Kim@" + "Mail.com",
+    for text in ["https://claude.ai/code/sess" + "ion_01AbCdEfGhIjKlMn", home, "/home/" + "kim", "-Us" + "ers-kim-x", "/Us" + "ers/me-lastname/x", "C:" + r"\Users\kim\x", mail, "Kim@" + "Mail.com",
                  "gh" + "p_abcdefghijkl", "mcp__claude" + "_ai_Docs__read",
                  "  interface McpToolInputs {\n    mcp__" + "notes__save: {\n", "    \"mcp__" + "my-notes__save\": {",
                  "    mcp__" + "notes__save: Record<string, unknown>;", "    mcp__" + "notes__save?: {", "    readonly mcp__" + "notes__save:\n      {"]:
