@@ -47,14 +47,22 @@ function layers(ids: string[], links: [string, string][]) {
   return layer
 }
 
+const TITLE_COLUMNS = 24
+
+/** F16: a folder's path in at most `room` columns: "…" stands for the folders that leave from its start; a last folder too long on its own loses its start. */
+function titleOf(folder: string, room: number) {
+  const full = folder ? `${folder}/` : './'
+  if (cols(full) <= room) return full
+  for (let i = full.indexOf('/'); i < full.length - 1; i = full.indexOf('/', i + 1)) if (1 + cols(full.slice(i)) <= room) return `…${full.slice(i)}`
+  return `…${tail(full, room - 1)}`
+}
+
 /**
  * F09-R30: a folder's nodes in lines, at most `k` to a line and a new line for each layer of the imports inside the folder, in order of layer, then position, then path; each line centred, 2 columns between boxes and a row between lines; the frame 2 columns wider each side and a row taller each end.
  * Of every `k` whose frame fits `maxW × maxH`, the one whose shape is nearest 1.5 × maxW / maxH (2 to 6); null when none fits. `boxed` false draws every node as a tag.
  */
 function arrange(folder: string, members: Member[], boxed: boolean, maxW: number, maxH: number): Group | null {
   const aspect = Math.min(6, Math.max(2, (1.5 * maxW) / maxH)) * (boxed ? 1 : 2) // F09-R30: the shape the lines aim for, columns per row: wider in a wide pane, and for tags, a row each
-  const full = ` ${folder ? `${folder}/` : './'} `, room = maxW - 6 // a path wider than the pane loses its start
-  const title = cols(full) <= room ? full : ` …${tail(full.slice(1), room - 2)}`
   let best: Group | null = null, bestScore = Infinity
   for (let k = 1; k <= members.length; k++) {
     const lines: { w: number; h: number; slots: { m: Member; w: number; h: number; boxed: boolean }[] }[] = []
@@ -65,7 +73,9 @@ function arrange(folder: string, members: Member[], boxed: boolean, maxW: number
       if (line && line.slots.length < k && line.slots[0]!.m.layer === m.layer) { line.slots.push(slot); line.w += 2 + slot.w; line.h = Math.max(line.h, slot.h) }
       else lines.push({ slots: [slot], w: slot.w, h: slot.h })
     }
-    const inner = Math.max(cols(title) + 1, ...lines.map(l => l.w))
+    const nodes = Math.max(...lines.map(l => l.w))
+    const title = ` ${titleOf(folder, Math.min(Math.max(TITLE_COLUMNS, nodes - 3), maxW - 8))} ` // F16: as wide as the nodes, less its two spaces and the side after it; never wider than the pane, less those, the frame's 4 columns and one to spare
+    const inner = Math.max(cols(title) + 1, nodes)
     // A row between lines, where the lines between them run; two lines of tags of one layer close up (nothing links them).
     const gap = (i: number) => (i && (lines[i]!.h > 1 || lines[i - 1]!.h > 1 || lines[i]!.slots[0]!.m.layer !== lines[i - 1]!.slots[0]!.m.layer) ? 1 : 0)
     const w = inner + 4, h = lines.reduce((s, l, i) => s + l.h + gap(i), 0) + 2
@@ -101,7 +111,7 @@ function fit(values: number[], lo: number, hi: number, span: number) {
 const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where the lines run
 
 /**
- * F09-R30: the file nodes grouped by folder, each folder a frame titled with its path around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
+ * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
  * What does not fit becomes tags, then is left out, never the `focus`'s folder (the list still has them, NFR-A3).
  */
 export function place(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): { placed: Map<string, Placed>; frames: Frame[] } {

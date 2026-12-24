@@ -2,6 +2,10 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
+## Unreleased
+
+- F16 a deep folder's path no longer fills the graph: a frame's title takes at most 24 columns, or the width its files take anyway, and keeps the last folders (`…/internal/strategies/`). The now line has the full path where the pane is wide enough (F16-AC1..AC6).
+
 ## 0.3.1 (2026-12-24)
 
 **Needs Claude Code 2.1.295 or later.** Earlier releases promised 2.1.287, where they don't load; on 2.1.290 to 2.1.294 they load, but their tests fail. New: Claude's thinking in the list, linked to the files it led to (F05, part of v0.4). The graph's layout takes less than half the time. Tested on Claude Code 2.1.295 and 2.1.358.
