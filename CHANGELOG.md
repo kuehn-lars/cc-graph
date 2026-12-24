@@ -2,7 +2,9 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
-## Unreleased
+## 0.4.0 (2026-12-25)
+
+Why it did that: pick a file and a card shows everything known about it, with keys to put it into your prompt, ask Claude why it touched it, and open it in your editor at the changed line (F11, F14 `editorCommand`). Asking why is the only model call cc-graph makes, one per press. Claude's thinking, the other half of v0.4, shipped early in 0.3.1. Tested on Claude Code 2.1.295 and 2.1.358.
 
 - F11 detail card: picking a file opens a card between the header and the graph or list. It has the whole path, the state in words, the size, what Claude saw, the change with its reason, every import and importer (the never opened first; those and guessed paths say so), the subagents that touched the file, and the newest 3 thinking notes that name it. `x` closes it (F11-AC1, AC10).
 - F09 the graph gives up rows to the open card, and with fewer than 8 left the list is drawn. The "selected" line under the graph no longer repeats the reason and what Claude saw; the "now" line keeps both (F09-AC45).
