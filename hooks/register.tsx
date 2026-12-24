@@ -105,6 +105,13 @@ async function mention($: Pick<CoreEngineInterface, 'prompt' | 'ui'>, path: stri
   if (!isFilled) $.ui.toast("Couldn't add the file to the prompt.")
 }
 
+// F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
+async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
+  const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, worktreeName(file)), file.line ?? 1), { timeoutMs: 10_000 })
+    .then(r => (r.exitCode === 0 ? null : editorFailure(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => editorFailure(messageOf(err)))
+  if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
+}
+
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
 const jobs: (() => Promise<void>)[] = []
@@ -344,13 +351,6 @@ const MAX_THINKING = 20
 async function hiddenNote($: StateDollar, hidden: boolean) {
   const notes = (await read($, NOTES)) ?? []
   if (withHiddenNote(notes, hidden) !== notes) await update($, NOTES, ns => withHiddenNote(ns ?? [], hidden))
-}
-
-// F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
-async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
-  const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, worktreeName(file)), file.line ?? 1), { timeoutMs: 10_000 })
-    .then(r => (r.exitCode === 0 ? null : editorFailure(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => editorFailure(messageOf(err)))
-  if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
 }
 
 export const register: Register = (on, options) => {
