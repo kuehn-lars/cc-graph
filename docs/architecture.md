@@ -16,6 +16,8 @@ read path (inside ui.render, reads only)                         render (pure): 
   $.ui.resolve(e) ──▶ element table ──────────────────────────────▶ table from $.ui.resolve(e) ──▶ tree
 ```
 
+A press of `m` on the card puts the selected path into the prompt (`$.prompt.fill`).
+
 Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
 
 ## What the platform allows
