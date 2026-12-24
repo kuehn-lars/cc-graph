@@ -1,7 +1,7 @@
 // Pure: what the views draw a node with: its glyph, Claude Code's colours, its change word, and which node is now.
 import type { Change, FileNode, Graph, NodeState } from '../../types'
 
-// 02 Data model: the glyph of each state, in the list and in the graph's boxes. No state is told by color alone (NFR-A1).
+// docs/data-model.md: the glyph of each state, in the list and in the graph's boxes. No state is told by color alone (NFR-A1).
 export const GLYPH: Record<NodeState, string> = { read: '●', partial: '◐', search: '◌', compacted: '○', unread: '!', ghost: '⋯' }
 
 /** A theme key for a `Text`, and its value in Claude Code's dark theme for a `Raster` cell. */

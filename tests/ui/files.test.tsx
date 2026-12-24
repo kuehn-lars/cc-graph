@@ -127,7 +127,7 @@ test('F08-AC9 pressing the row Button keyed src/auth/login.ts sets selected to s
   await start($)
   const pane = await mount($, 'terminal')
   await pane.press({ key: 'src/auth/login.ts' })
-  // D3: the press writes `selected` and nothing else, `graph` least of all.
+  // CODING_STANDARDS, Hooks: the press writes `selected` and nothing else, `graph` least of all.
   expect(seen).toEqual([{ key: 'selected', value: 'src/auth/login.ts' }])
 })
 

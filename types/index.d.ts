@@ -6,7 +6,7 @@ export type FileNode = {
   state: NodeState
   change: Change | null      // survives every state transition
   reason: string | null      // one line on the change: "changed by `npm install left-pad`"
-  tokens: number | null      // ≈ size of what is in context; null when unknown (P5)
+  tokens: number | null      // ≈ size of what is in context; null when unknown, never zero
   seen: string               // what Claude saw, in words: "lines 1 to 40 of 120"
   hits: number               // search hits counted (F02)
   added: number              // lines added by Claude's edits and writes
