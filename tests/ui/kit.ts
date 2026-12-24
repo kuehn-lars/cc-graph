@@ -48,6 +48,11 @@ export function seed(on: On, ...nodes: FileNode[]) {
   on('state.get', async (_$, e: any, next) => (e.key === 'graph' ? ({ value: { value: graph, version: 0 } } as any) : next(e)))
 }
 
+/** The test's own `state.get` hook beneath the mod: every read of a key in `values` answers its value; every other read passes on. */
+export function seedState(on: On, values: Record<string, unknown>) {
+  on('state.get', async (_$, e: any, next) => (e.key in values ? ({ value: { value: values[e.key], version: 0 } } as any) : next(e)))
+}
+
 /** What the mod wrote to state: every `state.set`, by key (the test `$` has no `state` noun). */
 export function writes(on: On) {
   const seen: { key: string; value: unknown }[] = []
@@ -55,8 +60,8 @@ export function writes(on: On) {
   return seen
 }
 
-/** The file row Buttons, in drawn order: the ones not keyed `view-*`. */
-export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Button' })).filter((b: any) => !b.key.startsWith('view-'))
+/** The file row Buttons, in drawn order: the ones keyed neither `view-*` nor `card-*`. */
+export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Button' })).filter((b: any) => !/^(view|card)-/.test(b.key))
 
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, `notes` are seeded, and with `nodes` so is the graph; every other read passes on. */
 export function viewGraph(on: On, notes: string[] = [], ...nodes: FileNode[]) {

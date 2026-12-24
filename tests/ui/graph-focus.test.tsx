@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { boxOf, decode, lines, mount, node, start, ui, viewGraph, viewLaidOut } from './kit'
+import { boxOf, decode, lines, mount, node, seedState, start, ui, viewGraph, viewLaidOut } from './kit'
 
 const COLUMNS = 100
 const CLAUDE = 0xd77757, SUBTLE = 0x505050
@@ -112,11 +112,24 @@ test('F09-AC45 the now line carries the reason and what Claude saw: "changed by 
   expect(await now(await mount($, 'terminal', 120, 30))).toBe('⏺ now  package.json  changed unseen  · changed by `npm install left-pad` · never read')
 })
 
-test('F09-AC45 a selected node is named instead, "⏺ selected", with its lines seen', async ($, on) => {
+test('F09-AC45 a selected node is named instead, "⏺ selected", with its change and the list words; its reason and what Claude saw are in the card (F11)', async ($, on) => {
   ui(on)
-  viewLaidOut(on, [node('src/api/users.ts', 1, { state: 'partial', seen: 'first 10 lines' }), node('src/db/redis.ts', 2)], [], {}, [], 'src/api/users.ts')
+  viewLaidOut(on, [node('src/api/users.ts', 1, { state: 'partial', seen: 'first 10 lines', change: 'edited', added: 2, reason: 'in worktree agent-a1' }), node('src/db/redis.ts', 2), node('src/new.ts', 0, { state: 'ghost', seen: '' })],
+    [['src/api/users.ts', 'src/db/redis.ts']], {}, [], 'src/api/users.ts')
   await start($)
-  expect(await now(await mount($, 'terminal', 120, 30))).toBe('⏺ selected  src/api/users.ts  · first 10 lines')
+  expect(await now(await mount($, 'terminal', 120, 40))).toBe('⏺ selected  src/api/users.ts  +2 −0  · imports 1')
+})
+
+test('F09-AC45 a selected ghost\'s line leaves "never opened" to the card too; a selection that left the graph leaves the now line whole', async ($, on) => {
+  ui(on)
+  const values: Record<string, unknown> = { view: 'graph', selected: 'src/api/users.ts', graph: { seq: 2, files: { 'src/api/users.ts': node('src/api/users.ts', 1, { state: 'ghost', seen: '' }), 'a.ts': node('a.ts', 2, { change: 'external', reason: 'changed outside Claude' }) }, edges: [], decisions: [], compactions: [] } }
+  seedState(on, values)
+  await start($)
+  const pane = await mount($, 'terminal', 120, 40)
+  expect(await now(pane)).toBe('⏺ selected  src/api/users.ts')
+  await pane.unmount()
+  values.selected = 'src/evicted.ts'
+  expect(await now(await mount($, 'terminal', 120, 40))).toBe('⏺ now  a.ts  changed  · changed outside Claude · 10 lines')
 })
 
 const deletedInWorktree = (on: any) => viewLaidOut(on, [node('src/a.ts', 2, { change: 'deleted', reason: 'deleted by `rm src/a.ts` in worktree agent-a1' }), node('src/b.ts', 1, { state: 'ghost' })], [['src/a.ts', 'src/b.ts']], {})

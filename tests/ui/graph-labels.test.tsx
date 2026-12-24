@@ -10,7 +10,7 @@ test('F09-AC11 the selected node src/日本.ts: the Raster is drawn and its box 
   viewLaidOut(on, [node('src/日本.ts', 1)], [], { 'src/日本.ts': { x: 10, y: 10 } }, [], 'src/日本.ts')
   await start($)
   const cells = await raster($)
-  expect(cells).toHaveLength(COLUMNS * ROWS)
+  expect(cells).toHaveLength(COLUMNS * (ROWS - 3)) // its card takes three rows: the path, the state and the key
   expect(boxOf(cells, COLUMNS, '??.ts')?.rows[1]).toBe('│ ● ??.ts │')
 })
 

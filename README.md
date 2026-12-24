@@ -40,7 +40,8 @@
 | :-- | :-- |
 | <kbd>g</kbd> | <samp>graph view</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
-| <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a row in the list</samp> |
+| <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |
+| <kbd>x</kbd> | <samp>close the card</samp> |
 | `maxNodes` = `60` | <samp>most files in the graph, in /config</samp> |
 | `importEdges` = `on` | <samp>show file imports, in /config</samp> |
 | `blindSpots` = `on` | <samp>look for blind spots with git, in /config</samp> |

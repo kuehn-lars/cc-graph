@@ -1,17 +1,18 @@
 import reference from '../../fixtures/sessions/reference'
+import thinking from '../../fixtures/sessions/thinking'
 import { expect, mock, test } from 'claude-code/testing'
 import { decode, mount, start, ui } from '../ui/kit'
-import { observe } from './kit'
+import { observe, written } from './kit'
 
 const COLUMNS = 64
 const ROWS = 25 // a 30-row pane less the view keys, the meter line, the now line and two legend lines
 const read = reference.events.find(c => c.event === 'tool.call' && c.process === 1 && c.step === 1)!
 
 /**
- * The test's hooks beneath the mod: `view` is `view`, the recorded first Read is what a `tool.call` answers, `ui.blit` records its args and the render count at that moment (every render reads `view`) and answers `deny` when given.
+ * The test's hooks beneath the mod: `view` is `view`, the recorded first Read is what a `tool.call` answers, `ui.blit` records its args and the render count at that moment (every render reads `view`) and answers `deny` when given; `selected`, when given, is the selected file.
  * Returns the Read: send it after the pane is mounted.
  */
-function setup(on: any, view: 'list' | 'graph', deny?: string) {
+function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string) {
   const seen: { args: any; renders: number }[] = []
   let renders = 0
   ui(on)
@@ -19,7 +20,8 @@ function setup(on: any, view: 'list' | 'graph', deny?: string) {
   observe(on)
   on('state.get', (_$: any, e: any, next: any) => {
     if (e.key === 'view') renders++
-    return e.key === 'view' ? ({ value: { value: view, version: 0 } } as any) : next(e)
+    const seeded = e.key === 'view' ? view : e.key === 'selected' ? selected : undefined
+    return seeded ? ({ value: { value: seeded, version: 0 } } as any) : next(e)
   })
   on('ui.blit', (_$: any, e: any) => (seen.push({ args: e, renders }), { value: deny ? { deny } : {} }))
   on('process.run', (_$: any, e: any) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rev-parse' ? '/w\n' : '', stderr: '' } }) as any) // a repository: no footer note takes a row
@@ -89,4 +91,32 @@ test('F09-AC36 a blit answered deny changes nothing: the Read still returns its 
   await clock.advance(1100)
   expect(b.seen).toHaveLength(4) // each ring is refused, the rest still follow
   expect(out).toEqual(read.result)
+})
+
+test('F09-R27 a step\'s thinking arrives during the pulse: without a card the graph shows none of it, so nothing is drawn again and all four blits follow', async ($, on) => {
+  const clock = mock.clock(on)
+  const b = setup(on, 'graph')
+  const step: any = thinking.shown.find(r => r.event === 'turn.step')!
+  on('turn.step', async function* () { yield* step.chunks.filter((c: any) => c.kind !== 'engine'); return step.result })
+  await start($)
+  await mount($, 'terminal', COLUMNS, 30)
+  await b.read($)
+  await clock.advance(100)
+  for await (const _ of $.turn.step(step.input)); // the mod keeps its thinking
+  expect(written.thinking).toHaveLength(1)
+  await clock.advance(1000)
+  expect(b.seen).toHaveLength(4)
+})
+
+test('F09-R27 with a file selected the pulse carries the size of the raster its card leaves', async ($, on) => {
+  const clock = mock.clock(on)
+  const b = setup(on, 'graph', undefined, (read.input as any).file_path)
+  await start($)
+  const pane = await mount($, 'terminal', COLUMNS, 40)
+  expect(await pane.find({ key: 'card' })).toBeUndefined() // not read yet
+  await b.read($)
+  await clock.advance(1100)
+  const { rows } = (await pane.find({ type: 'Raster' })).props
+  expect((await pane.find({ key: 'card' })).children.length).toBe(ROWS + 10 - rows)
+  expect(b.seen.map(s => s.args.rows)).toEqual([rows, rows, rows, rows])
 })

@@ -13,8 +13,8 @@ export function tail(s: string, max: number) {
   return chars.slice(i).join('')
 }
 
-/** A run of a line in one colour (a theme key, `undefined` for the text colour) or dimmed. */
-export type Seg = { text: string; color?: string; dim?: boolean }
+/** A run of a line in one colour (a theme key, `undefined` for the text colour), dimmed or bold. */
+export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean }
 
 /** F09-R21: the segments of a line cut from its end to `columns` and closed by a dimmed "…"; a memory path may hold wide characters, so each counts its columns. */
 export function cutSegs(segs: Seg[], columns: number): Seg[] {
@@ -28,4 +28,25 @@ export function cutSegs(segs: Seg[], columns: number): Seg[] {
     if (room <= 0) break
   }
   return [...out, { text: '…', dim: true }]
+}
+
+/** A text of any length as lines of at most `columns`, so that the rows it takes are known before it is drawn: broken at a space where the line has one, else inside the word. A newline or a tab counts as a space. */
+export function wrapSegs(segs: Seg[], columns: number): Seg[][] {
+  const chars = segs.flatMap(s => [...s.text.replace(/\s/g, ' ')].map(text => ({ ...s, text })))
+  const lines: Seg[][] = []
+  for (let start = 0; start < chars.length;) {
+    let end = start, space = -1
+    for (let w = 0; end < chars.length && (w += cols(chars[end]!.text)) <= columns; end++) if (chars[end]!.text === ' ') space = end
+    if (end < chars.length && chars[end]!.text !== ' ' && space > start) end = space
+    end = Math.max(end, start + 1) // a pane narrower than one character still gets on
+    const line: Seg[] = []
+    for (const c of chars.slice(start, end)) {
+      const last = line.at(-1)
+      if (last && last.color === c.color && last.dim === c.dim && last.bold === c.bold) last.text += c.text
+      else line.push({ ...c })
+    }
+    lines.push(line)
+    for (start = end; chars[start]?.text === ' ';) start++
+  }
+  return lines
 }

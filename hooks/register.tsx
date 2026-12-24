@@ -19,6 +19,7 @@ import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
+import { cardOf, renderCard } from './render/card'
 import { MIN_ROWS, TOO_SHORT, frame, graphColumns, graphRows, renderGraph } from './render/graph'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
@@ -461,9 +462,19 @@ export const register: Register = (on, options) => {
     const table = $.ui.resolve(e)
     const { Box, Button, Text } = table
     const notes = (await read($, NOTES)) ?? []
-    // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const rows = graphRows(e.props.scroll.bodyRows, notes)
     const selected = (await read($, SELECTED)) ?? null
+    const graph = await readGraph($)
+    const file = selected === null ? undefined : graph.files[selected]
+    // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
+    const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
+    const card = file && cardOf({
+      graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], columns: e.props.bodyColumns,
+      keys: [
+        { hotkey: 'x', label: 'Close', press: () => update($, SELECTED, () => null) },
+      ],
+    })
+    // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
+    const rows = graphRows(e.props.scroll.bodyRows, notes, card?.rows ?? 0)
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
     const graphShown = wantsGraph && rows >= MIN_ROWS
     drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
@@ -475,9 +486,10 @@ export const register: Register = (on, options) => {
           <Button plain key="view-list" hotkey="l" onPress={() => setView($, 'list')}>List</Button>
           <Button plain key="view-graph" hotkey="g" onPress={() => setView($, 'graph')}>Graph</Button>
         </Box>
+        {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, await readGraph($), await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, await readGraph($), await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => update($, SELECTED, () => path), blindSpots, captureThinking ? (await read($, THINKING)) ?? [] : null)}
+          ? renderGraph(table, graph, await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
+          : renderList(table, graph, await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => update($, SELECTED, () => path), blindSpots, await readThinking())}
       </Box>
     )
   })
