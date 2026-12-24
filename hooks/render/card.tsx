@@ -17,15 +17,11 @@ export type CardKey = { hotkey: string; label: string; press: () => Promise<unkn
 export type Card = { lines: Seg[][]; keys: CardKey[][]; rows: number }
 
 const INDENT = '  '
-// The most entries under a heading, so that a file with many importers leaves the graph its rows.
-const SHOWN = 3
+const THOUGHTS = 3 // the newest thinking notes shown
 const KEY_GAP = 2, KEY_COLUMNS = 3
 
-/** A heading and its first entries, one row each, the heading with "3 of 11 shown" when there are more; nothing without entries. */
-const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [
-  [{ text: title, bold: true }, ...(entries.length > SHOWN ? [dim(`  ${SHOWN} of ${entries.length} shown`)] : [])],
-  ...entries.slice(0, SHOWN).map(e => [{ text: INDENT }, ...e]),
-] : [])
+/** A heading and its entries, one row each; nothing without entries. */
+const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
 
 const dim = (text: string): Seg => ({ text, dim: true })
 
@@ -95,7 +91,7 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns }: Fa
     ...section('Imports', importEntries(graph, edges.filter(e => e.from === file.path), 'to', room)),
     ...section('Imported by', importEntries(graph, edges.filter(e => e.to === file.path), 'from', room)),
     ...section('Subagents', file.agents.map(id => agentEntry(id, agents[id])).reverse()),
-    ...section('Thinking', thinking.filter(t => t.files.includes(file.path)).slice(-SHOWN).reverse().map(t => thoughtEntry(t, room))),
+    ...section('Thinking', thinking.filter(t => t.files.includes(file.path)).slice(-THOUGHTS).reverse().map(t => thoughtEntry(t, room))),
     ...(why?.path === file.path ? sideAnswer(why, columns) : []),
   ]
   const rows = keyRows(keys, columns)

@@ -106,30 +106,36 @@ for (const surface of DRAWN)
     expect(under(rows, 'Imported by')).toEqual(['src/routes/index.ts (path guessed)'])
   })
 
-test('F11-R1 of many importers the card names three, the never opened first and then the newest, and says how many there are', async ($, on) => {
-  const opened = Array.from({ length: 10 }, (_, i) => node(`src/f${i}.ts`, i + 1))
-  const files = [node('src/a.ts', 20), ...opened, ghost('src/unseen.ts')]
-  const rows = await cardFor($, on, { graph: graphOf(files, files.slice(1).map(n => imports(n.path, 'src/a.ts'))) }, 'src/a.ts')
-  expect(rows!.find(r => r.startsWith('Imported by'))).toBe('Imported by  3 of 11 shown')
-  expect(under(rows, 'Imported by')).toEqual(['src/unseen.ts (never opened)', 'src/f9.ts', 'src/f8.ts'])
+const importedBy = (count: number) => {
+  const files = [node('src/a.ts', 100), ...Array.from({ length: count - 1 }, (_, i) => node(`src/f${i}.ts`, i + 1)), ghost('src/unseen.ts')]
+  return graphOf(files, files.slice(1).map(n => imports(n.path, 'src/a.ts')))
+}
+
+test('F11-R1 of eleven importers the card names every one, the never opened first and then the newest', async ($, on) => {
+  const rows = await cardFor($, on, { graph: importedBy(11) }, 'src/a.ts')
+  expect(rows!.slice(2)).toEqual(['Imported by', '  src/unseen.ts (never opened)', ...[9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(i => `  src/f${i}.ts`)])
 })
 
-test('F11-R1 three importers are all named, and the heading says no count', async ($, on) => {
-  const files = [node('src/a.ts', 20), node('b.ts', 1), node('c.ts', 2), node('d.ts', 3)]
-  const rows = await cardFor($, on, { graph: graphOf(files, files.slice(1).map(n => imports(n.path, 'src/a.ts'))) }, 'src/a.ts')
-  expect(rows!.slice(2)).toEqual(['Imported by', '  d.ts', '  c.ts', '  b.ts'])
+test('F11-R1 a card too tall to leave the graph its rows draws the list beneath it, which says why', async ($, on) => {
+  ui(on)
+  seedState(on, { view: 'graph', selected: 'src/a.ts', graph: importedBy(30) })
+  await start($)
+  const pane = await mount($, 'terminal', 64, 40)
+  expect(under(await cardOf(pane), 'Imported by')).toHaveLength(30)
+  expect(await pane.find({ type: 'Raster' })).toBeUndefined()
+  expect(await pane.find({ type: 'Text', text: 'Graph needs a taller pane' })).toBeDefined()
 })
 
 const agent = (id: string, type: string, description: string) => ({ [id]: { id, type, description } })
 
 for (const surface of DRAWN)
-  test(`F11-R1 the subagents that touched the file are named by type and task, the newest first, one not yet named by its id, on ${surface}`, async ($, on) => {
+  test(`F11-R1 all subagents that touched the file are named by type and task, the newest first, one not yet named by its id, on ${surface}`, async ($, on) => {
     const state = {
-      graph: graphOf([node('src/a.ts', 1, { agents: ['a1', 'b2', 'c3d4e5f6a7b8'] })]),
-      agents: { ...agent('a1', 'Explore', 'Find the callers'), ...agent('b2', 'general-purpose', 'Fix the limiter') },
+      graph: graphOf([node('src/a.ts', 1, { agents: ['f0', 'a1', 'b2', 'c3d4e5f6a7b8'] })]),
+      agents: { ...agent('f0', 'Plan', 'Plan the limiter'), ...agent('a1', 'Explore', 'Find the callers'), ...agent('b2', 'general-purpose', 'Fix the limiter') },
     }
     const rows = await cardFor($, on, state, 'src/a.ts', surface)
-    expect(under(rows, 'Subagents')).toEqual(['agent: c3d4e5f6', 'general-purpose: Fix the limiter', 'Explore: Find the callers'])
+    expect(under(rows, 'Subagents')).toEqual(['agent: c3d4e5f6', 'general-purpose: Fix the limiter', 'Explore: Find the callers', 'Plan: Plan the limiter'])
     expect(rows![1]).toBe('in context · ≈100 tokens · 10 lines') // the conversation read it too
   })
 
