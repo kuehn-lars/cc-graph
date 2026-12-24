@@ -13,8 +13,41 @@ const files = (dir, re) =>
   existsSync(dir) ? readdirSync(dir, { recursive: true }).map(f => join(dir, f)).filter(f => re.test(f)) : []
 const milestone = v => v.replace(/^v/, '').split('.').slice(0, 2).reduce((a, n) => a * 1000 + Number(n), 0)
 const current = milestone(JSON.parse(readFileSync('.claude-plugin/plugin.json', 'utf8')).version)
-const issues = path =>
-  JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', `repos/{owner}/{repo}/issues/${path}`], { encoding: 'utf8', maxBuffer: 1 << 26 })).flat()
+// By name, so that it also works in a fork, which has no issues of its own.
+const issues = path => {
+  try {
+    const out = execFileSync('gh', ['api', '--paginate', '--slurp', `repos/kuehn-lars/cc-graph/issues/${path}`], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    return JSON.parse(out).flat()
+  } catch (err) {
+    console.error(`trace: can't read issue ${path.split('/')[0]} from GitHub. It needs \`gh\`, signed in.\n${err.stderr || err.message}`)
+    process.exit(1)
+  }
+}
+
+/** The criteria an issue defines: list items `- **F11-AC1** …`, or a plain list `…: F01-AC1, F01-AC2.` An ID mentioned elsewhere isn't one. */
+function criteria(body) {
+  // An edit in the browser saves CRLF line ends.
+  const section = (body ?? '').replaceAll('\r\n', '\n').match(/^## +(?:testing decisions|acceptance criteria)[ \t]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/im)?.[1] ?? ''
+  const range = section.match(/F\d+-AC\d+`?\s*(?:\.\.|–|to )\s*`?(?:F\d+-)?(?:AC)?\d+/)
+  if (range) throw new Error(`write out each ID instead of the range "${range[0]}"`)
+  const items = [...section.matchAll(/^[-*] (?:\[[ x]\] )?\*\*(F\d+-AC\d+)\*\*/gm)].map(m => m[1])
+  const lists = [...section.matchAll(/: (F\d+-AC\d+(?:, F\d+-AC\d+)*)\./g)].flatMap(m => m[1].split(', '))
+  return new Set([...items, ...lists])
+}
+
+if (process.argv.includes('--test')) {
+  const ids = body => [...criteria(body)].join()
+  const same = (got, want) => { if (got !== want) throw new Error(`expected ${want}, got ${got}`) }
+  same(ids('## Testing Decisions\n\nx\n\n- **F11-AC1** like F13-AC2\n- [ ] **F11-AC2** y\n- ~~**F11-AC3**~~\n\n## Out\n- **F11-AC9** z'), 'F11-AC1,F11-AC2')
+  same(ids('## testing decisions  \r\nproves: F01-AC1, F01-AC2.\r\n'), 'F01-AC1,F01-AC2')
+  same(ids('## Acceptance criteria\n- **F11-AC1** x'), 'F11-AC1')
+  same(ids('## Notes\n- **F11-AC1** x'), '')
+  let refused = false
+  try { criteria('## Testing Decisions\nF11-AC1..AC9 each have a test') } catch { refused = true }
+  if (!refused) throw new Error('a range should be refused')
+  console.log('ok')
+  process.exit()
+}
 
 const tested = new Set()
 for (const f of files('tests', /\.test\.tsx?$/))
@@ -28,17 +61,14 @@ const required = []
 const pending = []
 const add = (id, where, isRequired) => tested.has(id) || (isRequired ? required : pending).push(`${id}  (${where})`)
 
-const shipped = issues('18/sub_issues?per_page=100').filter(i => i.state === 'closed' && i.state_reason === 'completed')
+const specs = issues('18/sub_issues?per_page=100')
+const shipped = specs.filter(i => i.state === 'closed' && i.state_reason === 'completed')
 if (!shipped.length) throw new Error('issue #18 has no closed specs, so there is nothing to check')
 const closing = process.argv.slice(2).filter(a => /^\d+$/.test(a)).flatMap(n => issues(n))
-const seen = new Set()
-for (const { number, body } of [...shipped, ...closing]) {
-  if (seen.has(number)) continue
-  seen.add(number)
-  // An edit in the browser saves CRLF line ends.
-  const section = (body ?? '').replaceAll('\r\n', '\n').match(/^## (?:Testing Decisions|Acceptance criteria)\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1] ?? ''
-  const ids = new Set(section.match(/\bF\d+-AC\d+\b/g))
-  if (!ids.size && shipped.some(s => s.number === number)) throw new Error(`#${number} is a closed spec without criteria`)
+for (const [number, body] of new Map([...shipped, ...closing].map(i => [i.number, i.body]))) {
+  const ids = criteria(body)
+  // A ticket may have none; a spec without any would pass unchecked.
+  if (!ids.size && specs.some(s => s.number === number)) throw new Error(`#${number} is a spec, but its Testing Decisions list no criteria`)
   for (const id of ids) add(id, `#${number}`, true)
 }
 
