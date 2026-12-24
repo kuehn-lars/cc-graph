@@ -24,7 +24,7 @@ PATTERNS = {
     "a secret": r"\b(?:gh[pousr]_|github_pat_|sk-ant-)[\w-]{10,}",
     "a connected account": r"\bmcp__claude_ai_\w+",
     # Claude Code writes an entry for each tool of the person's servers into .claude-plugin/types/claude-code-mcp.
-    "a connected server": r"""(?m)^[ \t]*["']?mcp__[\w-]+["']?:[ \t]*\{""",
+    "a connected server": r"""(?m)^[ \t]*(?:readonly[ \t]+)?["']?mcp__[\w-]+["']?\??[ \t]*:""",
 }
 
 AREAS = {"issue", "pr", "release", "gist", "label", "repo", "project", "api"}
@@ -193,7 +193,8 @@ def self_check():
     home, mail = "/Us" + "ers/kim/x", "kim@" + "mail.com"  # split, so that this file passes its own check
     for text in [home, "/home/" + "kim", "-Us" + "ers-kim-x", "/Us" + "ers/me-lastname/x", "C:" + r"\Users\kim\x", mail, "Kim@" + "Mail.com",
                  "gh" + "p_abcdefghijkl", "mcp__claude" + "_ai_Docs__read",
-                 "  interface McpToolInputs {\n    mcp__" + "notes__save: {\n", "    \"mcp__" + "my-notes__save\": {"]:
+                 "  interface McpToolInputs {\n    mcp__" + "notes__save: {\n", "    \"mcp__" + "my-notes__save\": {",
+                 "    mcp__" + "notes__save: Record<string, unknown>;", "    mcp__" + "notes__save?: {", "    readonly mcp__" + "notes__save:\n      {"]:
         assert findings(text), f"should find: {text!r}"
     for text in ["/Users/me/x", "/home/user/.claude", "-Users-me-x", "noreply@anthropic.com", "git@github.com:o/r", "a@example.com", "cc-graph@cc-graph",
                  '   * interface McpToolInputs { "mcp__my_server__send": { to: string } }', '"name": "mcp__connected_server__batch",']:
