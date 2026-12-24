@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Static privacy and robustness checks; the rules are in specs/01-architecture/spec.md, CI.
+// Static privacy and robustness checks; the rules are in docs/non-functional-requirements.md.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -24,9 +24,7 @@ try {
 
 for (const entry of [report.manifest, ...report.contents]) {
   for (const e of entry.errors) problems.push(`error: ${entry.file}: ${e.path}: ${e.message}`)
-  for (const w of entry.warnings)
-    if (!(entry.file === join(root, 'CLAUDE.md') && w.path === 'root'))
-      problems.push(`warning: ${entry.file}: ${w.path}: ${w.message}`)
+  for (const w of entry.warnings) problems.push(`warning: ${entry.file}: ${w.path}: ${w.message}`)
   for (const g of entry.gatingHooks)
     if (!g.hasCatch) problems.push(`NFR-R1: gating hook without .catch: ${g.module} ${g.hook}`)
   for (const note of entry.notes) {
@@ -56,6 +54,20 @@ for (const file of sources) {
   if ((src.match(/\.model\.fork\(/g) ?? []).length > 1)
     problems.push(`NFR-S6: ${file}: $.model.fork has more than one call site (only the "Ask why" press)`)
 }
+
+// A speed test with its own number of runs fails at random under the suite's load; `bestUnder` outlasts it.
+const testsDir = join(root, 'tests')
+for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {
+  const src = readFileSync(join(testsDir, f), 'utf8')
+  if (/\b(performance|Date)\.now\(/.test(src) && !/\bbestUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without bestUnder (tests/bench/best.ts)`)
+}
+
+// People install on the version the documentation names, so it has to be the oldest one CI runs.
+const ci = join(root, '.github/workflows/ci.yml')
+const oldest = existsSync(ci) && readFileSync(ci, 'utf8').match(/claude: \['([\d.]+)'/)?.[1]
+for (const f of oldest ? ['README.md', 'docs/architecture.md', 'docs/non-functional-requirements.md'] : [])
+  for (const [version] of readFileSync(join(root, f), 'utf8').matchAll(/2\.1\.\d+/g))
+    if (version !== oldest) problems.push(`NFR-C1: ${f} names Claude Code ${version}, but the oldest version CI runs is ${oldest}`)
 
 for (const p of problems) console.error(p)
 console.log(`check-calls: ${problems.length} problem${problems.length === 1 ? '' : 's'}`)

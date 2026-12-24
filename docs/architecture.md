@@ -1,0 +1,37 @@
+# Architecture
+
+One module talks to Claude Code, and everything else is a pure function. The rules for each module are in [`CODING_STANDARDS.md`](../CODING_STANDARDS.md), the reasons in [`adr/`](adr/).
+
+```text
+write path (inside a hook, constant work)
+  event ──▶ wiring: await next(e) ──▶ action ──▶ model reducer (pure) ──▶ update($.state 'cc-graph'.graph)
+                                         │                                        │
+                                         └──▶ enqueue: layout, git status, git grep   the write redraws readers
+                                                                                   ▼
+off the return path (coalesced, one at a time)                         ui.render on Pane 'cc-graph'
+  $.clock.after ──▶ $.process.run(git …) ──▶ parse (pure) ──▶ action ──▶ update        │
+                ──▶ layout (pure, seeded) ──────────────────────────────▶ update(layout) │
+                                                                                   ▼
+read path (inside ui.render, reads only)                         render (pure): state + the element
+  $.ui.resolve(e) ──▶ element table ──────────────────────────────▶ table from $.ui.resolve(e) ──▶ tree
+```
+
+Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
+
+## What the platform allows
+
+- The Mods API is early access and can change between releases. CC Graph needs Claude Code v2.1.295: older versions lack events it hooks or answer them differently.
+- Hooks run in every session that loads the plugin, but only the terminal and the desktop app's Code tab show what a mod draws.
+- `Raster` and `Image` exist only in the terminal; `Svg` on the desktop, VS Code and mobile; `Client` in the terminal and on the desktop. A `Client` module can't draw any of the other three, and neither `Raster` nor `Svg` takes clicks.
+- A `Button` hotkey is one digit or one lowercase letter.
+- A pane opened by the person's own command is placed at any width. One a mod opens unasked needs 144 columns.
+- Native builds register no `Grep` or `Glob` tool. Search runs through `Bash`.
+- A plugin's own tool may answer only a string, an array or `undefined`.
+
+## Releasing
+
+1. Bump `version` in `plugin.json` and add a CHANGELOG entry. Without a new version, people keep the cached copy.
+2. Test the install from the folder: `claude plugin marketplace add ./`, `claude plugin install cc-graph@cc-graph`, a fresh session.
+3. After the merge, a GitHub release on the merge commit creates the tag `cc-graph--v<version>`, with the CHANGELOG entry as its notes.
+
+The plugin's name `cc-graph` is permanent. Only `displayName` can change.

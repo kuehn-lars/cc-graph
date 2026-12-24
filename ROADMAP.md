@@ -2,20 +2,20 @@
 
 CC Graph ships as small installable releases. Each milestone has a theme, the features it completes, and an exit gate that must pass in CI before work on the next one starts. There are no dates: a milestone is done when its gate is green.
 
-The specs behind every line are in [`specs/`](specs/README.md). A feature moves through Draft, Review, Approved, Implemented and Verified as described there.
+The specs behind every line are GitHub issues, and [#18](https://github.com/kuehn-lars/cc-graph/issues/18) says where to continue. A closed spec has shipped.
 
 ## At a glance
 
-| Milestone | Theme | Features | Status |
-| --- | --- | --- | --- |
-| [M0](#m0-foundations) | Foundations | none | Done |
-| [v0.1](#v01-what-claude-knows) | What Claude knows | F01, F02, F03, F04, F08, F14 (`maxNodes`), F15 | Done |
-| [v0.2](#v02-the-graph) | The graph | F06, F09, F14 (`importEdges`) | Done |
-| [v0.3](#v03-blind-spots) | Blind spots | F07, F14 (`blindSpots`) | Done |
-| [v0.4](#v04-why-it-did-that) | Why it did that | F05, F11, F14 (`captureThinking`, `editorCommand`) | Planned |
-| [v0.5](#v05-desktop-graph-and-pointer) | Desktop graph and pointer | F10 | Planned |
-| [v0.6](#v06-decisions-and-timeline) | Decisions and timeline | F12, F13, F14 (`decisions`) | Planned |
-| [v1.0](#v10-hardening-and-listing) | Hardening and listing | none | Planned |
+| Milestone | Theme | Features |
+| --- | --- | --- |
+| [M0](#m0-foundations) | Foundations | none |
+| [v0.1](#v01-what-claude-knows) | What Claude knows | F01, F02, F03, F04, F08, F14 (`maxNodes`), F15 |
+| [v0.2](#v02-the-graph) | The graph | F06, F09, F14 (`importEdges`) |
+| [v0.3](#v03-blind-spots) | Blind spots | F07, F14 (`blindSpots`) |
+| [v0.4](#v04-why-it-did-that) | Why it did that | F05, F11, F14 (`captureThinking`, `editorCommand`) |
+| [v0.5](#v05-desktop-graph-and-pointer) | Desktop graph and pointer | F10 |
+| [v0.6](#v06-decisions-and-timeline) | Decisions and timeline | F12, F13, F14 (`decisions`) |
+| [v1.0](#v10-hardening-and-listing) | Hardening and listing | none |
 
 Why this order: v0.1 answers the first goal in a list that works on every surface, and is already worth installing. The graph comes next because blind spots need edges. Thinking and actions follow the questions they answer. The desktop pointer waits for its spike, and the opt-in feature that changes what Claude sees comes last.
 
@@ -26,9 +26,9 @@ Set up everything the first feature needs, and answer the questions that could c
 - [x] Spec set drafted and checked against the Claude Code 2.1.296 types
 - [x] Owner approves specs 00, 02, 03, 04 and the v0.1 features F01, F02, F04, F08, F14, F15
 - [x] Owner approves 01 Architecture and F03 once spikes S0 and S1 answer their blocking questions
-- [x] `.claude-plugin/plugin.json` (`cc-graph`, `types`), `marketplace.json`, `hooks/hooks.json`, an empty `hooks/register.tsx`, `types/index.d.ts` with the [state contract](specs/02-data-model/spec.md#state-contract), and `tsconfig.json` from the types header
+- [x] `.claude-plugin/plugin.json` (`cc-graph`, `types`), `marketplace.json`, `hooks/hooks.json`, an empty `hooks/register.tsx`, `types/index.d.ts` with the [state contract](docs/data-model.md), and `tsconfig.json` from the types header
 - [x] Load once with `claude --plugin-dir .` so Claude Code writes `.claude-plugin/types/`, then commit them
-- [x] `fixtures/sample-app` as specified in [04 Reference session](specs/04-reference-session/spec.md), and real tool output captured into `fixtures/output/`
+- [x] `fixtures/sample-app` as specified in [04 Reference session](docs/reference-session.md), and real tool output captured into `fixtures/output/`
 - [x] `scripts/trace.mjs`, `scripts/check-calls.mjs` and the CI workflow; a first green run on an empty suite
 - [x] `CHANGELOG.md`
 - [x] Spikes S0 and S1 recorded next to their specs
@@ -57,7 +57,7 @@ Import edges from text Claude already saw, in TypeScript and Python, switchable 
 
 Files that import a change but were never opened, and files a shell command changed behind Claude's back, named while the turn is still running. What Claude does through the shell counts: reads with `cat`, `head` or `sed -n`, its own `sed -i` edits, deletions committed in the same command, merges, and changes in a subagent's worktree.
 
-**Exit gate:** every criterion of F07 and F14 (`blindSpots`); RS-2 and RS-3; NFR-P6, S4, S5 and R3. Spike S4 is decided and F07-Q2 closed ([spike-s4.md](specs/features/F07-blind-spots/spike-s4.md)).
+**Exit gate:** every criterion of F07 and F14 (`blindSpots`); RS-2 and RS-3; NFR-P6, S4, S5 and R3. Spike S4 is decided and F07-Q2 closed ([notes](https://github.com/kuehn-lars/cc-graph/issues/30#issuecomment-8025578297)).
 
 ## v0.4 Why it did that
 
@@ -79,13 +79,13 @@ Claude's own decisions drawn next to the files they shaped (opt-in), and a timel
 
 ## v1.0 Hardening and listing
 
-- Every NFR verified on the pinned version; every spec Verified.
+- Every NFR verified on the oldest supported version and the newest; every spec closed.
 - README with a screenshot per surface, the install line, the supported Claude Code versions, the privacy section, and the `claude plugin validate` output for the release.
-- REL-Q2 answered; the plugin submitted to Anthropic's community catalog once `claude plugin validate .` reports no error and no warning beyond the accepted root `CLAUDE.md` one.
+- REL-Q2 answered; the plugin submitted to Anthropic's community catalog once `claude plugin validate .` reports no error and no warning at all.
 
 ## Spikes
 
-A spike is a throwaway probe mod that answers one question. Its notes go next to the spec it serves (for example `specs/features/F03-context-layer/spike-s1.md`); its code is never merged.
+A spike is a throwaway probe mod that answers one question. Its notes are a comment on the spec it serves (for example [S1](https://github.com/kuehn-lars/cc-graph/issues/26#issuecomment-8025575429)); its code is never merged.
 
 | ID | Question | Answers | When | Blocks |
 | --- | --- | --- | --- | --- |
@@ -109,10 +109,10 @@ Ideas that fit the product but are not committed. Each needs its own spec first.
 
 ## Not planned
 
-These are [non-goals](specs/00-product/spec.md#non-goals): code intelligence, network access of any kind, changing what Claude sees beyond the opt-in F12, exact token counts, and history across sessions.
+These are [non-goals](https://github.com/kuehn-lars/cc-graph/issues/18): code intelligence, network access of any kind, changing what Claude sees beyond the opt-in F12, exact token counts, and history across sessions.
 
 ## Releases and compatibility
 
 - Versions follow semver. Each milestone is a minor release (`0.1.0`, `0.2.0`, …); fixes are patches. Before 1.0 a release may change behaviour, and the CHANGELOG says how.
 - Every release bumps `version` in `plugin.json`, adds a CHANGELOG entry, and is tagged `cc-graph--v<version>` (`cc-graph--v0.1.0`) on its merge commit, by a GitHub release or `claude plugin tag --push`.
-- Every release names the Claude Code versions it was tested on. CI runs the pinned version and `latest`; moving the pin updates the committed types and every spec header in one change.
+- Every release names the Claude Code versions it was tested on. CI runs the oldest supported version and the newest, and both must pass.

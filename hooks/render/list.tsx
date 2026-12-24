@@ -54,7 +54,7 @@ function row(n: FileNode, columns: number, edge = '') {
 // F08-R6: a line is cut from its end to `columns` and closed by "…"; wide characters count two columns (cutSegs).
 export const fit = (line: string, columns: number) => (cols(line) <= columns ? line : cutSegs([{ text: line }], columns).map(s => s.text).join(''))
 
-// F08-R5, 02 Data model (retention): the footer shows the newest five notes, one line each.
+// F08-R5, docs/data-model.md (Limits): the footer shows the newest five notes, one line each.
 export const FOOTER_NOTES = 5
 
 // F04-R4: `Memory  ≈150 (+1 unknown)`; a note of unknown size is counted apart, as the meter does (I1).

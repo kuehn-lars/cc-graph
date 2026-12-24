@@ -24,3 +24,6 @@ npm-debug.log*
 .idea/
 .vscode/
 *.swp
+
+# Python (scripts/hooks)
+__pycache__/

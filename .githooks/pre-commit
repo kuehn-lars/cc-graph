@@ -1,0 +1,5 @@
+#!/bin/sh
+# Refuses a commit on main. Switch the hooks on once per clone: git config core.hooksPath .githooks
+[ "$(git symbolic-ref --short -q HEAD)" = main ] || exit 0
+echo "Direct commits to main are blocked. Run git switch -c feat/<name> first." >&2
+exit 1

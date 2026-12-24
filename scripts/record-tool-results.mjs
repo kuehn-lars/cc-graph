@@ -1,13 +1,14 @@
 // node scripts/record-tool-results.mjs <outDir> <transcript.jsonl>...
 // Reads tool_use (id, input) and the paired toolUseResult from Claude Code session transcripts and writes
-// one fixtures/tool-results/<name>.ts per recording. Nothing is edited. See fixtures/tool-results/README.md.
+// one fixtures/tool-results/<name>.ts per recording. Only `redact` changes them. See fixtures/tool-results/README.md.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { redact } from './redact.mjs'
 
 const [out, ...files] = process.argv.slice(2)
 const calls = []
 for (const f of files) {
   const uses = new Map()
-  for (const line of readFileSync(f, 'utf8').split('\n').filter(Boolean)) {
+  for (const line of redact(readFileSync(f, 'utf8')).split('\n').filter(Boolean)) {
     const row = JSON.parse(line)
     for (const b of Array.isArray(row.message?.content) ? row.message.content : []) {
       if (b.type === 'tool_use') uses.set(b.id, b)

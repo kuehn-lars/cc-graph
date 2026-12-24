@@ -52,16 +52,16 @@ const resetState = async ($: StateDollar) => {
 
 const setView = ($: StateDollar, view: 'list' | 'graph') => update($, VIEW, () => view)
 
-// D5: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped. F07 adds its jobs here.
+// ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
 const jobs: (() => Promise<void>)[] = []
 let draining = false // true from the first enqueue until the queue is empty: a job enqueued meanwhile joins the drain, so jobs never overlap
-function enqueue($: Pick<CoreEngineInterface, 'clock'>, job: () => Promise<void>) {
+function enqueue($: Pick<CoreEngineInterface, 'clock' | 'ui'>, job: () => Promise<void>) {
   jobs.push(job)
   if (draining) return
   draining = true
   $.clock.after(QUEUE_DELAY_MS, async () => {
-    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch(() => {})
+    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch((err: unknown) => $.ui.log(`queued job dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }))
     draining = false
   })
 }
@@ -77,7 +77,7 @@ const gitJob = ($: StateDollar & Pick<CoreEngineInterface, 'ui'>, job: () => Pro
 
 // F09-R4: at most one layout pass waits in the queue; it reads the graph when it runs, so it lays out the latest. A graph that changed shape while the pass ran (a Read, or /clear) queues the next.
 let layoutQueued = false
-const queueLayout = ($: StateDollar & Pick<CoreEngineInterface, 'clock'>) => {
+const queueLayout = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>) => {
   if (layoutQueued) return
   layoutQueued = true
   enqueue($, async () => {

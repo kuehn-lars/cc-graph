@@ -39,4 +39,4 @@ Real `tool_use` + `toolUseResult` pairs from Claude Code 2.1.296 (Haiku, `claude
 2. `claude -p --model haiku --permission-mode acceptEdits "Run exactly this one command with the Bash tool, once, and nothing else: rg -n verify src. Then reply with the word done."`
 3. Run `node scripts/record-tool-results.mjs fixtures/tool-results <transcript.jsonl>` on that transcript; it writes `bash-persisted.ts` (and reports the other picks as not found).
 
-`bash-cat` and `bash-sed-n` are not transcript rows: they are the `tool.call` rows of spike S4's probe (Claude Code 2.1.300, Haiku, `claude -p`, 2026-10-15; `specs/features/F07-blind-spots/spike-s4.md`), whose `next(e)` result carries `isReadOnly` and `text`, which a transcript does not. Only the probe's wrapper is dropped: `result` is the probe's `result.result`.
+`bash-cat` and `bash-sed-n` are not transcript rows: they are the `tool.call` rows of spike S4's probe (Claude Code 2.1.300, Haiku, `claude -p`, 2026-10-15; see the comment on issue #30), whose `next(e)` result carries `isReadOnly` and `text`, which a transcript does not. Only the probe's wrapper is dropped: `result` is the probe's `result.result`.

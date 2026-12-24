@@ -3544,50 +3544,50 @@ export default {
       ],
       "mcpTools": [
        {
-        "name": "mcp__claude_ai_Claude_Docs__batch",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__batch",
+        "serverName": "connected_server",
         "tokens": 205,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__create",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__create",
+        "serverName": "connected_server",
         "tokens": 318,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__delete",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__delete",
+        "serverName": "connected_server",
         "tokens": 427,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__export",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__export",
+        "serverName": "connected_server",
         "tokens": 404,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__guide",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__guide",
+        "serverName": "connected_server",
         "tokens": 260,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__query",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__query",
+        "serverName": "connected_server",
         "tokens": 226,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__read",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__read",
+        "serverName": "connected_server",
         "tokens": 404,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__update",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__update",
+        "serverName": "connected_server",
         "tokens": 371,
         "isLoaded": false
        }
@@ -5465,50 +5465,50 @@ export default {
       ],
       "mcpTools": [
        {
-        "name": "mcp__claude_ai_Claude_Docs__batch",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__batch",
+        "serverName": "connected_server",
         "tokens": 205,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__create",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__create",
+        "serverName": "connected_server",
         "tokens": 318,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__delete",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__delete",
+        "serverName": "connected_server",
         "tokens": 427,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__export",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__export",
+        "serverName": "connected_server",
         "tokens": 404,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__guide",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__guide",
+        "serverName": "connected_server",
         "tokens": 260,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__query",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__query",
+        "serverName": "connected_server",
         "tokens": 226,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__read",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__read",
+        "serverName": "connected_server",
         "tokens": 404,
         "isLoaded": false
        },
        {
-        "name": "mcp__claude_ai_Claude_Docs__update",
-        "serverName": "claude_ai_Claude_Docs",
+        "name": "mcp__connected_server__update",
+        "serverName": "connected_server",
         "tokens": 371,
         "isLoaded": false
        }

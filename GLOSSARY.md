@@ -1,0 +1,53 @@
+# CC Graph
+
+A live pane beside a Claude Code conversation that shows what Claude read, searched, changed and still holds in context.
+
+## Language
+
+**Node**:
+A file, a memory file or a decision in the graph.
+
+**Edge**:
+An import from one file to another, or a link from a decision to a file.
+
+**Node state**:
+What Claude saw of a file: `ghost`, `search`, `partial`, `read`, `compacted` or `unread`.
+
+**In-context group**:
+The `read`, `partial` and `search` states: what the main conversation still holds.
+
+**Change**:
+What happened to a file, kept apart from its state: `edited`, `created`, `deleted`, `external` or `blind`.
+
+**Ghost**:
+A file known to the graph that Claude never opened, typically one end of an import edge.
+
+**Blind spot**:
+A ghost that imports a file Claude changed, or a file changed outside Claude's tools that Claude was never shown.
+
+**Layer**:
+One kind of knowledge drawn on the graph: context, memory, thinking, decisions.
+
+**Main loop**:
+The conversation itself, as opposed to a subagent. Its events carry no `agentId`.
+
+**Subagent only**:
+A file only subagents touched. It is in their context, not the main conversation's.
+
+**Turn**:
+One prompt and everything until its `turn.complete`. Numbered from 1 per conversation.
+
+**Step**:
+One model request inside a turn (`turn.step`).
+
+**Compaction**:
+Claude Code replacing the conversation with a summary plus what it keeps (`session.compact`).
+
+**Snapshot**:
+What changed in the graph during one turn, kept for the timeline.
+
+**Surface**:
+Where a drawing is shown: `terminal`, `desktop`, `vscode` or `mobile`.
+
+**Reference session**:
+The scripted rate-limit story every check replays.

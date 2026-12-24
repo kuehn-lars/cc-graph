@@ -5,7 +5,7 @@
 <br><br>
 
 [![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkuehn-lars%2Fcc-graph%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&prefix=v&style=plastic&color=D97757&logo=semver&logoColor=white)](CHANGELOG.md)
-[![Claude Code](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.287-D97757?style=plastic&logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins/mods/overview)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.295-D97757?style=plastic&logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins/mods/overview)
 [![Surface](https://img.shields.io/badge/surface-terminal-5769F7?style=plastic&logo=gnometerminal&logoColor=white)](#install)
 [![TypeScript](https://img.shields.io/badge/hooks-TypeScript-3178C6?style=plastic&logo=typescript&logoColor=white)](hooks/register.tsx)
 [![CI](https://img.shields.io/github/actions/workflow/status/kuehn-lars/cc-graph/ci.yml?branch=main&style=plastic&label=CI&logo=githubactions&logoColor=white)](https://github.com/kuehn-lars/cc-graph/actions/workflows/ci.yml)
@@ -28,7 +28,7 @@
 /plugin install cc-graph --marketplace kuehn-lars/cc-graph
 ```
 
-<samp>Then type **/graph**. Needs Claude Code v2.1.287 or later, in the terminal.</samp>
+<samp>Then type **/graph**. Needs Claude Code v2.1.295 or later, in the terminal.</samp>
 
 <a name="the-pane"></a>
 <br>
@@ -59,7 +59,7 @@
 - <samp>**Nothing leaves your machine.** No network requests, no model calls, no files written.</samp>
 - <samp>**Paths, sizes and counts**, never file contents. The one exception is Claude's newest 20 thinking excerpts, at most 400 characters each, and only while `captureThinking` is on. All of it is gone when the conversation ends or on /clear.</samp>
 - <samp>**The only process it starts is read-only git**, by argument list, never through a shell.</samp>
-- <samp>**Check it yourself:** claude plugin validate lists every event cc-graph hooks and every API method it calls. CI fails if the code goes beyond the [allowed list](specs/03-nfr/spec.md#privacy-and-security).</samp>
+- <samp>**Check it yourself:** claude plugin validate lists every event cc-graph hooks and every API method it calls. CI fails if the code goes beyond the [allowed list](docs/non-functional-requirements.md#privacy-and-security).</samp>
 
 <a name="roadmap"></a>
 <br>
@@ -74,12 +74,13 @@
 
 <br>
 
-<samp>The project is spec-driven: [specs/](specs/README.md) is the source of truth, and each feature goes from spec to failing tests to code. Instructions for Claude Code working on this repository are in [CLAUDE.md](CLAUDE.md).</samp>
+<samp>The project is spec-driven: specs are GitHub issues, [#18](https://github.com/kuehn-lars/cc-graph/issues/18) says what is next, and each feature goes from spec to failing tests to code. Instructions for agents working on this repository are in [AGENTS.md](AGENTS.md).</samp>
 
 ```sh
+git config core.hooksPath .githooks # once per clone: no commits on main, no private text pushed
 claude --plugin-dir .          # run with the mod loaded (use a copy of fixtures/sample-app)
-npx tsc -p . && claude plugin test && node scripts/check-calls.mjs
-node scripts/trace.mjs --check # every approved acceptance criterion has a test
+npx -y -p typescript@5 tsc -p . && claude plugin test && node scripts/check-calls.mjs && node scripts/check-links.mjs
+node scripts/trace.mjs --check # every criterion of a closed spec has a test (needs gh, signed in)
 ```
 
 </details>

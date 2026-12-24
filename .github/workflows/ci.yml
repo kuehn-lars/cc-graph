@@ -1,14 +1,16 @@
 name: CI
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        claude: ['2.1.296', 'latest'] # NFR-C1: the pinned tested version and the latest
-    continue-on-error: ${{ matrix.claude == 'latest' }}
+        claude: ['2.1.295', 'latest'] # NFR-C1: the oldest version the README promises, and the newest
     steps:
       - uses: actions/checkout@v4
       - run: curl -fsSL https://claude.ai/install.sh | bash -s ${{ matrix.claude }}
@@ -16,4 +18,7 @@ jobs:
       - run: npx -y -p typescript@5 tsc -p .
       - run: claude plugin test
       - run: node scripts/check-calls.mjs
-      - run: node scripts/trace.mjs --check
+      - run: node scripts/check-links.mjs
+      - run: for hook in scripts/hooks/*.py; do python3 "$hook" --test || exit 1; done
+      - run: python3 scripts/hooks/block_private_text.py --files
+      - run: node scripts/trace.mjs --test

@@ -6,10 +6,10 @@ export type FileNode = {
   state: NodeState
   change: Change | null      // survives every state transition
   reason: string | null      // one line on the change: "changed by `npm install left-pad`"
-  tokens: number | null      // ≈ size of what is in context; null when unknown (P5)
+  tokens: number | null      // ≈ size of what is in context; null when unknown, never zero
   seen: string               // what Claude saw, in words: "lines 1 to 40 of 120"
   hits: number               // search hits counted (F02)
-  added: number              // lines added by Claude's edits and writes
+  added: number              // lines added by Claude's edits and writes; a file a command created: its lines; a file a command changed: git's count (F07-R23)
   removed: number            // lines removed by them
   line: number | null        // first line of the latest change, for "open in editor" (F11)
   readId: string | null      // tool_use_id of the read, or a search node's latest search, that put it in context (F01, F02, F03)
