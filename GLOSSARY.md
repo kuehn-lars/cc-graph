@@ -28,6 +28,12 @@ A ghost that imports a file Claude changed, or a file changed outside Claude's t
 **Layer**:
 One kind of knowledge drawn on the graph: context, memory, thinking, decisions.
 
+**Card**:
+Everything known about the selected file, between the header and the graph or list, with the keys that act on it.
+
+**Side answer**:
+Claude's answer to "Ask why" about the selected file. It is shown in the card and never joins the conversation.
+
 **Main loop**:
 The conversation itself, as opposed to a subagent. Its events carry no `agentId`.
 

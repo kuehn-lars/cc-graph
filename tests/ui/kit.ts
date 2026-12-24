@@ -1,6 +1,6 @@
 // Shared setup for UI tests: the Pane props the engine would hand the hook, and the test's own hooks beneath.
 import type { On, RenderSurface } from 'claude-code'
-import type { FileNode, Graph, MemoryNote } from '../../types'
+import type { Edge, FileNode, Graph, MemoryNote } from '../../types'
 
 export const PANE_ID = 'cc-graph'
 export const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const satisfies readonly RenderSurface[]
@@ -39,13 +39,16 @@ export const node = (path: string, touched: number, over: Partial<FileNode> = {}
   readId: null, agents: [], mainLoop: true, firstTurn: 1, lastTurn: 1, touched, ...over,
 })
 
+/** The graph that holds these nodes and edges. */
+export const graphOf = (nodes: FileNode[], edges: Edge[] = []): Graph =>
+  ({ seq: Math.max(0, ...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges, decisions: [], compactions: [] })
+
 /** The test's own `state.get` hook beneath the mod: every read of `graph` answers a graph holding these nodes. */
-export function seed(on: On, ...nodes: FileNode[]) {
-  const graph: Graph = {
-    seq: Math.max(0, ...nodes.map(n => n.touched)),
-    files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], decisions: [], compactions: [],
-  }
-  on('state.get', async (_$, e: any, next) => (e.key === 'graph' ? ({ value: { value: graph, version: 0 } } as any) : next(e)))
+export const seed = (on: On, ...nodes: FileNode[]) => seedState(on, { graph: graphOf(nodes) })
+
+/** The test's own `state.get` hook beneath the mod: every read of a key in `values` answers its value; every other read passes on. */
+export function seedState(on: On, values: Record<string, unknown>) {
+  on('state.get', async (_$, e: any, next) => (e.key in values ? ({ value: { value: values[e.key], version: 0 } } as any) : next(e)))
 }
 
 /** What the mod wrote to state: every `state.set`, by key (the test `$` has no `state` noun). */
@@ -55,14 +58,21 @@ export function writes(on: On) {
   return seen
 }
 
-/** The file row Buttons, in drawn order: the ones not keyed `view-*`. */
-export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Button' })).filter((b: any) => !b.key.startsWith('view-'))
+/** The file row Buttons, in drawn order: the ones keyed neither `view-*` nor `card-*`. */
+export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Button' })).filter((b: any) => !/^(view|card)-/.test(b.key))
+
+/** The card's rows of text, top to bottom, without its keys; null where no card is drawn. */
+export async function cardRows(pane: any): Promise<string[] | null> {
+  const text = (el: any): string => (typeof el === 'string' ? el : el.children.map(text).join(''))
+  const card = await pane.find({ key: 'card' })
+  return card ? card.children.filter((c: any) => c.type === 'Text').map(text) : null
+}
 
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, `notes` are seeded, and with `nodes` so is the graph; every other read passes on. */
 export function viewGraph(on: On, notes: string[] = [], ...nodes: FileNode[]) {
   const values: Record<string, unknown> = { view: 'graph', ...(notes.length ? { notes } : {}) }
-  if (nodes.length) values.graph = { seq: Math.max(...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], decisions: [], compactions: [] } satisfies Graph
-  on('state.get', async (_$, e: any, next) => (e.key in values ? ({ value: { value: values[e.key], version: 0 } } as any) : next(e)))
+  if (nodes.length) values.graph = graphOf(nodes)
+  seedState(on, values)
 }
 
 /** The cells of a mounted `Raster`, row-major: its glyph, foreground and background. */
@@ -73,12 +83,9 @@ export function decode(raster: any): { char: string; fg: number; bg: number }[] 
 
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, and `graph`, `layout` and (when given) `memory` hold these. */
 export function viewLaidOut(on: On, nodes: FileNode[], edges: [string, string][], layout: Record<string, { x: number; y: number }>, memory: MemoryNote[] = [], selected: string | null = null) {
-  const graph: Graph = {
-    seq: Math.max(...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])),
-    edges: edges.map(([from, to]) => ({ from, to, kind: 'import', blind: false, guessed: false })), decisions: [], compactions: [],
-  }
+  const graph = graphOf(nodes, edges.map(([from, to]) => ({ from, to, kind: 'import', blind: false, guessed: false })))
   const values: Record<string, unknown> = { view: 'graph', graph, layout, ...(memory.length ? { memory } : {}), ...(selected ? { selected } : {}) }
-  on('state.get', async (_$, e: any, next) => (e.key in values ? ({ value: { value: values[e.key], version: 0 } } as any) : next(e)))
+  seedState(on, values)
 }
 
 type Decoded = { char: string; fg: number; bg: number }

@@ -12,6 +12,7 @@ const owned = ({ state, tokens, seen, readId, hits }: FileNode) => ({ state, tok
 /**
  * Creates the node when missing, merges `patch(old)` over it, stamps `lastTurn` and `touched`, bumps `seq`.
  * F15-R1: a call from an agent adds its id to `agents` once, and a node it creates is subagent only; a call without one sets `mainLoop`.
+ * F11-R3: the first touch of a node nobody touched, a ghost an import brought, is its `firstTurn`.
  * F15-R8: once `mainLoop` is true an agent's call leaves `owned` alone; the main loop's first touch of a subagent-only node sets them as if the node were new.
  */
 export function touch(g: Graph, path: string, turn: number, patch: (old: FileNode | undefined) => Partial<FileNode>, agentId?: string): Graph {
@@ -23,7 +24,8 @@ export function touch(g: Graph, path: string, turn: number, patch: (old: FileNod
   const owner = agentId && old?.mainLoop ? old
     : !agentId && old && !old.mainLoop ? { ...fresh(path, turn), ...patch(undefined) }
     : null
-  const node = { ...(old ?? fresh(path, turn)), ...patch(old), ...(owner && owned(owner)), ...who, path, lastTurn: turn, touched: seq }
+  const firstTurn = old && (old.mainLoop || old.agents.length) ? old.firstTurn : turn
+  const node = { ...(old ?? fresh(path, turn)), ...patch(old), ...(owner && owned(owner)), ...who, path, firstTurn, lastTurn: turn, touched: seq }
   // F07-R4: a ghost that is opened, or changed, is no blind spot.
   const edges = old?.state === 'ghost' && node.state !== 'ghost' && g.edges.some(e => e.from === path && e.blind) ? g.edges.map(e => (e.from === path ? { ...e, blind: false } : e)) : g.edges
   return { ...g, seq, edges, files: { ...g.files, [path]: node } }
@@ -36,3 +38,6 @@ export const ghost = (g: Graph, path: string, turn: number): Graph =>
 /** F15-R9: a change in a worktree says so, unless this tree already has a change of its own (`change` set, `reason` null). */
 export const worktreeReason = (old: FileNode | undefined, worktree?: string): string | null =>
   worktree && !(old?.change && old.reason === null) ? `in worktree ${worktree}` : null
+
+/** The name of the worktree that holds a node's change, null for a change in the working tree: what its `reason` ends with (`worktreeReason`, F07-R16). A command, always between backticks, can't pass for one. */
+export const worktreeName = (n: FileNode): string | null => /(?:^|` )in worktree ([^`/]+)$/.exec(n.reason ?? '')?.[1] ?? null

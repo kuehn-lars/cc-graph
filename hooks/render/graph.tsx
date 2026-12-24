@@ -22,8 +22,8 @@ export const TOO_SHORT = 'Graph needs a taller pane'
 const MAX_COLUMNS = 512
 const MAX_ROWS = 256
 
-/** The rows the raster gets of `bodyRows`, less the header, the now line, the legend and the footer notes; below `MIN_ROWS` the list is drawn. */
-export const graphRows = (bodyRows: number, notes: string[]) => Math.min(bodyRows - HEADER_ROWS - NOW_ROWS - LEGEND_ROWS - Math.min(notes.length, FOOTER_NOTES), MAX_ROWS)
+/** The rows the raster gets of `bodyRows`, less the header, the card (F11), the now line, the legend and the footer notes; below `MIN_ROWS` the list is drawn. */
+export const graphRows = (bodyRows: number, notes: string[], cardRows: number) => Math.min(bodyRows - HEADER_ROWS - cardRows - NOW_ROWS - LEGEND_ROWS - Math.min(notes.length, FOOTER_NOTES), MAX_ROWS)
 
 /** The columns the raster gets of `bodyColumns`. */
 export const graphColumns = (bodyColumns: number) => Math.min(bodyColumns, MAX_COLUMNS)
@@ -32,13 +32,14 @@ export const graphColumns = (bodyColumns: number) => Math.min(bodyColumns, MAX_C
 export const frame = (graph: Graph, layout: Layout, columns: number, rows: number, selected: string | null, pulse: string[] = [], step = 0) =>
   encode(paint(graph, layout, columns, rows, selected, pulse, step))
 
-/** F09-R18: `⏺ now  src/auth/login.ts  +2 −0  · 49 lines · imports 3`, of the selected node (`⏺ selected`) or else the now node; the mark in Claude's colour, the folder dimmed and the file name bold. Its reason and what Claude saw follow, dimmed, until the card (F11) ships; what does not fit leaves from the end, then the path gives way, cut from its start. */
+/** F09-R18: `⏺ now  src/auth/login.ts  +2 −0  · 49 lines · imports 3`, of the selected node (`⏺ selected`) or else the now node; the mark in Claude's colour, the folder dimmed and the file name bold. The now node's reason and what Claude saw follow, dimmed; a selected node's are in its card (F11). What does not fit leaves from the end, then the path gives way, cut from its start. */
 function nowLine({ Text }: Pick<Table, 'Text'>, graph: Graph, columns: number, selected: string | null) {
   const n = (selected && graph.files[selected]) || nowNode(graph)
   if (!n) return <Text dimColor>Nothing read yet.</Text>
-  const head = n.path === selected ? '⏺ selected  ' : '⏺ now  ', parts = changeParts(n), edge = edgeWords(graph).get(n.path)
+  const isSelected = n.path === selected
+  const head = isSelected ? '⏺ selected  ' : '⏺ now  ', parts = changeParts(n), edge = edgeWords(graph).get(n.path)
   let change = parts.length ? `  ${parts.map(([t]) => t).join('')}` : ''
-  const details = [n.reason, n.seen || (n.state === 'ghost' ? 'never opened' : ''), edge].filter((d): d is string => !!d)
+  const details = [...(isSelected ? [] : [n.reason, n.seen || (n.state === 'ghost' ? 'never opened' : '')]), edge].filter((d): d is string => !!d)
   const words = () => (details.length ? `  · ${details.join(' · ')}` : '')
   // The details leave before the path gives way; the reason, last, first shortens the command between its backticks, so a worktree's name stays.
   while (details.length && cols(head + n.path + change + words()) > columns) {
@@ -63,12 +64,12 @@ function nowLine({ Text }: Pick<Table, 'Text'>, graph: Graph, columns: number, s
   )
 }
 
-/** A line of segments cut to `columns` (F09-R21), `key` for the test and the engine; an empty line keeps its row. */
-function segLine({ Text }: Pick<Table, 'Text'>, key: string, segs: Seg[], columns: number) {
+/** A line of segments cut to `columns` (F09-R21), `key` for the test and the engine; an empty line keeps its row, and one with a character wider than `cols` knows still takes one row. */
+export function segLine({ Text }: Pick<Table, 'Text'>, key: string, segs: Seg[], columns: number) {
   const line = cutSegs(segs, columns)
   return (
-    <Text key={key}>
-      {line.length ? line.map((s, i) => <Text key={`s${i}`} color={s.color} dimColor={s.dim}>{s.text}</Text>) : ' '}
+    <Text key={key} wrap="truncate-end">
+      {line.length ? line.map((s, i) => <Text key={`s${i}`} color={s.color} dimColor={s.dim} bold={s.bold}>{s.text}</Text>) : ' '}
     </Text>
   )
 }

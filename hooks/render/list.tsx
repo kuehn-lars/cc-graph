@@ -2,6 +2,7 @@
 import type { Elements } from 'claude-code'
 import type { FileNode, Fill, Graph, MemoryNote, ThinkingNote } from '../../types'
 import { fileName } from '../layout/seed'
+import { worktreeName } from '../model/node'
 import { blindSpots } from './blind'
 import { GLYPH } from './palette'
 import { count, meterLine } from './meter'
@@ -16,7 +17,7 @@ const LABEL_COLUMNS = 3
 const MARK = '▸ '
 const MARK_COLUMNS = 2
 
-const badge = (n: FileNode) =>
+export const badge = (n: FileNode) =>
   n.change === 'edited' ? (n.added || n.removed ? `edited +${n.added} −${n.removed}` : 'edited') : n.change === 'created' ? (n.added ? `created +${n.added}` : 'created') : n.change
 
 /** F09-R10 (NFR-A3): per path, "imports 2" for a file that imports, "imported by login.ts +1" for a ghost: its most recently touched importer and the count of the others. */
@@ -37,18 +38,20 @@ export function edgeWords(graph: Graph) {
 }
 
 /**
- * `● path  edited +3 −1  ≈414 · 49 lines` in at most `columns` columns: the badge is left out when the file has no change.
- * The path gives way first, cut from its start and led by "…" (F08-R6); while not even "…" and the file name fit, the size and then the badge are dropped.
+ * F08-R6: `path` and the words `after` it in at most `columns` columns. The path gives way first, cut from its start and led by "…"; while not even "…" and the file name fit, the last of `after` is dropped.
  */
+export function fitPath(path: string, after: string[], columns: number): [path: string, after: string] {
+  const parts = [...after]
+  const room = () => columns - cols(parts.join(''))
+  while (parts.length && cols(path) > room() && cols(fileName(path)) + 1 > room()) parts.pop()
+  return [cols(path) <= room() ? path : `…${tail(path, room() - 1)}`, parts.join('')] // ponytail: a file name wider than the pane loses its start too
+}
+
+/** `● path  edited +3 −1  ≈414 · 49 lines` in at most `columns` columns: the badge is left out when the file has no change; what does not fit goes as `fitPath` says, the size before the badge. */
 function row(n: FileNode, columns: number, edge = '') {
   const head = `${GLYPH[n.state]} `
-  const name = fileName(n.path)
-  const parts = [badge(n), n.mainLoop || !n.agents.length ? '' : 'agent', /(^| )in worktree /.test(n.reason ?? '') ? 'worktree' : '', `≈${n.tokens ?? '?'} · ${n.seen || 'never opened'}`, edge].filter(Boolean) // F15-R2: a ghost nobody touched is no subagent's
-  const suffix = () => parts.map(p => `  ${p}`).join('')
-  const room = () => columns - cols(head + suffix())
-  while (parts.length && cols(n.path) > room() && cols(name) + 1 > room()) parts.pop()
-  const path = cols(n.path) <= room() ? n.path : `…${tail(n.path, room() - 1)}` // ponytail: a file name wider than the pane loses its start too
-  return head + path + suffix()
+  const parts = [badge(n), n.mainLoop || !n.agents.length ? '' : 'agent', worktreeName(n) ? 'worktree' : '', `≈${n.tokens ?? '?'} · ${n.seen || 'never opened'}`, edge].filter(Boolean) // F15-R2: a ghost nobody touched is no subagent's
+  return head + fitPath(n.path, parts.map(p => `  ${p}`), columns - cols(head)).join('')
 }
 
 // F08-R6: a line is cut from its end to `columns` and closed by "…"; wide characters count two columns (cutSegs).

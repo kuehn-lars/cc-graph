@@ -15,6 +15,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | `Fill` | The context window's real fill | F03 |
 | `Agent` | A subagent's type and task, kept after the engine forgets it | F15 |
 | `Snapshot` | What changed in the graph during one turn | F13 |
+| `Why` | The side answer to "Ask why" about the selected file: on its way, its text, or why there is none | F11 |
 
 ## `$.state` contract
 

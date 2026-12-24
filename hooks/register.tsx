@@ -1,24 +1,29 @@
 import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
+import type { FileNode } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
 import { together } from './model/batch'
 import { evict } from './model/evict'
 import { loaded, refreshed, sized } from './model/memory'
+import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
+import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
+import { editorArgs, editorFailure } from './parse/editor'
 import { PATHSPECS, importPattern, importersOf } from './parse/grep'
 import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
-import { normalize, worktreeOf } from './parse/path'
+import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
+import { cardOf, renderCard } from './render/card'
 import { MIN_ROWS, TOO_SHORT, frame, graphColumns, graphRows, renderGraph } from './render/graph'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
@@ -34,6 +39,7 @@ const MEMORY = { plugin: 'cc-graph', key: 'memory' } as const
 const NOTES = { plugin: 'cc-graph', key: 'notes' } as const
 const LAYOUT = { plugin: 'cc-graph', key: 'layout' } as const
 const THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
+const WHY = { plugin: 'cc-graph', key: 'why' } as const
 
 // F03-R7: every key but `view` back to its empty value; each later feature adds its key here (the scan wants literal refs, so no table).
 const resetState = async ($: StateDollar) => {
@@ -46,11 +52,65 @@ const resetState = async ($: StateDollar) => {
   await update($, NOTES, () => [])
   await update($, LAYOUT, () => ({}))
   await update($, THINKING, () => []) // F05-R11
+  asking = null
+  await update($, WHY, () => null)
   named.clear()
   searched.clear()
 }
 
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
+/** Why something was dropped or failed, where only a debug log shows it. */
+const debug = ($: Pick<CoreEngineInterface, 'ui'>, what: string, err: unknown) => $.ui.log(`${what}: ${messageOf(err)}`, { to: 'debug' })
+
 const setView = ($: StateDollar, view: 'list' | 'graph') => update($, VIEW, () => view)
+
+// F11: the press of `w` whose answer is still wanted, set before anything is awaited, so that a second press finds it. A move, `x` or a reset empties it, and the answer is dropped when it comes.
+// `update` runs its function again after another write got in between, so each write of `why` asks there whose turn it is.
+let asking: object | null = null
+
+/** `w`: asks Claude, outside the conversation, why it touched a file. The only model call there is (NFR-S6). */
+async function askWhy($: StateDollar & Pick<CoreEngineInterface, 'model' | 'ui'>, file: FileNode) {
+  if (asking) return
+  const mine = (asking = {})
+  try {
+    await update($, WHY, now => (asking === mine ? pendingWhy(file.path) : now ?? null))
+    if (asking !== mine) return
+    let result = null
+    try {
+      result = await $.model.fork({ prompt: whyPrompt(file) })
+    } catch (err) {
+      debug($, 'ask why failed', err)
+    }
+    // No longer pending on this file: a reload put a new copy of the module in place, and that copy has given this answer up.
+    if (asking === mine) await update($, WHY, now => (asking === mine && now?.pending && now.path === file.path ? settledWhy(file.path, result) : now ?? null))
+  } finally {
+    if (asking === mine) asking = null
+  }
+}
+
+/** Picks a file, or closes the card (null). A side answer belongs to one pick, so a move drops it, there or on its way; the same file picked again is no move. */
+async function select($: StateDollar, path: string | null) {
+  let before: string | null = null
+  await update($, SELECTED, now => ((before = now ?? null), path))
+  if (before === path) return
+  const wasAsking = asking !== null // its first write may not have landed, so `why` can't tell
+  asking = null
+  if (wasAsking || (await read($, WHY))) await update($, WHY, now => (asking ? now ?? null : null)) // a press since then has `why`
+}
+
+// F11-R2: the path goes in at the prompt's cursor; the person sends it.
+async function mention($: Pick<CoreEngineInterface, 'prompt' | 'ui'>, path: string) {
+  const isFilled = await $.prompt.fill({ text: ` @${path} `, mode: 'insert' })
+    .then(r => r.isFilled, (err: unknown) => (debug($, 'mention failed', err), false))
+  if (!isFilled) $.ui.toast("Couldn't add the file to the prompt.")
+}
+
+// F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
+async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
+  const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, worktreeName(file)), file.line ?? 1), { timeoutMs: 10_000 })
+    .then(r => (r.exitCode === 0 ? null : editorFailure(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => editorFailure(messageOf(err)))
+  if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
+}
 
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
@@ -61,7 +121,7 @@ function enqueue($: Pick<CoreEngineInterface, 'clock' | 'ui'>, job: () => Promis
   if (draining) return
   draining = true
   $.clock.after(QUEUE_DELAY_MS, async () => {
-    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch((err: unknown) => $.ui.log(`queued job dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }))
+    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch((err: unknown) => debug($, 'queued job dropped', err))
     draining = false
   })
 }
@@ -70,7 +130,7 @@ function enqueue($: Pick<CoreEngineInterface, 'clock' | 'ui'>, job: () => Promis
 const TIMED_OUT = 'Blind-spot search timed out'
 const gitJob = ($: StateDollar & Pick<CoreEngineInterface, 'ui'>, job: () => Promise<void>) => async () => {
   await job().catch(async (err: unknown) => {
-    $.ui.log(`git job dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+    debug($, 'git job dropped', err)
     await update($, NOTES, ns => ((ns ?? []).includes(TIMED_OUT) ? ns ?? [] : [...(ns ?? []), TIMED_OUT]))
   })
 }
@@ -209,8 +269,8 @@ async function withLines($: Pick<CoreEngineInterface, 'process' | 'ui'>, top: st
   const out: ShellChange[] = []
   for (const c of changes) {
     if (!c.count || (c.change !== 'created' && c.change !== 'edited') || n++ >= MAX_COUNTS) { out.push(c); continue }
-    const argv = c.count!.untracked ? ['git', 'diff', '--numstat', '--no-index', '--', '/dev/null', c.count!.path] : ['git', 'diff', '--numstat', '--', c.count!.path]
-    const r = await $.process.run(argv, { cwd: top, ...GIT }).catch((err: unknown) => ($.ui.log(`git count dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), null))
+    const against = c.count.untracked ? ['--no-index', '--', '/dev/null'] : ['--']
+    const r = await $.process.run(['git', 'diff', '--numstat', ...against, c.count.path], { cwd: top, ...GIT }).catch((err: unknown) => (debug($, 'git count dropped', err), null))
     const lines = r ? linesOf(r.stdout) : null // --no-index exits 1 when the file is not empty
     out.push(lines ? { ...c, ...lines } : c)
   }
@@ -234,7 +294,7 @@ async function findRoot($: StateDollar & Pick<CoreEngineInterface, 'process'>) {
 const refreshQueued = new Set<string>()
 function queueRefresh($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'process' | 'ui'>, path: string) {
   const worktree = worktreeOf(path, cwd)
-  const dir = worktree ? `${cwd}/.claude/worktrees/${worktree}` : cwd
+  const dir = worktree ? worktreeDir(worktree, cwd) : cwd
   if (!root || refreshQueued.has(dir)) return
   refreshQueued.add(dir)
   enqueue($, gitJob($, async () => {
@@ -257,7 +317,7 @@ function queueImporters($: StateDollar & Pick<CoreEngineInterface, 'process' | '
 
 // F07-R6, R14, R16: what one `Bash` call did. An agent's call looks in its worktree first, and in the working tree if `git` cannot run there.
 async function shellJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui' | 'agent'>, e: { command: string; agentId?: string }, start?: string) {
-  const wt = e.agentId ? `${cwd}/.claude/worktrees/agent-${e.agentId}` : null
+  const wt = e.agentId ? worktreeDir(`agent-${e.agentId}`, cwd) : null
   const inWt = wt ? await status($, wt).catch(() => null) : null
   const dir = inWt ? wt! : cwd
   const now = inWt ?? (await status($))
@@ -282,6 +342,8 @@ let importEdges = true
 let blindSpots = true
 // F05-R5, F14-R2: read once; off, no `turn.step` hook and no Thinking section.
 let captureThinking = true
+// F14-R2, R4: read once; empty means the default.
+let editorCommand = ''
 // F05-R4: the newest notes kept.
 const MAX_THINKING = 20
 
@@ -296,6 +358,7 @@ export const register: Register = (on, options) => {
   importEdges = options.importEdges !== false
   blindSpots = options.blindSpots !== false
   captureThinking = options.captureThinking !== false
+  editorCommand = String(options.editorCommand ?? '')
 
   // F05-R1, R5, R7, R10, F14-R2: off, no hook at all. On, every chunk passes as it came and the stream's result is returned;
   // a stream that rejects or is closed passes that on, and stores nothing. Recording sits in a `try`, so it never costs a chunk.
@@ -323,13 +386,15 @@ export const register: Register = (on, options) => {
         await hiddenNote($, !held?.length)
       }
     } catch (err) {
-      $.ui.log(`thinking note dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' })
+      debug($, 'thinking note dropped', err)
     }
     return result
   })
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     cwd = out.cwd
+    // F11: a reload while an answer was on its way leaves `why` pending, and no press in this copy waits for it.
+    if (!asking && (await read($, WHY))?.pending) await update($, WHY, now => (!asking && now?.pending ? stoppedWhy(now.path) : now ?? null))
     // F05-R5: state outlives the reload that switched capture off, so what it held goes; each key written only if it holds something.
     if (!captureThinking) {
       if ((await read($, THINKING))?.length) await update($, THINKING, () => [])
@@ -461,9 +526,22 @@ export const register: Register = (on, options) => {
     const table = $.ui.resolve(e)
     const { Box, Button, Text } = table
     const notes = (await read($, NOTES)) ?? []
-    // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const rows = graphRows(e.props.scroll.bodyRows, notes)
     const selected = (await read($, SELECTED)) ?? null
+    const graph = await readGraph($)
+    const file = selected === null ? undefined : graph.files[selected]
+    // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
+    const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
+    const card = file && cardOf({
+      graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
+      keys: [
+        { hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+        { hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+        { hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+        { hotkey: 'x', label: 'Close', press: () => select($, null) },
+      ],
+    })
+    // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
+    const rows = graphRows(e.props.scroll.bodyRows, notes, card?.rows ?? 0)
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
     const graphShown = wantsGraph && rows >= MIN_ROWS
     drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
@@ -475,9 +553,10 @@ export const register: Register = (on, options) => {
           <Button plain key="view-list" hotkey="l" onPress={() => setView($, 'list')}>List</Button>
           <Button plain key="view-graph" hotkey="g" onPress={() => setView($, 'graph')}>Graph</Button>
         </Box>
+        {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, await readGraph($), await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, await readGraph($), await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => update($, SELECTED, () => path), blindSpots, captureThinking ? (await read($, THINKING)) ?? [] : null)}
+          ? renderGraph(table, graph, await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
+          : renderList(table, graph, await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
   })

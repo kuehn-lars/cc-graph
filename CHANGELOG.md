@@ -2,6 +2,18 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
+## Unreleased
+
+- F11 detail card: picking a file opens a card between the header and the graph or list. It has the whole path, the state in words, the size, what Claude saw, the change with its reason, every import and importer (the never opened first; those and guessed paths say so), the subagents that touched the file, and the newest 3 thinking notes that name it. `x` closes it (F11-AC1, AC10).
+- F09 the graph gives up rows to the open card, and with fewer than 8 left the list is drawn. The "selected" line under the graph no longer repeats the reason and what Claude saw; the "now" line keeps both (F09-AC45).
+- F11 mention: `m` on the card puts ` @path ` at the cursor of the prompt and never submits it. When nothing was put in, for example because a dialog is open, a toast says "Couldn't add the file to the prompt." (F11-AC2)
+- F11 ask why: `w` on the card asks Claude why it touched the file, in a side question that never joins the conversation. Its label says it makes a model call: one press makes one, a second press while the answer is on its way makes none, and nothing else in the mod makes any. The card shows the answer under "Side answer, not added to the conversation", or says why there is none. Picking another file, `x`, `/clear`, `/resume` and `/branch` drop the answer, also one still on its way; closing the pane keeps it (F11-AC3, AC4, AC6..AC8).
+- F11 open: `o` on the card opens the file in your editor at the changed line, or at line 1 when none is known. A change in a subagent's worktree opens the worktree's copy, which holds it. When the command can't start, fails or takes longer than 10 seconds, a toast says why, such as "Couldn't open the editor: code: not found" (F11-AC5, AC9).
+- F14 the `editorCommand` setting (`/config`, "Editor command", default `code -g {path}:{line}`) says what `o` starts. It is split at spaces before the path is filled in, so no file name becomes an argument of its own or the program that runs. Empty means the default, and without `{path}` the path comes last (F14-AC6, AC7, NFR-S4).
+- F09 a file named with an emoji such as `⚡.ts` no longer leaves the pane blank in the graph view, and a line with such an emoji is cut at the pane's edge, not past it (F09-AC11).
+- F15 the list no longer says "worktree" for a file changed by a command that only spells the words, such as `echo in worktree x` (F15-AC10).
+- `check-calls.mjs` is stricter. It counts the call sites of `$.model.fork` over all files together, not file by file (NFR-S6); it allows `$.process.run` only a `git` list written out at the call or `editorArgs(…)`, where it knew five names of shells (NFR-S4); and it refuses a helper declared twice in `hooks/`.
+
 ## 0.3.2 (2026-12-24)
 
 Deep folder paths no longer fill the graph. Tested on Claude Code 2.1.295 and 2.1.358.

@@ -44,6 +44,14 @@ test('F01-R6 an update Write over a created file keeps created', async ($, on) =
   expect(await nodeOf('src/x.ts')).toMatchObject({ change: 'created', added: 15 })
 })
 
+// DERIVED: the recorded update with the patch of the recorded Edit, whose first hunk starts at line 8 with three unchanged lines.
+test('F11-R6 an update Write points at its first changed line', async ($, on) => {
+  engine(on, { ...writeUpdate, result: { ...writeUpdate.result, structuredPatch: editReplaceAll.result.structuredPatch } })
+  await start($)
+  await write($, '/w/src/api/users.ts')
+  expect(await nodeOf('src/api/users.ts')).toMatchObject({ change: 'edited', added: 6, removed: 6, line: 11 })
+})
+
 // DERIVED: the empty-patch update is the recorded update with its patch emptied (no session returns it by itself): DERIVED.
 test('F01-R6 an update Write with an empty patch adds no lines', async ($, on) => {
   engine(on, { ...writeUpdate, result: { ...writeUpdate.result, structuredPatch: [] } })

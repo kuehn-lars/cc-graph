@@ -22,4 +22,9 @@ const split = (path: string, cwd: string) => {
 
 export const normalize = (path: string, cwd: string): string => split(path, cwd).path
 export const worktreeOf = (path: string, cwd: string): string | null => split(path, cwd).worktree
+/** Where the worktree called `name` is on disk. */
+export const worktreeDir = (name: string, cwd: string): string => absolute(`.claude/worktrees/${name}`, cwd, null)
+/** The inverse of `normalize`: where a stored path is on disk, or its copy in `worktree`. */
+export const absolute = (path: string, cwd: string, worktree: string | null): string =>
+  isAbs(path) ? path : `${worktree ? worktreeDir(worktree, cwd) : clean(cwd).replace(/\/$/, '')}/${path}`
 export const isAbs = (p: string) => /^([a-z]:)?[\\/]/i.test(p)
