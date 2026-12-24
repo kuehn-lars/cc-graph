@@ -6,17 +6,19 @@ import type { Commanded } from './model/commanded'
 import { together } from './model/batch'
 import { evict } from './model/evict'
 import { loaded, refreshed, sized } from './model/memory'
+import { changedIn } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
+import { editorArgs, whyNot } from './parse/editor'
 import { PATHSPECS, importPattern, importersOf } from './parse/grep'
 import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
-import { normalize, worktreeOf } from './parse/path'
+import { absolute, normalize, worktreeOf } from './parse/path'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
@@ -90,6 +92,12 @@ async function select($: StateDollar, path: string | null) {
   const wasAsking = asking !== null // its first write may not have landed, so `why` can't tell
   asking = null
   if (wasAsking || (await read($, WHY))) await update($, WHY, now => (asking ? now ?? null : null)) // a press since then has `why`
+}
+
+// F11-R2: the path goes in at the prompt's cursor; the person sends it.
+async function mention($: Pick<CoreEngineInterface, 'prompt' | 'ui'>, path: string) {
+  const { isFilled } = await $.prompt.fill({ text: ` @${path} `, mode: 'insert' })
+  if (!isFilled) $.ui.toast("Couldn't add the file to the prompt.")
 }
 
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
@@ -249,8 +257,8 @@ async function withLines($: Pick<CoreEngineInterface, 'process' | 'ui'>, top: st
   const out: ShellChange[] = []
   for (const c of changes) {
     if (!c.count || (c.change !== 'created' && c.change !== 'edited') || n++ >= MAX_COUNTS) { out.push(c); continue }
-    const argv = c.count!.untracked ? ['git', 'diff', '--numstat', '--no-index', '--', '/dev/null', c.count!.path] : ['git', 'diff', '--numstat', '--', c.count!.path]
-    const r = await $.process.run(argv, { cwd: top, ...GIT }).catch((err: unknown) => ($.ui.log(`git count dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), null))
+    const against = c.count.untracked ? ['--no-index', '--', '/dev/null'] : ['--']
+    const r = await $.process.run(['git', 'diff', '--numstat', ...against, c.count.path], { cwd: top, ...GIT }).catch((err: unknown) => ($.ui.log(`git count dropped: ${err instanceof Error ? err.message : String(err)}`, { to: 'debug' }), null))
     const lines = r ? linesOf(r.stdout) : null // --no-index exits 1 when the file is not empty
     out.push(lines ? { ...c, ...lines } : c)
   }
@@ -322,6 +330,8 @@ let importEdges = true
 let blindSpots = true
 // F05-R5, F14-R2: read once; off, no `turn.step` hook and no Thinking section.
 let captureThinking = true
+// F14-R2, R4: read once; empty means the default.
+let editorCommand = ''
 // F05-R4: the newest notes kept.
 const MAX_THINKING = 20
 
@@ -331,11 +341,19 @@ async function hiddenNote($: StateDollar, hidden: boolean) {
   if (withHiddenNote(notes, hidden) !== notes) await update($, NOTES, ns => withHiddenNote(ns ?? [], hidden))
 }
 
+// F11-R6, R7: `o` runs the person's editor command on the file, at the line of its latest change. The run rejects when the program can't start or is stopped at the timeout.
+async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file: FileNode) {
+  const failure = await $.process.run(editorArgs(editorCommand, absolute(file.path, cwd, changedIn(file)), file.line ?? 1), { timeoutMs: 10_000 })
+    .then(r => (r.exitCode === 0 ? null : whyNot(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => whyNot(err instanceof Error ? err.message : String(err)))
+  if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
+}
+
 export const register: Register = (on, options) => {
   maxNodes = Math.min(200, Math.max(20, Number(options.maxNodes ?? 60)))
   importEdges = options.importEdges !== false
   blindSpots = options.blindSpots !== false
   captureThinking = options.captureThinking !== false
+  editorCommand = String(options.editorCommand ?? '')
 
   // F05-R1, R5, R7, R10, F14-R2: off, no hook at all. On, every chunk passes as it came and the stream's result is returned;
   // a stream that rejects or is closed passes that on, and stores nothing. Recording sits in a `try`, so it never costs a chunk.
@@ -511,7 +529,9 @@ export const register: Register = (on, options) => {
     const card = file && cardOf({
       graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
       keys: [
+        { hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
         { hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+        { hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
         { hotkey: 'x', label: 'Close', press: () => select($, null) },
       ],
     })

@@ -41,12 +41,15 @@
 | <kbd>g</kbd> | <samp>graph view</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
 | <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |
+| <kbd>m</kbd> | <samp>put the card's file into your prompt as `@path`, without sending it</samp> |
 | <kbd>w</kbd> | <samp>with a card open, ask Claude why it touched the file: one model call, and the answer stays out of the conversation</samp> |
+| <kbd>o</kbd> | <samp>open the card's file in your editor, at the changed line</samp> |
 | <kbd>x</kbd> | <samp>close the card</samp> |
 | `maxNodes` = `60` | <samp>most files in the graph, in /config</samp> |
 | `importEdges` = `on` | <samp>show file imports, in /config</samp> |
 | `blindSpots` = `on` | <samp>look for blind spots with git, in /config</samp> |
 | `captureThinking` = `on` | <samp>keep thinking excerpts, in /config</samp> |
+| `editorCommand` = `code -g {path}:{line}` | <samp>what <kbd>o</kbd> starts, in /config</samp> |
 
 <samp>Files a shell command created, deleted or changed show too, named with the command that did it, and so do files Claude read with `cat`, `head` or `sed -n`. Files that import a change but were never opened are flagged as blind spots while the turn is still running.</samp>
 
@@ -60,7 +63,7 @@
 
 - <samp>**Nothing leaves your machine unless you press <kbd>w</kbd>.** No network requests, no files written. <kbd>w</kbd> makes the only model call: one press asks Claude one question about the file, over the conversation it already has.</samp>
 - <samp>**Paths, sizes and counts**, never file contents. The exceptions are Claude's newest 20 thinking excerpts, at most 400 characters each and only while `captureThinking` is on, and its answer to your last <kbd>w</kbd>. All of it is gone when the conversation ends or on /clear.</samp>
-- <samp>**The only process it starts is read-only git**, by argument list, never through a shell.</samp>
+- <samp>**It starts two programs:** read-only git, and your `editorCommand` when you press <kbd>o</kbd>. Both by argument list, never through a shell.</samp>
 - <samp>**Check it yourself:** claude plugin validate lists every event cc-graph hooks and every API method it calls. CI fails if the code goes beyond the [allowed list](docs/non-functional-requirements.md#privacy-and-security).</samp>
 
 <a name="roadmap"></a>

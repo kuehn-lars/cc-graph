@@ -35,6 +35,12 @@
       "title": "Keep thinking excerpts",
       "description": "Keep a short excerpt of Claude's thinking per step, in memory only, linked to the files it touched. Off, no thinking is kept.",
       "default": true
+    },
+    "editorCommand": {
+      "type": "string",
+      "title": "Editor command",
+      "description": "What o starts to open the selected file. {path} and {line} are filled in; without {path}, the path comes last. The command is split at spaces, and quotes don't group words. Terminal editors such as vim don't work.",
+      "default": "code -g {path}:{line}"
     }
   }
 }

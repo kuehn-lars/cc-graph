@@ -32,7 +32,7 @@ CC Graph handles the most sensitive things in a session: file contents in tool r
 
 - **What CC Graph could leak.** Paths, search hits, excerpts of thinking. NFR-S1 leaves it no disk to write to and one channel off the machine: the question an "Ask why" press sends to Claude, which names the selected file and its turns.
 - **Other installed mods.** Any plugin can read another's `$.state` values. That exposes nothing new: any mod can already hook `tool.call` and `turn.step` and see the same data first-hand.
-- **Commands it runs.** Only read-only `git` and the editor command the person configured, by argument list (NFR-S4, NFR-S5). File paths come from tool results and could be crafted by a repository; substituting a path never creates a new argument, and `git` receives paths after `--`.
+- **Commands it runs.** Only read-only `git` and the editor command the person configured, by argument list (NFR-S4, NFR-S5). File paths come from tool results and could be crafted by a repository; substituting a path never creates a new argument or picks the program, the editor receives it absolute, so it can't pass for an option, and `git` receives paths after `--`.
 - **What people can verify.** `claude plugin validate` on a clone prints every event CC Graph hooks and every `$` method it calls, before installing. The README shows that list.
 
 ## Robustness
