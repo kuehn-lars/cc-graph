@@ -205,3 +205,12 @@ test('F15-AC10 a row whose reason names a worktree says "worktree"; one without 
   expect(got.find(r => r.includes(' a/wt'))).toMatch(/\bworktree\b/)
   expect(got.find(r => r.includes(' a/plain'))).not.toMatch(/\bworktree\b/)
 })
+
+test('F15-AC10 a row whose change came from a command that only spells "in worktree" does not say "worktree"', async ($, on) => {
+  ui(on)
+  seed(on, node('src/a.ts', 1, { change: 'edited', reason: 'changed by `echo in worktree agent-a1`' }))
+  await start($)
+  const row = (await rows(await mount($, 'terminal', 100)))[0]
+  expect(row).toMatch(/\bedited\b/)
+  expect(row).not.toMatch(/\bworktree\b/)
+})

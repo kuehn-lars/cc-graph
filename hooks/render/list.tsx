@@ -2,6 +2,7 @@
 import type { Elements } from 'claude-code'
 import type { FileNode, Fill, Graph, MemoryNote, ThinkingNote } from '../../types'
 import { fileName } from '../layout/seed'
+import { worktreeName } from '../model/node'
 import { blindSpots } from './blind'
 import { GLYPH } from './palette'
 import { count, meterLine } from './meter'
@@ -49,7 +50,7 @@ export function fitPath(path: string, after: string[], columns: number): [path: 
 /** `● path  edited +3 −1  ≈414 · 49 lines` in at most `columns` columns: the badge is left out when the file has no change; what does not fit goes as `fitPath` says, the size before the badge. */
 function row(n: FileNode, columns: number, edge = '') {
   const head = `${GLYPH[n.state]} `
-  const parts = [badge(n), n.mainLoop || !n.agents.length ? '' : 'agent', /(^| )in worktree /.test(n.reason ?? '') ? 'worktree' : '', `≈${n.tokens ?? '?'} · ${n.seen || 'never opened'}`, edge].filter(Boolean) // F15-R2: a ghost nobody touched is no subagent's
+  const parts = [badge(n), n.mainLoop || !n.agents.length ? '' : 'agent', worktreeName(n) ? 'worktree' : '', `≈${n.tokens ?? '?'} · ${n.seen || 'never opened'}`, edge].filter(Boolean) // F15-R2: a ghost nobody touched is no subagent's
   return head + fitPath(n.path, parts.map(p => `  ${p}`), columns - cols(head)).join('')
 }
 

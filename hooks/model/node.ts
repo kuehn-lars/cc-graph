@@ -39,5 +39,5 @@ export const ghost = (g: Graph, path: string, turn: number): Graph =>
 export const worktreeReason = (old: FileNode | undefined, worktree?: string): string | null =>
   worktree && !(old?.change && old.reason === null) ? `in worktree ${worktree}` : null
 
-/** The worktree that holds a node's change: the name its `reason` ends with (`worktreeReason`, F07-R16). A command, always between backticks, can't pass for one. */
-export const changedIn = (n: FileNode): string | null => /(?:^|` )in worktree ([^`/]+)$/.exec(n.reason ?? '')?.[1] ?? null
+/** The name of the worktree that holds a node's change, null for a change in the working tree: what its `reason` ends with (`worktreeReason`, F07-R16). A command, always between backticks, can't pass for one. */
+export const worktreeName = (n: FileNode): string | null => /(?:^|` )in worktree ([^`/]+)$/.exec(n.reason ?? '')?.[1] ?? null
