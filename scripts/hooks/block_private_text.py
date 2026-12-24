@@ -23,6 +23,8 @@ PATTERNS = {
     "an email address": r"(?i)\b[\w.+-]+@(?!(?:example\.(?:com|org)|anthropic\.com|users\.noreply\.github\.com|github\.com)\b)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|org|net|de|io|dev|me|eu|co|uk|ch|at|fr|nl|app|ai|info)\b",
     "a secret": r"\b(?:gh[pousr]_|github_pat_|sk-ant-)[\w-]{10,}",
     "a connected account": r"\bmcp__claude_ai_\w+",
+    # Claude Code writes an entry for each tool of the person's servers into .claude-plugin/types/claude-code-mcp.
+    "a connected server": r"""(?m)^[ \t]*["']?mcp__[\w-]+["']?:[ \t]*\{""",
 }
 
 AREAS = {"issue", "pr", "release", "gist", "label", "repo", "project", "api"}
@@ -43,7 +45,7 @@ def private_words(folder):
 
 
 def findings(text, words=()):
-    found = [(kind, m.group()) for kind, pattern in PATTERNS.items() for m in re.finditer(pattern, text)]
+    found = [(kind, m.group().strip()) for kind, pattern in PATTERNS.items() for m in re.finditer(pattern, text)]
     return list(dict.fromkeys(found + [("a private word", w) for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text, re.I)]))
 
 
@@ -190,9 +192,11 @@ def pushed(folder, lines):
 def self_check():
     home, mail = "/Us" + "ers/kim/x", "kim@" + "mail.com"  # split, so that this file passes its own check
     for text in [home, "/home/" + "kim", "-Us" + "ers-kim-x", "/Us" + "ers/me-lastname/x", "C:" + r"\Users\kim\x", mail, "Kim@" + "Mail.com",
-                 "gh" + "p_abcdefghijkl", "mcp__claude" + "_ai_Docs__read"]:
+                 "gh" + "p_abcdefghijkl", "mcp__claude" + "_ai_Docs__read",
+                 "  interface McpToolInputs {\n    mcp__" + "notes__save: {\n", "    \"mcp__" + "my-notes__save\": {"]:
         assert findings(text), f"should find: {text!r}"
-    for text in ["/Users/me/x", "/home/user/.claude", "-Users-me-x", "noreply@anthropic.com", "git@github.com:o/r", "a@example.com", "cc-graph@cc-graph"]:
+    for text in ["/Users/me/x", "/home/user/.claude", "-Users-me-x", "noreply@anthropic.com", "git@github.com:o/r", "a@example.com", "cc-graph@cc-graph",
+                 '   * interface McpToolInputs { "mcp__my_server__send": { to: string } }', '"name": "mcp__connected_server__batch",']:
         assert not findings(text), f"should allow: {text!r}"
     for word, text in [("+4915112345", "call +4915112345 now"), ("@kimhandle", "ask @kimhandle there"), ("Acme Corp", "for acme corp.")]:
         assert findings(text, [word]), f"should find: {word!r}"
