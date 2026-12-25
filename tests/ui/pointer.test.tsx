@@ -1,7 +1,7 @@
-import { expect, test } from 'claude-code/testing'
-import { boxOf, cardCells, cardRows, decode, graphOf, lines, mountFullscreen, node, paneProps, seedState, start, ui } from './kit'
+import { expect, mock, test } from 'claude-code/testing'
+import { boxOf, cardCells, cardRows, decode, graphOf, lines, mountFullscreen, node, paneProps, seedState, start, textRows, ui } from './kit'
 
-// F10: the pointer layer over the graph in the fullscreen terminal. It posts what was clicked.
+// F10: the pointer layer over the graph in the fullscreen terminal. It posts what was clicked and which key was pressed.
 
 const link = (from: string, to: string) => ({ from, to, kind: 'import' as const, blind: false, guessed: false })
 const GRAPH = graphOf([node('src/a.ts', 3), node('src/b.ts', 2), node('lib/c.ts', 1)], [link('src/a.ts', 'src/b.ts'), link('src/b.ts', 'lib/c.ts')])
@@ -111,6 +111,111 @@ test('F10 a click on the floating card selects nothing, wherever it is and which
   expect([...covered]).not.toEqual([]) // the card did lie over a file
 })
 
+test('F10-AC10 after a click on src/a.ts, typed at the prompt before, m in the layer fills the prompt once with " @src/a.ts ", and w makes one model call', async ($, on) => {
+  const { pane, of } = await open($, on, { isFocused: false })
+  await click(pane, 'a.ts')
+  await pane.key({ key: 'm' })
+  expect([of('fill'), of('fork')]).toEqual([[' @src/a.ts '], []])
+  await pane.key({ key: 'w' })
+  expect([of('fill').length, of('fork').length]).toEqual([1, 1])
+  expect(await cardRows(pane)).toContain('  Because.')
+})
+
+for (const [where, back] of [['at live', 0], ['on an earlier turn', 1]] as const)
+  test(`F10-AC10 every key of the pane does the same from the layer as from the pane, ${where}`, async ($, on) => {
+    const { pane, seen } = await open($, on, { state: TURNS })
+    /** What `act` does in a pane that shows the graph with the card of src/a.ts open. */
+    const from = async (act: () => Promise<unknown>) => {
+      for (const key of ['view-graph', 'view-live', ...Array.from({ length: back }, () => 'view-back')]) await pane.press({ key })
+      await pane.post({ select: null })
+      await pane.post({ select: 'src/a.ts' })
+      const before = seen.length
+      await act()
+      return seen.slice(before)
+    }
+    await from(async () => {})
+    const drawn: any[] = await pane.findAll({ type: 'Button' })
+    expect(drawn.map(b => b.props.hotkey).sort()).toEqual(['0', '1', '2', '3', 'g', 'l', 'm', 'n', 'o', 'p', 'w', 'x'])
+    const did: string[] = []
+    for (const { key, props: { hotkey } } of drawn) {
+      const pressed = await from(() => pane.press({ key })), heard = await from(() => pane.key({ key: hotkey }))
+      expect([hotkey, heard]).toEqual([hotkey, pressed])
+      did.push(...heard.map(([what]) => what))
+    }
+    expect([...new Set(did)].sort()).toEqual(['fill', 'fork', 'run', 'state selected', 'state view', 'state viewTurn', 'state why'])
+  })
+
+test('F10-AC10 a key that the pane does not draw just then does nothing: a card\'s without a card, a number without a file, one with ctrl or meta held, and every other', async ($, on) => {
+  const { pane, seen } = await open($, on)
+  const before = seen.length
+  for (const key of ['m', 'w', 'o', 'x', '4', '9', 'G', 'q', 'tab', 'return', 'up', 'constructor', '']) await pane.key({ key })
+  await pane.key({ key: 'l', ctrl: true })
+  await pane.key({ key: 'l', meta: true })
+  expect(seen.slice(before)).toEqual([])
+})
+
+test('F11-AC6 w pressed twice in the layer while the first answer is on its way makes one model call, and x still closes the card', async ($, on) => {
+  const clock = mock.clock(on)
+  const { pane, of } = await open($, on, { holdsAnswer: true })
+  await click(pane, 'a.ts')
+  for (const key of ['w', 'w']) { void pane.key({ key }); await clock.settle() }
+  expect(of('fork')).toHaveLength(1)
+  expect(await cardRows(pane)).toContain('  Waiting for the answer…')
+  void pane.key({ key: 'x' })
+  await clock.settle()
+  expect(await cardRows(pane)).toBeNull()
+})
+
+/** What the header says of the keys, and whether a key is dimmed that leads somewhere: one of the header, one under the graph. */
+const keysIn = async (pane: any) => {
+  const buttons: any[] = await pane.findAll({ type: 'Button' })
+  return { hint: textRows(await pane.find({ key: 'where' })).at(-1), isDimmed: buttons.some(b => ['view-list', 'src/a.ts'].includes(b.key) && b.props.dimColor) }
+}
+const AT_PROMPT = { hint: 'ctrl+x tab for the keys', isDimmed: true }, IN_LAYER = { hint: 'esc for the prompt', isDimmed: false }
+
+for (const [where, hit] of [['a file', (pane: any) => click(pane, 'a.ts')], ['empty space', async (pane: any) => clickAt(pane, ...(await empty(pane)))]] as const)
+  test(`F10 after a click on ${where} from the prompt the header neither dims the keys nor says that the pane lacks the keyboard`, async ($, on) => {
+    const { pane } = await open($, on, { isFocused: false })
+    expect(await keysIn(pane)).toEqual(AT_PROMPT)
+    await hit(pane)
+    expect(await keysIn(pane)).toEqual(IN_LAYER)
+    await pane.key({ key: '1' })
+    expect(await keysIn(pane)).toEqual(IN_LAYER)
+  })
+
+// Nobody tells when Escape gives the keyboard back to the prompt. What does show it: a button was clicked, a prompt was sent, the conversation was cleared, the pane took the keyboard.
+for (const [sign, act] of [
+  ['a click on a button of the card, which gives it to the prompt', (pane: any) => pane.press({ key: 'card-m' })],
+  ['a prompt that is sent', (_: any, $: any) => $.turn.start({ text: '', turnId: 't1' })],
+  ['/clear', (_: any, $: any) => $.classic.SessionStart({ source: 'clear' })],
+] as const)
+  test(`F10 the header says that the pane lacks the keyboard again after ${sign}`, async ($, on) => {
+    on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
+    on('classic.SessionStart', () => ({}))
+    const { pane } = await open($, on, { isFocused: false })
+    await click(pane, 'a.ts')
+    expect(await keysIn(pane)).toEqual(IN_LAYER)
+    await act(pane, $)
+    expect(await keysIn(pane)).toEqual(AT_PROMPT)
+  })
+
+test('F10 a pane that takes the keyboard from the layer says that Escape closes it, and does not remember the layer when it loses it', async ($, on) => {
+  const { pane } = await open($, on, { isFocused: false })
+  await click(pane, 'a.ts')
+  await pane.redraw(paneProps(72, 34))
+  expect(await keysIn(pane)).toEqual({ hint: 'esc closes', isDimmed: false })
+  await pane.redraw({ ...paneProps(72, 34), isFocused: false })
+  expect(await keysIn(pane)).toEqual(AT_PROMPT)
+})
+
+test('F10 a list has no layer, so after l in the layer the header says that the pane lacks the keyboard', async ($, on) => {
+  const { pane } = await open($, on, { isFocused: false })
+  await click(pane, 'a.ts')
+  await pane.key({ key: 'l' })
+  expect(await pane.find({ type: 'Client' })).toBeUndefined()
+  expect(await keysIn(pane)).toEqual(AT_PROMPT)
+})
+
 test('F10-AC11 on the terminal without fullscreen, or where nothing says so, no layer is drawn, and the graph is; neither is one in the list or on another surface', async ($, on) => {
   const { pane } = await open($, on)
   expect(await pane.find({ type: 'Client' })).toBeDefined()
@@ -162,10 +267,11 @@ test('F10 on an earlier turn only the files drawn there can be clicked: where li
   expect(selected()).toEqual(['src/a.ts', null])
 })
 
-test('F10 an empty graph has the layer too: a click on its words selects nothing', async ($, on) => {
-  const { pane, selected } = await open($, on, { state: { graph: graphOf([]) } })
+test('F10 an empty graph has the layer too: a click on its words selects nothing, and its keys work', async ($, on) => {
+  const { pane, selected, of } = await open($, on, { state: { graph: graphOf([]) } })
   await clickAt(pane, 36, 14)
-  expect(selected()).toEqual([null])
+  await pane.key({ key: 'l' })
+  expect([selected(), of('state view').at(-1)]).toEqual([[null], 'list'])
 })
 
 test('F10 with 200 files and paths of 115 characters the layer takes at most half of the 100,000 characters its props may have', async ($, on) => {

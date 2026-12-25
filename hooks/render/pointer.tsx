@@ -14,5 +14,9 @@ export default function PointerLayer({ files, card }: PointerProps, surface: Cli
     if (card && isIn(card, x, y)) return // the terminal gives such a click to the card; elsewhere it may arrive here as well
     if (type === 'down' && button === 'left') post({ select: files.find(f => isIn(f, x, y))?.path ?? null })
   })
+  // Listening is what gives the layer the keyboard on a click, also when the person was typing in the prompt.
+  surface.onKey(({ key, ctrl, meta }) => {
+    if (!ctrl && !meta) post({ key })
+  })
   return <Box width="100%" height="100%" /> // empty: anything drawn here, a space too, would hide the graph
 }

@@ -21,12 +21,12 @@ CC Graph handles the most sensitive things in a session: file contents in tool r
 
 | ID | Requirement | Checked by | From |
 | --- | --- | --- | --- |
-| NFR-S1 | The hooks module calls only these `$` methods: `$.agent.list`, `$.clock.after`, `$.clock.now`, `$.command.register`, `$.model.fork`, `$.process.run`, `$.prompt.fill`, `$.session.cwd`, `$.session.surfaces`, `$.session.usage`, `$.state.get`, `$.state.set`, `$.tool.register`, `$.ui.blit`, `$.ui.log` (only with `{ to: 'debug' }`), `$.ui.open`, `$.ui.resolve`, `$.ui.toast`. In particular no `$.http`, `$.store`, `$.fs`, `$.env` or `$.session.send` | `check-calls.mjs`: the `calls:` line of `claude plugin validate --json` is a subset of the allowlist | v0.1 |
+| NFR-S1 | The hooks module calls only these `$` methods: `$.agent.list`, `$.clock.after`, `$.clock.now`, `$.command.register`, `$.model.fork`, `$.process.run`, `$.prompt.fill`, `$.session.cwd`, `$.session.surfaces`, `$.session.usage`, `$.state.get`, `$.state.set`, `$.tool.register`, `$.ui.blit`, `$.ui.invalidate`, `$.ui.log` (only with `{ to: 'debug' }`), `$.ui.open`, `$.ui.resolve`, `$.ui.toast`. In particular no `$.http`, `$.store`, `$.fs`, `$.env` or `$.session.send` | `check-calls.mjs`: the `calls:` line of `claude plugin validate --json` is a subset of the allowlist | v0.1 |
 | NFR-S2 | Thinking text and file contents are never written anywhere but `$.state`, and thinking is cut to 400 characters a note | NFR-S1, plus an event test that replays the reference session, presses every key and searches each call the mod makes | v0.4 |
 | NFR-S3 | No telemetry: no hook on `telemetry.*`, and no data leaves through any `$` call but the question of an "Ask why" press (NFR-S6) | `check-calls.mjs` reads the `hooks:` line | v0.1 |
 | NFR-S4 | `$.process.run` runs only `git` and the person's configured editor command, always as an argument list, never through a shell. Values substituted into the editor command never split into extra arguments | Source scan for `process.run` call sites; F14-AC6 | v0.3 |
 | NFR-S5 | `git` runs read-only: `rev-parse`, `status`, `grep`, `ls-files`, `diff --name-status`, `diff --numstat`, with `GIT_OPTIONAL_LOCKS=0` so it never takes the index lock. (Claude Code also runs `git` from mods with repository hooks off.) | Source scan of the `git` argument lists | v0.3 |
-| NFR-S6 | `$.model.fork` is called only from the "Ask why" press handler; no other model call exists. `$.session.usage` is never called with `breakdown: 'full'`, which sends one token-count request per file | Source scan; F11-AC4; F04-AC3 | v0.1 |
+| NFR-S6 | `$.model.fork` is called only from the "Ask why" press handler, which the card's button runs and a `w` that the pointer layer posts (F10); one press is one call, and no other model call exists. `$.session.usage` is never called with `breakdown: 'full'`, which sends one token-count request per file | Source scan; F11-AC4; F10-AC10; F04-AC3 | v0.1 |
 
 ### Threat model
 

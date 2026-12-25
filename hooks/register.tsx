@@ -22,7 +22,7 @@ import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
 import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
-import { postOf } from './parse/post'
+import { postOf, type Post } from './parse/post'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
@@ -31,6 +31,7 @@ import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
 import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, pickKeys, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
+import type { Key } from './render/keys'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
 
@@ -68,6 +69,7 @@ const resetState = ($: StateDollar) => {
   resets++
   waiting = []
   offered = null // here and not below: the first write draws the pane anew, and with it what the new conversation offers
+  layerHasKeys = false
   return settle(async () => {
     await update($, GRAPH, () => emptyGraph)
     await update($, TURN, () => 0)
@@ -125,7 +127,7 @@ const readView = async ($: StateDollar) => (await read($, VIEW)) ?? 'graph'
 // `update` runs its function again after another write got in between, so each write of `why` asks there whose turn it is.
 let asking: object | null = null
 
-/** `w`: asks Claude, outside the conversation, why it touched a file. The only model call there is (NFR-S6). */
+/** `w`, pressed in the pane or in the pointer layer: asks Claude, outside the conversation, why it touched a file. The only model call there is (NFR-S6). */
 async function askWhy($: StateDollar & Pick<CoreEngineInterface, 'model' | 'ui'>, file: FileNode) {
   if (asking) return
   const mine = (asking = {})
@@ -240,8 +242,22 @@ let drawn: { columns: number; rows: number; picks: string[] } | null = null
 let pulses = 0
 const PULSE_MS = 60 // between two frames
 
-// F10: what the pointer layer may ask for, by the last render: the files drawn under it. Null where it isn't drawn.
-let offered: { files: Set<string> } | null = null
+// F10: what the pointer layer may ask for, by the last render: the files drawn under it, and the presses of the pane's keys by their hotkey. Null where it isn't drawn.
+let offered: { files: Set<string>; presses: Map<string, Key['press']> } | null = null
+/** What a post of the layer asks for; undefined for anything the pane doesn't offer just now. */
+const askedFor = ($: StateDollar, post: Post | null): Key['press'] | undefined =>
+  !post || !offered ? undefined
+    : 'key' in post ? offered.presses.get(post.key)
+      : post.select === null || offered.files.has(post.select) ? () => select($, post.select) : undefined
+
+// F10: whether the pointer layer has the keyboard. The pane isn't focused then, so the layer's posts are what says it. Escape gives the keyboard back to the prompt and tells nobody, so the next sign of that counts.
+let layerHasKeys = false
+/** Notes who has the keyboard, and draws the keys anew when that changed. */
+function keysTo($: Pick<CoreEngineInterface, 'ui'>, layer: boolean) {
+  if (layerHasKeys === layer) return
+  layerHasKeys = layer
+  $.ui.invalidate('ui.render')
+}
 
 // The files whose pulse waits, for one at a time: files touched at once flash at once.
 const touched = new Set<string>()
@@ -577,6 +593,7 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     if (e.agentId) return out // F15-R10: a subagent's run is no main-loop turn
     await update($, TURN, n => (n ?? 0) + 1)
+    keysTo($, false) // a prompt was sent
     searched.clear()
     turnCommands.length = 0
     // F07-R5, R20: what changed between turns is not the next command's doing; it was changed outside Claude.
@@ -695,11 +712,20 @@ export const register: Register = (on, options) => {
     return { text: 'CC Graph opened. Esc closes it.' }
   }).catch(($, e, next) => next(e))
 
-  // F10: a click on the graph.
+  // F10: a button that is clicked takes the keyboard from the pointer layer and gives it to the prompt.
+  on('ui.press', { requestId: PANE }, ($, e, next) => {
+    keysTo($, false)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // F10: a click on the graph, or a key pressed after one. A key does what its button in the pane does.
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
-    const post = postOf(e.data)
-    if (post && offered && (post.select === null || offered.files.has(post.select))) await select($, post.select)
+    const act = askedFor($, postOf(e.data))
+    if (act) {
+      keysTo($, true)
+      act().catch((err: unknown) => debug($, 'a post of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
+    }
     return out
   }).catch(($, e, next) => next(e))
 
@@ -729,29 +755,32 @@ export const register: Register = (on, options) => {
     } : null
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const hasGraph = e.surface === 'terminal' && 'Raster' in table, wantsGraph = hasGraph && (await readView($)) === 'graph'
-    const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isAwake = !isGrid || e.props.isFocused !== false // elsewhere the keys are buttons to click
+    const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
-    const header = headerOf([
+    const viewKeys: Key[] = [
       { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wantsGraph, isIdle: !hasGraph },
       { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: !wantsGraph },
       { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back), isIdle: isFirst, isApart: true },
       { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
-    ], view.earlier, columns, { isAwake, isGrid })
+    ]
+    const header = headerOf(viewKeys, view.earlier, columns)
     const pick = (path: string) => select($, path)
     const room = graphRoom(bodyRows, header.rows, notes, Object.keys(view.plan.files).length > 0)
     const graphShown = wantsGraph && room.rows >= MIN_ROWS
     const hasPointer = graphShown && e.viewport?.isFullscreen === true // without fullscreen there is no mouse, and the layer would hide the light
+    if (isGrid && (isFocused || !hasPointer)) layerHasKeys = false
+    const isInLayer = layerHasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const picks = room.hasPicks ? pickKeys(view.graph, columns, pick) : []
     const layout = view.layout ?? (await readLayout($))
     drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows, picks: picks.map(k => k.key) } : null
     const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected, drawn.picks)
-    offered = scene && hasPointer ? { files: new Set(scene.boxes.keys()) } : null
+    offered = scene && hasPointer ? { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...picks, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) } : null
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     return (
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
-          {renderHeader(table, header, columns)}
+          {renderHeader(table, header, columns, { isAwake, isInLayer, isGrid })}
           {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
         {graphShown && scene

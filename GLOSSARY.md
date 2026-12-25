@@ -29,7 +29,7 @@ A ghost that imports a file Claude changed, or a file changed outside Claude's t
 One kind of knowledge drawn on the graph: context, memory, thinking, decisions.
 
 **Pointer layer**:
-What lies unseen over the graph in the fullscreen terminal and hears clicks. It is not a Layer, which is a kind of knowledge.
+What lies unseen over the graph in the fullscreen terminal and hears clicks and keys. It is not a Layer, which is a kind of knowledge.
 
 **Card**:
 Everything known about the selected file, with the keys that act on it. It floats over the graph or stands above the list.

@@ -21,7 +21,7 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 - A hook does work bounded by its own input plus one `update`. Anything that grows with the repository is enqueued (ADR 0004).
 - State is written with `update`, never `get` then `set`, because Claude runs tools in parallel. One event is one write of `graph`. A key press writes only a UI key.
 - `ui.render` only reads state.
-- Only the `$` methods in NFR-S1 are called. `$.model.fork` runs only on an "Ask why" press, and `$.process.run` only runs read-only `git` and the person's editor command, as an argument list. [`check-calls.mjs`]
+- Only the `$` methods in NFR-S1 are called. `$.model.fork` runs only on an "Ask why" press, also one the pointer layer posts, and `$.process.run` only runs read-only `git` and the person's editor command, as an argument list. [`check-calls.mjs`]
 
 ## Tests
 
