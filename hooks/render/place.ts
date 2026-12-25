@@ -1,7 +1,9 @@
-// Pure: where the graph's boxes go on the raster: one frame a folder, in layers of the imports, fitted to the raster (F09-R24, R30).
+// Pure: where everything of the graph goes on the raster, for every drawing of it: one frame a folder, in layers of the imports, fitted to the raster (F09-R24, R30), and the import lines between the boxes (R26).
 import type { FileNode, Graph, Layout } from '../../types'
+import { route, type Line } from '../layout/route'
 import { fileName, folderOf, seedPoint } from '../layout/seed'
-import { CHANGE_TONE, GLYPH, NAME, STATE_TONE, TONE, changeParts, solid } from './palette'
+import type { View } from '../model/timeline'
+import { CHANGE_TONE, GLYPH, NAME, STATE_TONE, TONE, changeParts, nowNode, solid } from './palette'
 import { cols, tail } from './width'
 
 /** `0x01000000`: the terminal's own color. */
@@ -16,7 +18,9 @@ type Group = { folder: string; title: string; w: number; h: number; slots: Slot[
 /** A folder's frame where it goes on the raster. */
 export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
-export type Places = { placed: Map<string, Placed>; frames: Frame[] }
+type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
+/** Where everything of a graph goes, in whole cells: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node. */
+export type Places = Boxes & { lines: Line[]; taken: Uint8Array; focus: string | null }
 
 /** F09-R24: what a box holds: the glyph, the file name (a character a Raster refuses as `?`; dimmed for a deleted file and one that is not in context), the change word. */
 function content(n: FileNode): [string, number][] {
@@ -118,7 +122,7 @@ const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where 
  * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
  * What does not fit becomes tags, then is left out, never the `focus`'s folder (the list still has them, NFR-A3).
  */
-export function place(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): Places {
+function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): Boxes {
   const files = Object.values(graph.files)
   // One group a folder; its nodes in layers of the imports inside it, then by position.
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
@@ -241,7 +245,7 @@ function contentIn(n: FileNode, room: number) {
  * F13: the files of an earlier `graph` in the places of the live one, which has none for a file it has since dropped; a frame without any of its files goes.
  * A box keeps its size, and a longer text may take the free column beside the live one, so that at least the file name is whole. A ghost in the place of a box is a tag, its name where the box has it.
  */
-export function inPlaces({ placed, frames }: Places, graph: Graph): Places {
+function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
   const then = new Map<string, Placed>()
   for (const [path, p] of placed) {
     const node = graph.files[path]
@@ -251,4 +255,11 @@ export function inPlaces({ placed, frames }: Places, graph: Graph): Places {
     then.set(path, { ...at, node, text, w: at.boxed ? p.w : text.length + PAD + 1 })
   }
   return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
+}
+
+/** Where everything of `view` goes on `columns × rows` cells. F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns. */
+export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
+  const focusOf = (g: Graph) => (selected !== null && g.files[selected] ? selected : nowNode(g)?.path ?? null) // a selection that left the graph falls back to the now node
+  const boxes = placeBoxes(plan, layout, columns, rows, focusOf(plan)), { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
+  return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus: focusOf(graph) }
 }
