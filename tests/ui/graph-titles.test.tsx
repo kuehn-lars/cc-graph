@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { boxOf, decode, lines, mount, node, start, ui, viewLaidOut } from './kit'
+import { boxOf, decode, lines, mount, node, paneFor, start, textRows, ui, viewLaidOut } from './kit'
 
 const DEEP = 'packages/platform/services/authentication/src/internal/strategies'
 const BILLING = 'packages/platform/services/billing/src/internal/adapters'
@@ -9,7 +9,7 @@ async function draw($: any, on: any, ...paths: string[]) {
   ui(on)
   viewLaidOut(on, paths.map((p, i) => node(p, i + 1)), [], {})
   await start($)
-  const cells = decode(await (await mount($, 'terminal', 84, 29)).find({ type: 'Raster' })) // 5 rows go to the lines around the graph
+  const cells = decode(await (await mount($, 'terminal', 84, paneFor(24))).find({ type: 'Raster' }))
   const frames = lines(cells, 84).flatMap((row, top) => [...row.matchAll(/╭─ (\S+) ─*╮/g)].map(m => ({ title: m[1], top, width: m[0].length })))
   return { cells, frames }
 }
@@ -45,6 +45,6 @@ test('F16-AC6 the now line holds the full path of a selected file whose title is
   ui(on)
   viewLaidOut(on, [node(`${DEEP}/oauth.ts`, 1)], [], {}, [], `${DEEP}/oauth.ts`)
   await start($)
-  const now = await (await mount($, 'terminal', 120, 29)).find({ type: 'Text', text: /^⏺ selected/ })
-  expect(now.text).toContain(`${DEEP}/oauth.ts`)
+  const now = textRows(await (await mount($, 'terminal', 120, 29)).drawn()).find(t => t.startsWith(' ⏺ selected '))
+  expect(now).toContain(`${DEEP}/oauth.ts`)
 })

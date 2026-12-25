@@ -27,13 +27,15 @@ import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, cardWithin, renderCard, renderGap } from './render/card'
-import { MIN_ROWS, TOO_SHORT, frame, graphColumns, graphRows, renderGraph } from './render/graph'
+import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
+import { MIN_ROWS, TOO_SHORT, graphColumns, graphRoom, pickKeys, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
 
 const GRAPH = { plugin: 'cc-graph', key: 'graph' } as const
 const PANE = 'cc-graph'
+const MARGIN_FROM = 56 // the pane's columns from which its text keeps a column free at each side
 const TURN = { plugin: 'cc-graph', key: 'turn' } as const
 const VIEW = { plugin: 'cc-graph', key: 'view' } as const
 const FILL = { plugin: 'cc-graph', key: 'fill' } as const
@@ -82,6 +84,7 @@ const resetState = ($: StateDollar) => {
     named.clear()
     searched.clear()
     unlinked.clear()
+    touched.clear()
     turnCommands.length = 0
   })
 }
@@ -112,6 +115,8 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : String
 const debug = ($: Pick<CoreEngineInterface, 'ui'>, what: string, err: unknown) => $.ui.log(`${what}: ${messageOf(err)}`, { to: 'debug' })
 
 const setView = ($: StateDollar, view: 'list' | 'graph') => update($, VIEW, () => view)
+/** F08-R10: the view the person picked last; the graph until they pick one. */
+const readView = async ($: StateDollar) => (await read($, VIEW)) ?? 'graph'
 
 // F11: the press of `w` whose answer is still wanted, set before anything is awaited, so that a second press finds it. A move, `x` or a reset empties it, and the answer is dropped when it comes.
 // `update` runs its function again after another write got in between, so each write of `why` asks there whose turn it is.
@@ -228,28 +233,44 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
 
 // F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 // ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
-let drawn: { columns: number; rows: number } | null = null
+let drawn: { columns: number; rows: number; picks: string[] } | null = null
 let pulses = 0
-const PULSE_MS = [0, 120, 120, 160] // the gaps before the white border, the shimmer, Claude's colour and the plain frame
+const PULSE_MS = 60 // between two frames
 
-// The pulse starts after the queue has placed the nodes; a denied blit is ignored. The redraw a layout write asks for lands after the job returns, not in it, so the pulse waits one more delay, or the redraw wipes it.
+// The files whose pulse waits, for one at a time: files touched at once flash at once.
+const touched = new Set<string>()
+let pulseQueued = false // apart from `touched`, which a reset empties while the job waits: two jobs that each wait for the other would never end
+/** The pulse starts once the queue has placed the nodes and looked up their imports. The redraw their write asks for lands after the job returns, not in it, so the pulse waits one more delay, or the redraw wipes it. */
 function queuePulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, paths: string[]) {
-  enqueue($, async () => {
-    $.clock.after(QUEUE_DELAY_MS, async () => {
-      const size = drawn
-      if (!size) return
-      const mine = ++pulses
-      // F13: a frame shows the live graph, so it may not land on an earlier turn.
-      const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
-      const drawFrame = async (i: number): Promise<void> => {
-        if (!(await isWanted())) return
-        const cells = frame(liveView(await readGraph($)), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, { paths, step: i })
-        if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, while the frame was made
-        await $.ui.blit({ requestId: PANE, key: 'graph', ...size, cells }).catch(() => ({}))
-        if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => drawFrame(i + 1))
-      }
-      await drawFrame(0)
-    })
+  for (const p of paths) touched.add(p)
+  if (pulseQueued) return
+  pulseQueued = true
+  enqueue($, async function start() {
+    if (jobs.length) return enqueue($, start) // whatever is queued after it will draw the pane again
+    pulseQueued = false
+    const mine = [...touched]
+    touched.clear()
+    if (mine.length) pulse($, 'touch', mine)
+  })
+}
+
+/** Runs the light over the graph as it is drawn now: one frame made whole, and each step a light on it. A denied blit is ignored. */
+function pulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, kind: Pulse['kind'], paths: string[] = []) {
+  $.clock.after(QUEUE_DELAY_MS, async () => {
+    const size = drawn
+    if (!size) return
+    const mine = ++pulses
+    // F13: a frame shows the live graph, so it may not land on an earlier turn.
+    const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
+    if (!(await isWanted())) return
+    const { columns, rows, picks } = size
+    const scene = paint(liveView(await readGraph($)), await readLayout($), columns, rows, (await read($, SELECTED)) ?? null, picks) // anything that changes it draws the pane again, which ends the pulse
+    const drawFrame = async (step: number): Promise<void> => {
+      if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, since the last one
+      await $.ui.blit({ requestId: PANE, key: 'graph', columns, rows, cells: encode(light(scene, { kind, paths, step })) }).catch(() => ({}))
+      if (step < PULSE_STEPS[kind] - 1) $.clock.after(PULSE_MS, () => drawFrame(step + 1))
+    }
+    await drawFrame(0)
   })
 }
 
@@ -295,8 +316,8 @@ async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>,
   let before = emptyGraph
   const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, action, turn)))
   if (reshaped(before, graph)) queueLayout($)
-  const touched = Object.values(graph.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
-  if (touched.length) queuePulse($, touched)
+  const now = Object.values(graph.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
+  if (now.length) queuePulse($, now)
   // I5: what could not be evicted is said in the footer. A write of `notes` only when the note changes.
   const files = Object.keys(graph.files).length
   const notes = (await read($, NOTES)) ?? []
@@ -650,9 +671,10 @@ export const register: Register = (on, options) => {
     if (arg === 'list' || arg === 'graph') await setView($, arg) // F08-R2: also where nothing draws
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
-    const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 64 })
+    const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }) // rows: a pane above the prompt is a third of the terminal else, too short for the graph
     if (!opened.isPlaced) $.ui.toast(`CC Graph is waiting for room: ${opened.reason}`)
-    return { text: 'CC Graph opened.' }
+    else enqueue($, async () => pulse($, 'open')) // F09-R27
+    return { text: 'CC Graph opened. Esc closes it.' }
   }).catch(($, e, next) => next(e))
 
   // NFR-R4: only this plugin's pane. Reads state, never writes.
@@ -668,10 +690,11 @@ export const register: Register = (on, options) => {
     const fill = view.earlier ? null : await readFill($) // the window has no history, and today's figure beside an earlier turn's files would mislead
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
+    const margin = e.props.bodyColumns >= MARGIN_FROM ? 1 : 0, columns = e.props.bodyColumns - 2 * margin
     const cardIn = async (g: Graph) => {
       const file = selected === null ? undefined : g.files[selected]
       return file && cardOf({
-        graph: g, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
+        graph: g, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
         keys: [
           { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
           { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
@@ -681,30 +704,36 @@ export const register: Register = (on, options) => {
       })
     }
     const whole = await cardIn(view.graph)
-    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
+    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a card goes depends on the rows of the graph.
     const cardRows = (view.earlier ? await cardIn(view.plan) : whole)?.rows ?? 0
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
-    const keys = [
-      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
-      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
-      { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back) },
-      { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward) },
-      { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($) },
-    ]
-    const headerFor = (isGraph: boolean) => headerOf(keys, view.earlier, e.props.bodyColumns, isGraph)
-    const rows = graphRows(e.props.scroll.bodyRows, headerFor(true).rows + cardRows, notes)
-    const graphShown = wantsGraph && rows >= MIN_ROWS
+    const hasGraph = e.surface === 'terminal' && 'Raster' in table, wantsGraph = hasGraph && (await readView($)) === 'graph'
+    const { bodyColumns, scroll: { bodyRows } } = e.props, isAwake = e.props.isFocused !== false
+    const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
+    const header = headerOf([
+      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wantsGraph, isIdle: !hasGraph },
+      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: !wantsGraph },
+      { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back), isIdle: isFirst, isApart: true },
+      { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
+      { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
+    ], view.earlier, columns, isAwake)
+    const pick = (path: string) => select($, path)
+    const room = graphRoom(bodyRows, header.rows + cardRows, notes, Object.keys(view.plan.files).length > 0)
+    const graphShown = wantsGraph && room.rows >= MIN_ROWS
     const card = whole && graphShown ? cardWithin(whole, cardRows) : whole
-    drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
+    const picks = room.hasPicks ? pickKeys(view.graph, columns, pick) : []
+    drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows, picks: picks.map(k => k.key) } : null
+    const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     return (
       <Box flexDirection="column">
-        {renderHeader(table, headerFor(graphShown), e.props.bodyColumns)}
-        {card && renderCard(table, card, e.props.bodyColumns)}
-        {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), e.props.bodyColumns)}
+        <Box key="top" flexDirection="column" paddingX={margin}>
+          {renderHeader(table, header, columns)}
+          {card && renderCard(table, card, isAwake)}
+        </Box>
+        {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), columns)}
         {graphShown
-          ? renderGraph(table, view, view.layout ?? (await readLayout($)), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, view.graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
+          ? renderGraph(table, { ...shared, view, layout: view.layout ?? (await readLayout($)), margin, room, picks })
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null })}</Box>}
       </Box>
     )
   })

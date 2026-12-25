@@ -1,25 +1,25 @@
 import { expect, test } from 'claude-code/testing'
-import { mount, node, run, seed, start, ui, writes } from './kit'
+import { mount, node, run, seed, start, textRows, ui, writes } from './kit'
 
 /** A measurement as the engine raises it; `context` is the figure a test cares about. */
 const measure = ($: any, context: object, changed: string[] = ['context']) =>
   $.session.measure({ context, rateLimits: [], changed })
 
-/** The meter line the pane draws: the Text that holds "window". */
-const meter = async (pane: any): Promise<string | undefined> => (await pane.find({ type: 'Text', text: /window/ }))?.text
+/** The meter line the pane draws. */
+const meter = async (pane: any): Promise<string | undefined> => textRows(await pane.drawn()).find(t => / in \d+ files?/.test(t))
 
-test('F03-AC5 a measurement of 82000 of 200000 at 41% makes the meter read "window 41% of 200k"', async ($, on) => {
+test('F03-AC5 a measurement of 82000 of 200000 at 41% makes the meter read "41% of 200k context"', async ($, on) => {
   ui(on)
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   await start($)
   await measure($, { tokens: 82000, window: 200000, percent: 41 })
-  expect(await meter(await mount($, 'terminal'))).toMatch(/ · window 41% of 200k$/)
+  expect(await meter(await mount($, 'terminal'))).toMatch(/^█████▊ +41% of 200k context · /)
 })
 
-test('F03-AC12 with no measurement the meter reads "window –"', async ($, on) => {
+test('F03-AC12 with no measurement the meter says nothing of the window', async ($, on) => {
   ui(on)
   await start($)
-  expect(await meter(await mount($, 'terminal'))).toBe('≈0 in 0 files · window –')
+  expect(await meter(await mount($, 'terminal'))).toBe('≈0 in 0 files')
 })
 
 test('F03-AC13 with no surface and no measurement /graph answers a text starting with the meter line', async ($, on) => {
@@ -53,12 +53,12 @@ test('F03-R5a counts below 1,000 read plain, round thousands lose ".0"', async (
   expect((await run($)).text.split('\n')[0]).toBe('≈850 in 1 file · window 50% of 12.4k')
 })
 
-test('F03-R6 a fill reported without percent reads "window –"', async ($, on) => {
+test('F03-R6 a fill reported without percent says nothing of the window', async ($, on) => {
   ui(on)
   on('session.measure', (_$, e) => ({ changed: e.changed }))
   await start($)
   await measure($, { window: 200000 })
-  expect(await meter(await mount($, 'terminal'))).toMatch(/ · window –$/)
+  expect(await meter(await mount($, 'terminal'))).toBe('≈0 in 0 files')
 })
 
 test('F03-R4 a measurement whose changed lacks context writes nothing and returns what the handler beneath returned', async ($, on) => {

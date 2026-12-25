@@ -17,12 +17,15 @@ export const start = ($: any) => $.session.start({ cwd: '/w', surface: null, isI
 export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows = 30) =>
   $.ui.mount({ plugin: 'cc-graph', surface, component: 'Pane', requestId: PANE_ID, props: paneProps(bodyColumns, bodyRows) })
 
+/** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, the row of files from 10 rows on and the two legend lines from 14 on. */
+export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 10 ? 1 : 0) + (rasterRows >= 14 ? 2 : 0)
+
 /** The person typing `/graph` (or `/graph <args>`) in the composer of a 160-column fullscreen terminal. */
 export const run = ($: any, args = '') =>
   $.command.run({ command: 'graph', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
 
-/** The bottom hooks for `/graph`: `ui.open` answers `placed` and records its calls, `ui.toast` records its text, `command.register` records the command. */
-export function ui(on: On, placed: { isPlaced: true } | { isPlaced: false; reason: string } = { isPlaced: true }, surfaces: readonly RenderSurface[] = ['terminal']) {
+/** The bottom hooks for `/graph`: `ui.open` answers `placed` and records its calls, `ui.toast` records its text, `command.register` records the command. Until a test or a press picks a view it is the `list`, as most tests read rows; with `view` null it is what a new session has. */
+export function ui(on: On, placed: { isPlaced: true } | { isPlaced: false; reason: string } = { isPlaced: true }, surfaces: readonly RenderSurface[] = ['terminal'], view: 'list' | null = 'list') {
   const opened: any[] = []
   const toasts: string[] = []
   const registered: any[] = []
@@ -31,8 +34,15 @@ export function ui(on: On, placed: { isPlaced: true } | { isPlaced: false; reaso
   on('command.register', (_$, e) => (registered.push(e), { value: { command: e.name } }))
   on('ui.open', (_$, e) => (opened.push(e), { value: placed }))
   on('ui.toast', (_$, e) => (toasts.push(e.text), { value: undefined }))
+  if (view) listByDefault(on)
   return { opened, toasts, registered }
 }
+
+/** Beneath the mod: the `list` is the view until a test or a press picks one. */
+export const listByDefault = (on: On) => on('state.get', { key: 'view' } as any, async (_$: any, e: any, next: any) => {
+  const read = await next(e)
+  return read.value?.value === undefined ? { value: { ...read.value, value: 'list' } } : read
+})
 
 /** A file node with the fields a test does not care about filled in. `touched` orders the list. */
 export const node = (path: string, touched: number, over: Partial<FileNode> = {}): FileNode => ({
@@ -65,7 +75,7 @@ export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findA
 const text = (el: any): string => (typeof el === 'string' ? el : el.children.map(text).join(''))
 
 /** What the header says of the turn shown: "live", or "turn 1 of 2 · compacted". */
-export const turnShown = async (pane: any): Promise<string> => text((await pane.find({ key: 'header' })).children.at(-1))
+export const turnShown = async (pane: any): Promise<string> => text((await pane.find({ key: 'header' })).children.at(-1).children[0])
 
 /** The card's rows of text, top to bottom, without its keys; null where no card is drawn. */
 export async function cardRows(pane: any): Promise<string[] | null> {
@@ -99,7 +109,7 @@ type Decoded = { char: string; fg: number; bg: number }
 export const lines = (cells: Decoded[], columns: number) => Array.from({ length: cells.length / columns }, (_, r) => cells.slice(r * columns, (r + 1) * columns).map(c => c.char).join(''))
 
 /**
- * The box whose middle row holds `name` after its glyph, or the tag (`boxed: false`, one row, from its glyph to the name's end) that does:
+ * The card whose middle row holds `name` after its glyph, filled (`▗▄▖`) or an outline (`╭┄╮`), or the tag (`boxed: false`, one row, from its glyph to the name's end) that does:
  * its rows of text, the cell at `(x, y)` of it, and where it sits.
  */
 export function boxOf(cells: Decoded[], columns: number, name: string) {
@@ -107,17 +117,22 @@ export function boxOf(cells: Decoded[], columns: number, name: string) {
   const row = rows.findIndex(r => r.includes(` ${name}`))
   if (row < 0) return undefined
   const at = rows[row]!.indexOf(` ${name}`) + 1
-  // A box's top side runs on over the glyph; a folder's frame has its title there (a tag at the frame's left).
-  const boxed = '│┆├┤'.includes(rows[row]![at - 4] ?? 'x') && rows[row - 1]?.[at - 4] === '╭' && rows[row - 1]?.[at - 2] !== ' '
+  const boxed = '▗╭'.includes(rows[row - 1]?.[at - 4] ?? 'x') && rows[row - 1]?.[at - 2] !== ' ' // a folder's frame has its title there
   const left = boxed ? at - 4 : at - 2
   let right = at + name.length - 1
-  if (boxed) for (right = left + 1; rows[row - 1]![right] !== '╮'; right++);
+  if (boxed) for (right = left + 1; !'▖╮'.includes(rows[row - 1]![right]!); right++);
   const top = boxed ? row - 1 : row
   return {
     boxed, left, right, top, bottom: boxed ? row + 1 : row,
     rows: rows.slice(top, boxed ? row + 2 : row + 1).map(r => r.slice(left, right + 1)),
     cell: (x: number, y: number) => cells[(top + y) * columns + left + x]!,
   }
+}
+
+/** The rows of text drawn in `el`, top to bottom: every Text that is in no other. */
+export function textRows(el: any): string[] {
+  if (!el || typeof el === 'string') return []
+  return el.type === 'Text' ? [text(el)] : (el.children ?? []).flatMap(textRows)
 }
 
 /** Terminal columns of a string: 2 for CJK, fullwidth and emoji, 1 otherwise. Written apart from the code under test, which knows fewer emoji. */
@@ -128,8 +143,9 @@ export function height(el: any, columns: number): number {
   if (el.type === 'Raster') return el.props.rows
   const text = (x: any): string => (typeof x === 'string' ? x : x.type === 'Button' ? `${x.props.hotkey ? `${x.props.hotkey}: ` : ''}${x.children?.map(text).join('') ?? x.props.label}` : x.children.map(text).join(''))
   if (el.type !== 'Box') return /^truncate/.test(el.props?.wrap ?? '') ? 1 : Math.max(1, Math.ceil(cols(text(el)) / columns))
-  const rows = el.children.filter(Boolean).map((c: any) => height(c, columns))
-  if (el.props.flexDirection === 'column') return rows.reduce((a: number, b: number) => a + b, 0)
-  expect(el.children.filter(Boolean).reduce((w: number, c: any) => w + cols(text(c)), (el.props.gap ?? 0) * (rows.length - 1))).toBeLessThanOrEqual(columns)
-  return Math.max(...rows)
+  const border = el.props.borderStyle ? 1 : 0, inside = columns - 2 * (border + (el.props.paddingX ?? 0)) // a frame and a margin take room from what they hold
+  const rows = el.children.filter(Boolean).map((c: any) => height(c, inside))
+  if (el.props.flexDirection === 'column') return rows.reduce((a: number, b: number) => a + b, 2 * border)
+  expect(el.children.filter(Boolean).reduce((w: number, c: any) => w + cols(text(c)), (el.props.gap ?? 0) * (rows.length - 1))).toBeLessThanOrEqual(inside)
+  return Math.max(...rows) + 2 * border
 }

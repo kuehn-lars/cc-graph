@@ -1,13 +1,13 @@
 // Pure: where the graph's boxes go on the raster: one frame a folder, in layers of the imports, fitted to the raster (F09-R24, R30).
 import type { FileNode, Graph, Layout } from '../../types'
 import { fileName, folderOf, seedPoint } from '../layout/seed'
-import { CHANGE_TONE, GLYPH, STATE_TONE, TONE, changeParts, solid } from './palette'
+import { CHANGE_TONE, GLYPH, NAME, STATE_TONE, TONE, changeParts, solid } from './palette'
 import { cols, tail } from './width'
 
 /** `0x01000000`: the terminal's own color. */
 export const DEFAULT = 0x01000000
 
-/** A node on the raster: its content row's characters and colours, its box (or tag) and the rows of its folder's frame. */
+/** A node on the raster: its content row's characters and colours, its card (or tag), and the rows of its folder's frame. */
 export type Placed = { node: FileNode; text: [string, number][]; left: number; top: number; w: number; h: number; boxed: boolean; frame: { top: number; bottom: number } }
 type Member = { node: FileNode; text: [string, number][]; at: { x: number; y: number }; layer: number }
 type Slot = Omit<Placed, 'node' | 'text' | 'frame'>
@@ -18,9 +18,9 @@ export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
 export type Places = { placed: Map<string, Placed>; frames: Frame[] }
 
-/** F09-R24: what a box holds: the glyph, the file name (a character a Raster refuses as `?`; a deleted file's dimmed), the change word. */
+/** F09-R24: what a card holds: the glyph, the file name (a character a Raster refuses as `?`; dimmed for a deleted file and one that is not in context), the change word. */
 function content(n: FileNode): [string, number][] {
-  const name = solid(n.state) && n.change !== 'deleted' ? DEFAULT : TONE.inactive.rgb
+  const name = solid(n.state) && n.change !== 'deleted' ? NAME : TONE.inactive.rgb
   return [
     [GLYPH[n.state], STATE_TONE[n.state].rgb], [' ', DEFAULT],
     ...[...fileName(n.path)].map(c => [cols(c) === 1 && c.codePointAt(0)! <= 0xffff ? c : '?', name] as [string, number]),
@@ -50,6 +50,8 @@ function layers(ids: string[], links: [string, string][]) {
 }
 
 const TITLE_COLUMNS = 24
+/** The columns before a file's glyph, on its card or tag: the key that opens it stands in the first. */
+export const PAD = 2
 
 /** F16: a folder's path in at most `room` columns: "…" stands for the folders that leave from its start; a last folder too long on its own loses its start. */
 function titleOf(folder: string, room: number) {
@@ -70,7 +72,7 @@ function arrange(folder: string, members: Member[], boxed: boolean, maxW: number
     const lines: { w: number; h: number; slots: { m: Member; w: number; h: number; boxed: boolean }[] }[] = []
     for (const m of members) {
       const box = boxed && m.node.state !== 'ghost' // F09-R24: a ghost is never opened, so it has no box
-      const slot = { m, w: m.text.length + (box ? 4 : 0), h: box ? 3 : 1, boxed: box }
+      const slot = { m, w: m.text.length + PAD + (box ? PAD : 1), h: box ? 3 : 1, boxed: box }
       const line = lines[lines.length - 1]
       if (line && line.slots.length < k && line.slots[0]!.m.layer === m.layer) { line.slots.push(slot); line.w += 2 + slot.w; line.h = Math.max(line.h, slot.h) }
       else lines.push({ slots: [slot], w: slot.w, h: slot.h })
@@ -245,8 +247,8 @@ export function inPlaces({ placed, frames }: Places, graph: Graph): Places {
     const node = graph.files[path]
     if (!node) continue
     const text = contentIn(node, p.text.length + 1)
-    const at = p.boxed && node.state === 'ghost' ? { ...p, left: p.left + 2, top: p.top + 1, h: 1, boxed: false } : p // F09-R24
-    then.set(path, { ...at, node, text, w: at.boxed ? p.w : text.length })
+    const at = p.boxed && node.state === 'ghost' ? { ...p, top: p.top + 1, h: 1, boxed: false } : p // F09-R24
+    then.set(path, { ...at, node, text, w: at.boxed ? p.w : text.length + PAD + 1 })
   }
   return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
 }

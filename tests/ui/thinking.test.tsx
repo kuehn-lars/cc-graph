@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { MemoryNote, ThinkingNote } from '../../types'
-import { mount, node, start, ui } from './kit'
+import { mount, node, start, textRows, ui } from './kit'
 
 // DERIVED: the texts and files of F05-AC8; the shape is the one the mod stores from a recorded step (tests/events/thinking.test.ts).
 const notes: ThinkingNote[] = [
@@ -17,7 +17,7 @@ function seed(on: On, values: Record<string, unknown>) {
   on('state.get', async (_$, e: any, next) => (e.key in values ? ({ value: { value: values[e.key], version: 0 } } as any) : next(e)))
 }
 const graph = { seq: 1, files: { 'src/auth/login.ts': node('src/auth/login.ts', 1) }, edges: [], decisions: [], compactions: [] }
-const texts = async (pane: any) => (await pane.findAll({ type: 'Text' })).map((t: any) => t.text)
+const texts = async (pane: any) => textRows(await pane.drawn())
 const rows = async (pane: any) => (await texts(pane)).filter((t: string) => t.startsWith('turn '))
 
 test('F05-AC8 four notes: the Thinking section, between Memory and Blind spots, shows the newest three, the first "turn 4  Check the limiter.  → login.ts, rateLimit.ts"', async ($, on) => {

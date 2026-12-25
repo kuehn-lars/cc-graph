@@ -42,22 +42,22 @@ test('NFR-A1 each of the six states shows its glyph and each of the five changes
   for (const [p, glyph] of [['ghost', '⋯'], ['search', '◌'], ['partial', '◐'], ['read', '●'], ['compacted', '○'], ['unread', '!']])
     expect(row(`a/${p}`)?.startsWith(`${glyph} `)).toBe(true)
   expect(row('b/edited')).toContain('edited +3 −1')
-  expect(row('b/shell')).toContain('edited  ≈') // F07-R17: no counted lines, no counts
+  expect(row('b/shell')).toMatch(/≈100  edited  10 lines$/) // F07-R17: no counted lines, no counts
   expect(row('b/created')).toContain('created +12')
-  expect(row('b/external')).toContain('external')
-  expect(row('b/blind')).toContain('blind')
+  expect(row('b/external')).toContain('  changed  ')
+  expect(row('b/blind')).toContain('changed unseen') // the words of the graph and the card
   expect(row('b/deleted')).toContain('deleted')
 })
 
-test('F08-R5 a row reads "≈tokens · seen", and "≈?" when tokens is null', async ($, on) => {
+test('F08-R5 a row reads "≈tokens  seen", and "≈?" when tokens is null', async ($, on) => {
   ui(on)
   seed(on, node('a.ts', 1, { tokens: 414, seen: '49 lines' }), node('b.png', 2, { tokens: null, seen: 'image' }))
   await start($)
   const [b, a] = await rows(await mount($, 'terminal'))
   expect(b).toContain('b.png')
-  expect(b).toContain('≈? · image')
+  expect(b).toContain('≈?  image')
   expect(a).toContain('a.ts')
-  expect(a).toContain('≈414 · 49 lines')
+  expect(a).toContain('≈414  49 lines')
 })
 
 /** Terminal columns of a string: 2 for CJK and fullwidth, 1 otherwise. Written apart from the code under test. */
@@ -153,7 +153,7 @@ test('F08-R8 each row is a plain Button, and a hotkey row still fits bodyColumns
 
 /** The marker slot at the front of each file row: "▸ " on the selected one, two spaces on the rest. */
 const slots = async (pane: any): Promise<string[]> =>
-  (await pane.findAll({ type: 'Text', text: /^(▸| ) $/ })).map((t: any) => t.text)
+  (await rowButtons(pane)).map((b: any) => (typeof b.children[0] === 'string' ? b.children[0] : b.children[0].children[0]))
 
 test('F08-AC11 after pressing 3 only the third row begins with the marker; pressing 1 moves it to the first', async ($, on) => {
   ui(on)
@@ -183,7 +183,7 @@ test('F15-R2 a ghost no agent touched is not subagent only: its row says "never 
   seed(on, node('src/api/users.ts', 1, { state: 'ghost', tokens: null, seen: '', mainLoop: false }))
   await start($)
   const [row] = await rows(await mount($, 'terminal'))
-  expect(row).toBe('⋯ src/api/users.ts  ≈? · never opened')
+  expect(row).toBe('⋯ src/api/users.ts  ≈?  never opened')
 })
 
 test('F15-AC10 a shell change made in a worktree says "worktree" too: its reason ends "in worktree agent-<id>"', async ($, on) => {
@@ -210,4 +210,15 @@ test('F15-AC10 a row whose change came from a command that only spells "in workt
   const row = (await rows(await mount($, 'terminal', 100)))[0]
   expect(row).toMatch(/\bedited\b/)
   expect(row).not.toMatch(/\bworktree\b/)
+})
+
+test('F08-R5 the rows are a table: the sizes end in one column, and what follows them starts in one, also below the ninth row, which has no key', async ($, on) => {
+  ui(on)
+  seed(on, ...Array.from({ length: 11 }, (_, i) => node(`src/${'x'.repeat(i + 1)}.ts`, i + 1, { tokens: 10 ** (i % 5), change: i % 2 ? 'edited' : null })))
+  await start($)
+  const pane = await mount($, 'terminal', 100)
+  const got = await rows(pane)
+  expect(new Set(got.map(r => /≈\S+/.exec(r)!.index + /≈\S+/.exec(r)![0].length)).size).toBe(1)
+  const drawn = async (b: any) => (b.props.hotkey ? 3 : 0) + b.children.slice(0, -1).reduce((w: number, c: any) => w + c.children[0].length, 0)
+  expect(new Set(await Promise.all((await rowButtons(pane)).map(drawn))).size).toBe(1) // where the glyph stands
 })

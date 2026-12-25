@@ -4,7 +4,7 @@ import fileEdit from '../../fixtures/tool-results/edit-replace-all'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { commands, complete, engine, git, replayTurns, turn, written } from '../events/kit'
 import { expectUnder } from '../bench/best'
-import { boxOf, cardRows, decode, graphOf, height, lines, mount, node, rowButtons, seedState, start, turnShown, ui } from './kit'
+import { boxOf, cardRows, decode, graphOf, height, lines, mount, node, rowButtons, seedState, start, textRows, turnShown, ui } from './kit'
 
 // F13: while the person steps through the turns, every file stays where the live graph has it.
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the events kit).
@@ -81,10 +81,10 @@ test('F13 a box keeps its place and its size when the change word was another on
     return ['a.ts', 'b.ts', 'c.ts'].map(n => boxOf(cells, 64, n)!)
   }
   const live = await boxes()
-  expect(live.map(b => b.rows[1])).toEqual(['│ ● a.ts │', '│ ● b.ts  +12 −3 │', '┆ ! c.ts  changed ┆'])
+  expect(live.map(b => b.rows[1])).toEqual(['3 ● a.ts  ', '2 ● b.ts  +12 −3  ', '1 ! c.ts  changed ┆'])
   await pane.press({ key: 'view-back' })
   const earlier = await boxes()
-  expect(earlier.map(b => b.rows[1])).toEqual(['│ ● a.ts…│', '│ ● b.ts         │', '┆ ! c.ts  changed…┆'])
+  expect(earlier.map(b => b.rows[1])).toEqual(['3 ● a.ts… ', '2 ● b.ts          ', '1 ! c.ts  changed…┆'])
   const at = (bs: typeof live) => bs.map(b => [b.left, b.top, b.right, b.bottom])
   expect(at(earlier)).toEqual(at(live))
 })
@@ -95,25 +95,25 @@ test('F13 a file that is a box today and was a ghost is a tag without a box, its
   const live = await picture(pane)
   expect(trimmed(live)).toEqual([
     '╭─ src/ ─────╮',
-    '│ ╭────────╮ │',
-    '│ │ ● a.ts │ │',
-    '│ ╰────┬───╯ │',
-    '│      │     │',
-    '│ ╭────┴───╮ │',
-    '│ │ ● b.ts │ │',
-    '│ ╰────────╯ │',
+    '│ ▗▄▄▄▄▄▄▄▄▖ │',
+    '│ 1 ● a.ts   │',
+    '│ ▝▀▀▀▀▀▀▀▀▘ │',
+    '│      ▼     │',
+    '│ ▗▄▄▄▄▄▄▄▄▖ │',
+    '│ 2 ● b.ts   │',
+    '│ ▝▀▀▀▀▀▀▀▀▘ │',
     '╰────────────╯',
   ])
   await pane.press({ key: 'view-back' })
   const earlier = await picture(pane)
   expect(trimmed(earlier)).toEqual([
     '╭─ src/ ─────╮',
-    '│ ╭────────╮ │',
-    '│ │ ● a.ts │ │',
-    '│ ╰────┬───╯ │',
+    '│ ▗▄▄▄▄▄▄▄▄▖ │',
+    '│ 1 ● a.ts   │',
+    '│ ▝▀▀▀▀▀▀▀▀▘ │',
     '│      │     │',
-    '│      │     │',
-    '│   ⋯ b.ts   │',
+    '│      ▼     │',
+    '│ 2 ⋯ b.ts   │',
     '│            │',
     '╰────────────╯',
   ])
@@ -125,16 +125,16 @@ test('F13 a file that is a tag today and was read keeps to the tag\'s row, with 
   const { pane } = await turns($, on, { live: graphOf([a, node('src/b.ts', 1, ghost)], edges), earlier: graphOf([a, node('src/b.ts', 1, { tokens: null, ...edited })], edges) })
   const drawn = (tag: string) => [
     '╭─ src/ ─────╮',
-    '│ ╭────────╮ │',
-    '│ │ ● a.ts │ │',
-    '│ ╰────┬───╯ │',
-    '│    ╭─╯     │',
+    '│ ▗▄▄▄▄▄▄▄▄▖ │',
+    '│ 1 ● a.ts   │',
+    '│ ▝▀▀▀▀▀▀▀▀▘ │',
+    '│      ▼     │',
     tag,
     '╰────────────╯',
   ]
-  expect(trimmed(await picture(pane))).toEqual(drawn('│ ⋯ b.ts     │'))
+  expect(trimmed(await picture(pane))).toEqual(drawn('│ 2 ⋯ b.ts   │'))
   await pane.press({ key: 'view-back' })
-  expect(trimmed(await picture(pane))).toEqual(drawn('│ ● b.ts…    │'))
+  expect(trimmed(await picture(pane))).toEqual(drawn('│ 2 ● b.ts…  │'))
 })
 
 test('F13 a file that did not exist yet, its edges and a folder with none of its files leave their places empty', async ($, on) => {
@@ -145,9 +145,9 @@ test('F13 a file that did not exist yet, its edges and a folder with none of its
   await pane.press({ key: 'view-back' })
   expect(trimmed(await picture(pane))).toEqual([
     '╭─ src/ ─────╮',
-    '│ ╭────────╮ │',
-    '│ │ ● a.ts │ │',
-    '│ ╰────────╯ │',
+    '│ ▗▄▄▄▄▄▄▄▄▖ │',
+    '│ 1 ● a.ts   │',
+    '│ ▝▀▀▀▀▀▀▀▀▘ │',
     '│            │',
     '│            │',
     '│            │',
@@ -334,10 +334,12 @@ test('F13 with a file selected that was dropped since, the graph has no card, as
   const { pane } = await turns($, on, { live: graphOf([kept]), earlier: graphOf([kept, dropped]), selected: 'src/dropped.ts' })
   const live = await picture(pane), rows = await rowsOf(pane, 64)
   await pane.press({ key: 'view-back' })
-  expect(await picture(pane)).toEqual(live)
+  const earlier = await picture(pane)
+  expect(earlier.at(-1)).toMatch(/ \+1 more in the list $/)
+  expect(earlier.slice(0, -1).map(r => r.replace('2 ●', '1 ●'))).toEqual(live.slice(0, -1)) // the dropped file was touched later, so it has the first key
   expect(await rowsOf(pane, 64)).toEqual(rows)
   expect(await cardRows(pane)).toBeNull()
-  expect((await pane.find({ type: 'Text', text: /^⏺/ }))?.text).toMatch(/^⏺ selected {2}src\/dropped\.ts/)
+  expect(textRows(await pane.drawn()).some(t => t.startsWith(' ⏺ selected   src/dropped.ts'))).toBe(true)
   await pane.press({ key: 'view-list' })
   expect((await cardRows(pane))![0]).toBe('src/dropped.ts')
 })
@@ -365,29 +367,28 @@ test('F13 the live graph is drawn as it was before it lent its places to earlier
   const { pane } = await reference($, on, null, 64, 30)
   const cells = async () => (await pane.find({ type: 'Raster' })).props.cells
   expect((await picture(pane)).map(r => r.trimEnd())).toEqual([
-    '╭─ src/routes/ ──╮   ╭─ test/ ─────────────────╮',
-    '│ ╭┄┄┄┄┄┄┄┄┄┄┄┄╮ │   │ ● login.test.ts  +7 new │',
-    '│ ┆ ○ index.ts ┆ │  ╭┼───────┬────╯            │',
-    '│ ╰━━━━━━━━━━━┄╯ │  ││ ● helpers.ts            │',
-    '╰────────┼───────╯  │╰─────────────────────────╯',
+    '╭─ src/routes/ ──╮   ╭─ test/ ────────────────────╮',
+    '│ ╭┄┄┄┄┄┄┄┄┄┄┄┄╮ │   │ 2 ● login.test.ts  +7 new  │',
+    '│ ┆ ○ index.ts ┆ │  ╭┼──────────────┤             │',
+    '│ ╰━━━━━━━━━━━┄╯ │  ││ 1 ● helpers.ts             │',
+    '╰────────┼───────╯  │╰────────────────────────────╯',
     '         ╰──────────┤',
-    '      ╭─ src/auth/ ─┼────────────────╮',
-    '      │ ● login.ts  +2 −0            │',
-    '      │       ╭─┴────────────┬───────┼────────────────╮',
-    '      │ ● sessions.ts  ○ password.ts │                │',
-    '      ╰───────┼──────────────────────╯                │',
+    '    ╭─ src/auth/ ───▼────────────────────╮',
+    '    │ 3 ● login.ts  +2 −0                │',
+    '    │           ├───────────────┬────────┼────────────╮',
+    '    │   ● sessions.ts     ○ password.ts  │            │',
+    '    ╰─────────┼──────────────────────────╯            │',
     '              ╰─────────╮                             │',
-    '            ╭─ src/db/ ─┼────╮   ╭─ src/middleware/ ──┼────────╮',
-    '            │ ╭─────────┴──╮ │   │ ╭──────────────────┴──────╮ │',
-    '            │ │ ● redis.ts │ │   │ │ ● rateLimit.ts  +12 new │ │',
-    '            │ ╰━━━━━━━━────╯ │   │ ╰━━━━━━━━━━━━━────────────╯ │',
+    '            ╭─ src/db/ ─▼────╮   ╭─ src/middleware/ ──▼────────╮',
+    '            │ ▗▄▄▄▄▄▄▄▄▄▄▄▄▖ │   │ ▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▖ │',
+    '            │   ● redis.ts   │   │ 4 ● rateLimit.ts  +12 new   │',
+    '            │ ▝▀▀▀▀▀▀▀▀▀▀▀▀▘ │   │ ▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘ │',
     '            ╰────────┼───────╯   ╰─────────────────────────────╯',
     '                     │',
-    '            ╭─ src/ ─┼────────╮',
-    '            │ ╭──────┴──────╮ │',
-    '            │ │ ● config.ts │ │',
-    '            │ ╰━━━━━━━━━━━──╯ │',
-    '            ╰─────────────────╯',
+    '            ╭─ src/ ─▼───────╮',
+    '            │   ● config.ts  │',
+    '            ╰────────────────╯',
+    '',
   ])
   const before = await cells()
   await pane.press({ key: 'view-back' })

@@ -11,11 +11,19 @@ export type Tone = { key: string; rgb: number }
  * F09-R29: Claude Code's own colours, by theme key. A `Text` names the key, so it follows the person's theme; a `Raster` cell takes a raw colour, so it paints the key's value in Claude Code's dark theme.
  */
 const tone = (key: string, rgb: number): Tone => ({ key, rgb })
+/** A Raster's colour as a `Text` takes it. */
+export const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`
 export const TONE = {
-  claude: tone('claude', 0xd77757), shimmer: tone('claudeShimmer', 0xeb9f7f), inContext: tone('suggestion', 0xb1b9f9), search: tone('planMode', 0x48968c),
-  inactive: tone('inactive', 0x999999), border: tone('promptBorder', 0x888888), subtle: tone('subtle', 0x505050), text: tone('text', 0xffffff),
+  claude: tone('claude', 0xd77757), inContext: tone('suggestion', 0xb1b9f9), search: tone('planMode', 0x48968c),
+  inactive: tone('inactive', 0x999999), border: tone('promptBorder', 0x888888), subtle: tone('subtle', 0x505050), wire: tone('subtle', 0x6c7086), title: tone('text', 0xc8c8d0), ink: tone('inverseText', 0x1e1e2e), text: tone('text', 0xffffff),
   edited: tone('warning', 0xffc107), created: tone('success', 0x4eba65), blind: tone('error', 0xff6b80),
 }
+
+/** F09-R24: the name of a file that is in context: bright on the fill of its card, in a light terminal as in a dark one. */
+export const NAME = 0xffffff
+
+/** F09-R24: what a card is filled with: a file in context by its state, one that changed by its change, the focus in Claude's colour. Dark enough for `NAME`. */
+export const FILL = { read: 0x343a63, partial: 0x2b2f4a, search: 0x1f4541, edited: 0x5a4710, created: 0x1f5130, deleted: 0x5c2430, external: 0x444444, blind: 0x5c2430, focus: 0x8a4a33 }
 
 /** The colour of each state's glyph and size bar (F09-R24). */
 export const STATE_TONE: Record<NodeState, Tone> = { read: TONE.inContext, partial: TONE.inContext, search: TONE.search, compacted: TONE.inactive, unread: TONE.inactive, ghost: TONE.inactive }
