@@ -115,6 +115,9 @@ const stepTurn = ($: StateDollar, to: typeof back) => {
 /** `0`. */
 const goLive = ($: StateDollar) => inOrder(() => update($, VIEW_TURN, () => null))
 
+/** One line more in the footer; one that is there already isn't said twice. */
+const addNote = ($: StateDollar, note: string) => update($, NOTES, ns => ((ns ?? []).includes(note) ? ns ?? [] : [...(ns ?? []), note]))
+
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
 /** Why something was dropped or failed, where only a debug log shows it. */
 const debug = ($: Pick<CoreEngineInterface, 'ui'>, what: string, err: unknown) => $.ui.log(`${what}: ${messageOf(err)}`, { to: 'debug' })
@@ -191,7 +194,7 @@ const TIMED_OUT = 'Blind-spot search timed out'
 const gitJob = ($: StateDollar & Pick<CoreEngineInterface, 'ui'>, job: () => Promise<void>) => async () => {
   await job().catch(async (err: unknown) => {
     debug($, 'git job dropped', err)
-    await update($, NOTES, ns => ((ns ?? []).includes(TIMED_OUT) ? ns ?? [] : [...(ns ?? []), TIMED_OUT]))
+    await addNote($, TIMED_OUT)
   })
 }
 
@@ -249,6 +252,9 @@ const askedFor = ($: StateDollar, post: Post | null): Key['press'] | undefined =
   !post || !offered ? undefined
     : 'key' in post ? offered.presses.get(post.key)
       : post.select === null || offered.files.has(post.select) ? () => select($, post.select) : undefined
+
+// F10: the layer has failed. The footer's note is what keeps it away until a reset empties the notes.
+const POINTER_OFF = 'Pointer selection is off'
 
 // F10: whether the pointer layer has the keyboard. The pane isn't focused then, so the layer's posts are what says it. Escape gives the keyboard back to the prompt and tells nobody, so the next sign of that counts.
 let layerHasKeys = false
@@ -417,7 +423,7 @@ async function findRoot($: StateDollar & Pick<CoreEngineInterface, 'process'>) {
   root = r?.exitCode === 0 ? r.stdout.trim() : null
   bases.clear()
   if (root) await rebase($)
-  else await update($, NOTES, ns => (ns ?? []).includes(NO_GIT) ? ns ?? [] : [...(ns ?? []), NO_GIT])
+  else await addNote($, NO_GIT)
 }
 
 // F07-R13: Claude's own change goes into the baseline, so a later command that removes the file is seen. One refresh waits at a time; it reads `git` when it runs, so it takes the latest.
@@ -729,6 +735,14 @@ export const register: Register = (on, options) => {
     return out
   }).catch(($, e, next) => next(e))
 
+  // F10-AC3: Claude Code draws the pane again after this, then without the layer.
+  on('ui.fault', { requestId: PANE, element: POINTER }, async ($, e, next) => {
+    const out = await next(e)
+    debug($, `the pointer layer failed (${e.phase})`, e.reason)
+    await addNote($, POINTER_OFF)
+    return out
+  }).catch(($, e, next) => next(e))
+
   // NFR-R4: only this plugin's pane. Reads state, never writes.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     pulses++
@@ -768,7 +782,7 @@ export const register: Register = (on, options) => {
     const pick = (path: string) => select($, path)
     const room = graphRoom(bodyRows, header.rows, notes, Object.keys(view.plan.files).length > 0)
     const graphShown = wantsGraph && room.rows >= MIN_ROWS
-    const hasPointer = graphShown && e.viewport?.isFullscreen === true // without fullscreen there is no mouse, and the layer would hide the light
+    const hasPointer = graphShown && e.viewport?.isFullscreen === true && !notes.includes(POINTER_OFF) // without fullscreen there is no mouse, and the layer would hide the light
     if (isGrid && (isFocused || !hasPointer)) layerHasKeys = false
     const isInLayer = layerHasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const picks = room.hasPicks ? pickKeys(view.graph, columns, pick) : []
