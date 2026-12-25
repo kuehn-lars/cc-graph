@@ -60,30 +60,38 @@ export function fitPath(path: string, after: string[], columns: number): [path: 
 
 const pad = (segs: Seg[], width: number): Seg[] => (segCols(segs) < width ? [...segs, { text: ' '.repeat(width - segCols(segs)) }] : segs)
 
+/** What a row says of a file after its path: its size, then what else, the most important first. */
+function facts(n: FileNode, edge: string | undefined) {
+  const tone = STATE_TONE[n.state].key, size: Seg = n.tokens === null ? dim('≈?') : { text: `≈${count(n.tokens)}`, color: tone }
+  const flag = (text: string): Seg[] => [{ text, color: TONE.search.key }]
+  return {
+    size,
+    flags: [...(n.change ? [badgeSegs(n)] : []), ...(n.mainLoop || !n.agents.length ? [] : [flag('agent')]), ...(worktreeName(n) ? [flag('worktree')] : [])], // F15-R2: a ghost nobody touched is no subagent's
+    more: [[dim(n.seen || 'never opened')], ...(edge ? [[dim(edge)]] : [])],
+  }
+}
+const spaced = (parts: Seg[][]): Seg[] => parts.flatMap(p => [{ text: ' '.repeat(GAP) }, ...p])
+
 /**
  * The file rows as a table in at most `columns` columns: `● path  ≈414  edited +3 −1  49 lines  imports 2`. The paths stand under each other, and so do the sizes and what follows them; a size nobody knows is `≈?`.
- * F08-R6: the longest path makes room first, cut from its start and led by "…"; when not even the file names would fit, the sizes go. What follows the size leaves whole, from the end.
+ * F08-R6: the path column leaves room for every size and every change; a longer path is cut from its start and led by "…". In a row whose file name is too long for that column, the size leaves first and the change last, until the name fits. What Claude saw and the imports follow where there is room. Without `isGrid`, as the desktop's font is proportional and nothing can be lined up by columns, every row is one of those.
  */
-export function fileRows(files: FileNode[], edges: Map<string, string>, columns: number): Seg[][] {
+export function fileRows(files: FileNode[], edges: Map<string, string>, columns: number, isGrid: boolean): Seg[][] {
   const widest = (widths: number[]) => Math.max(0, ...widths)
-  const sizes = files.map(n => `≈${n.tokens === null ? '?' : count(n.tokens)}`), sizeWidth = widest(sizes.map(cols))
-  const room = columns - MARK_COLUMNS, names = Math.min(room, widest(files.map(n => (n.path.includes('/') ? 1 : 0) + cols(fileName(n.path)))))
-  const hasSizes = room - GAP - sizeWidth >= names
-  const pathWidth = Math.min(widest(files.map(n => cols(n.path))), room - (hasSizes ? GAP + sizeWidth : 0))
-  return files.map((n, i) => {
-    const tone = STATE_TONE[n.state].key, row: Seg[] = [{ text: GLYPH[n.state], color: tone }, { text: ' ' }, ...pathSegs(n.path, pathWidth)]
-    if (!hasSizes) return row
-    const size = sizes[i]!, out = [...pad(row, MARK_COLUMNS + pathWidth + GAP + sizeWidth - cols(size)), n.tokens === null ? dim(size) : { text: size, color: tone }]
-    let left = columns - segCols(out)
-    for (const part of [
-      badgeSegs(n), ...(n.mainLoop || !n.agents.length ? [] : [[{ text: 'agent', color: TONE.search.key }]]), ...(worktreeName(n) ? [[{ text: 'worktree', color: TONE.search.key }]] : []), // F15-R2: a ghost nobody touched is no subagent's
-      [dim(n.seen || 'never opened')], edges.has(n.path) ? [dim(edges.get(n.path)!)] : [],
-    ]) {
-      if (!part.length) continue
-      if ((left -= GAP + segCols(part)) < 0) break
-      out.push({ text: ' '.repeat(GAP) }, ...part)
-    }
-    return out
+  const cells = files.map(n => ({ n, ...facts(n, edges.get(n.path)) }))
+  const sizeWidth = widest(cells.map(c => cols(c.size.text))), room = columns - MARK_COLUMNS
+  const pathWidth = !isGrid ? 0 : Math.min(widest(files.map(n => cols(n.path))), room - GAP - sizeWidth - widest(cells.map(c => segCols(spaced(c.flags)))))
+  return cells.map(({ n, size, flags, more }) => {
+    const glyph: Seg[] = [{ text: GLYPH[n.state], color: STATE_TONE[n.state].key }, { text: ' ' }]
+    const name = Math.min(cols(n.path), 1 + cols(fileName(n.path))) // with the "…" for its folders
+    const inTable = name <= pathWidth, all = [[size], ...flags]
+    const after = inTable ? all : [all, ...flags.map((_, i) => flags.slice(0, flags.length - i))].find(a => name + segCols(spaced(a)) <= room) ?? []
+    const path = pathSegs(n.path, inTable ? pathWidth : room - segCols(spaced(after)))
+    const row = [...glyph, ...(inTable ? pad(path, pathWidth + sizeWidth - cols(size.text)) : path), ...spaced(after)]
+    if (after[0]?.[0] !== size) return row
+    let left = columns - segCols(row)
+    for (const part of more) if ((left -= GAP + segCols(part)) >= 0) row.push(...spaced([part])); else break
+    return row
   })
 }
 
@@ -114,12 +122,12 @@ function thinkingRow(n: ThinkingNote, columns: number): Seg[] {
   return room < 1 ? [{ text: fit(head + line + arrow, columns) }] : [dim(head), { text: fit(line, room) }, { text: arrow, color: STATE_TONE.read.key }]
 }
 
-type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; thinking: ThinkingNote[] | null; warning: string | null; isAwake: boolean }
+type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; thinking: ThinkingNote[] | null; warning: string | null; isAwake: boolean; isGrid: boolean }
 
-/** `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
-export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, thinking, warning, isAwake }: Drawn) {
+/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
+export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, thinking, warning, isAwake, isGrid }: Drawn) {
   const { Box, Text, Button } = table
-  const files = byNewest(graph), rows = fileRows(files, edgeWords(graph), columns - MARK_COLUMNS - LABEL_COLUMNS), blind = showBlind ? blindSpots(graph) : []
+  const files = byNewest(graph), rows = fileRows(files, edgeWords(graph), columns - MARK_COLUMNS - LABEL_COLUMNS, isGrid), blind = showBlind ? blindSpots(graph) : []
   /** `Files ─────────`: a heading, what it counts, and a rule to the edge. */
   const heading = (title: string, aside = '', color?: string) => {
     const room = columns - cols(title) - (aside ? cols(aside) + 1 : 0) - 1
@@ -127,7 +135,7 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
       <Box key={`heading-${title}`} gap={1}>
         <Text bold color={color} wrap="truncate-end">{fit(title, columns)}</Text>
         {!!aside && room >= 0 && <Text dimColor>{aside}</Text>}
-        {room > 0 && <Text color={TONE.subtle.key}>{'─'.repeat(room)}</Text>}
+        {isGrid && room > 0 && <Text wrap="truncate-end" color={TONE.subtle.key}>{'─'.repeat(room)}</Text>}
       </Box>
     )
   }
@@ -140,7 +148,7 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
   return (
     <Box flexDirection="column">
       {warning && <Text key="warning" color="warning">{fit(warning, columns)}</Text>}
-      {segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}
+      {segLine(table, 'meter', meterSegs(graph, fill, showBlind, isGrid), columns)}
       {blind.length > 0 && blindSection}
       {heading('Files', files.length ? String(files.length) : '')}
       {files.length === 0 && none('Nothing read yet.')}
@@ -148,7 +156,7 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
       {files.map((n, i) => (
         // F08-R8: a row without a hotkey leaves the label's columns empty, so all rows line up.
         <Button plain key={n.path} hotkey={i < HOTKEY_ROWS ? String(i + 1) : undefined} dimColor={!isAwake} onPress={() => select(n.path)}>
-          {i >= HOTKEY_ROWS && <Text>{' '.repeat(LABEL_COLUMNS)}</Text>}
+          {isGrid && i >= HOTKEY_ROWS && <Text>{' '.repeat(LABEL_COLUMNS)}</Text>}
           <Text color="claude" bold>{n.path === selected ? MARK : ' '.repeat(MARK_COLUMNS)}</Text>
           <Text>{segTexts(table, rows[i]!)}</Text>
         </Button>

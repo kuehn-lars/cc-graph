@@ -109,7 +109,7 @@ type Decoded = { char: string; fg: number; bg: number }
 export const lines = (cells: Decoded[], columns: number) => Array.from({ length: cells.length / columns }, (_, r) => cells.slice(r * columns, (r + 1) * columns).map(c => c.char).join(''))
 
 /**
- * The card whose middle row holds `name` after its glyph, filled (`▗▄▖`) or an outline (`╭┄╮`), or the tag (`boxed: false`, one row, from its glyph to the name's end) that does:
+ * The box whose middle row holds `name` after its glyph, filled (`▗▄▖`) or an outline (`╭┄╮`), or the tag (`boxed: false`, one row, from its glyph to the name's end) that does:
  * its rows of text, the cell at `(x, y)` of it, and where it sits.
  */
 export function boxOf(cells: Decoded[], columns: number, name: string) {

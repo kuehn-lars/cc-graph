@@ -37,7 +37,7 @@ function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string
   return b
 }
 
-test('F09-AC36 a Read while the graph is mounted: ten blits for graph, one every 60 ms, the card nearly white and then darker each time, the last one plain; no render pass added', async ($, on) => {
+test('F09-AC36 a Read while the graph is mounted: ten blits for graph, one every 60 ms, the box nearly white and then darker each time, the last one plain; no render pass added', async ($, on) => {
   const clock = mock.clock(on)
   const b = setup(on, 'graph')
   await start($)
@@ -52,7 +52,7 @@ test('F09-AC36 a Read while the graph is mounted: ten blits for graph, one every
   expect(b.seen[0]!.args).toMatchObject({ requestId: 'cc-graph', key: 'graph', columns: COLUMNS, rows: ROWS - 1 }) // the row of files is there now
   expect(at[0]).toBeGreaterThanOrEqual(20) // after the queue's delay, not on the Read
   expect(at.map(t => t - at[0]!)).toEqual(Array.from({ length: FRAMES }, (_, i) => i * 60))
-  // The read file's card is the only one: its top-left corner carries the colour of its fill in each frame.
+  // The read file's box is the only one: its top-left corner carries the colour of its fill in each frame.
   const corner = (cells: string) => decode({ props: { cells } }).find(c => c.char === '▗')!.fg
   const brightness = b.seen.map(s => corner(s.args.cells)).map(c => (c >> 16) + ((c >> 8) & 255) + (c & 255))
   expect(brightness).toEqual([...brightness].sort((x, y) => y - x))

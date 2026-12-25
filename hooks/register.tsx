@@ -717,11 +717,11 @@ export const register: Register = (on, options) => {
       })
     }
     const whole = await cardIn(view.graph)
-    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a card goes depends on the rows of the graph.
+    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
     const cardRows = (view.earlier ? await cardIn(view.plan) : whole)?.rows ?? 0
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const hasGraph = e.surface === 'terminal' && 'Raster' in table, wantsGraph = hasGraph && (await readView($)) === 'graph'
-    const { bodyColumns, scroll: { bodyRows } } = e.props, isAwake = e.props.isFocused !== false
+    const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isAwake = !isGrid || e.props.isFocused !== false // elsewhere the keys are buttons to click
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
     const header = headerOf([
       { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wantsGraph, isIdle: !hasGraph },
@@ -729,7 +729,7 @@ export const register: Register = (on, options) => {
       { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back), isIdle: isFirst, isApart: true },
       { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
-    ], view.earlier, columns, isAwake)
+    ], view.earlier, columns, { isAwake, isGrid })
     const pick = (path: string) => select($, path)
     const room = graphRoom(bodyRows, header.rows + cardRows, notes, Object.keys(view.plan.files).length > 0)
     const graphShown = wantsGraph && room.rows >= MIN_ROWS
@@ -746,7 +746,7 @@ export const register: Register = (on, options) => {
         {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), columns)}
         {graphShown
           ? renderGraph(table, { ...shared, view, layout: view.layout ?? (await readLayout($)), margin, room, picks })
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null })}</Box>}
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )
   })

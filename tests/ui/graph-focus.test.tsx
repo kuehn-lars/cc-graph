@@ -28,11 +28,11 @@ async function draw($: any, on: any, selected: string | null = null) {
   return decode(await (await mount($, 'terminal', COLUMNS, 40)).find({ type: 'Raster' }))
 }
 
-/** The arrow of the edge that enters the card's top side. */
+/** The arrow of the edge that enters the box's top side. */
 const entry = (cells: ReturnType<typeof decode>, box: NonNullable<ReturnType<typeof boxOf>>) =>
   [0, 1, 2].flatMap(up => cells.slice((box.top - up) * COLUMNS + box.left, (box.top - up) * COLUMNS + box.right)).find(c => c.char === '▼')!.fg
 
-test('F09-AC34 the node touched last is a card in Claude\'s colour, and so are its edges; other edges recede', async ($, on) => {
+test('F09-AC34 the node touched last is a box in Claude\'s colour, and so are its edges; other edges recede', async ($, on) => {
   const cells = await draw($, on)
   const [top, login, password] = ['login.test.ts', 'login.ts', 'password.ts'].map(n => boxOf(cells, COLUMNS, n)!)
   expect([top!.cell(0, 0).fg, top!.cell(1, 1).bg]).toEqual([FOCUS_FILL, FOCUS_FILL])

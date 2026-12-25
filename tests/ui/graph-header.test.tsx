@@ -86,12 +86,12 @@ test('F08-R8 the view that is shown is a pill among the keys, and the keys that 
   expect(dimmed).toEqual(['view-forward', 'view-live']) // at live there is no turn to go forward to
 })
 
-test('F08-R8 a pane without the keyboard dims every key and says how to reach them; with it, how to close', async ($, on) => {
+test('F08-R8 a pane without the keyboard dims every key and says how to reach them; with it, how to close; on the desktop nothing of either', async ($, on) => {
   ui(on)
   viewFilled(on, FILL, ...files())
   await start($)
-  const header = async (isFocused: boolean) => {
-    const pane = await $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: 'cc-graph', props: { ...paneProps(100, 30), isFocused } })
+  const header = async (isFocused: boolean, surface: 'terminal' | 'desktop' = 'terminal') => {
+    const pane = await $.ui.mount({ plugin: 'cc-graph', surface, component: 'Pane', requestId: 'cc-graph', props: { ...paneProps(100, 30), isFocused } })
     const buttons = await pane.findAll({ type: 'Button' }), rows = textRows(await pane.drawn())
     await pane.unmount()
     return { rows, dimmed: buttons.every((b: any) => b.props.dimColor) }
@@ -100,6 +100,9 @@ test('F08-R8 a pane without the keyboard dims every key and says how to reach th
   expect([awake.dimmed, asleep.dimmed]).toEqual([false, true])
   expect(awake.rows).toContain('esc closes')
   expect(asleep.rows).toContain('ctrl+x tab for the keys')
+  const desktop = await header(false, 'desktop') // buttons to click, and no such keys
+  expect(desktop.dimmed).toBe(false)
+  expect(desktop.rows.filter(t => /ctrl|esc/.test(t))).toEqual([])
 })
 
 test('F09-R11 the list view has the same header', async ($, on) => {

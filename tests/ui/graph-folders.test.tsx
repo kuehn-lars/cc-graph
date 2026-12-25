@@ -53,7 +53,7 @@ test('F09-AC40 a folder with no import either way takes free room at the top rig
   expect(root.left).toBeGreaterThan(Math.max(src.right, b.right))
 })
 
-test('F09-AC41 a deleted file is a card filled red, its change word in the deleted colour, its name inactive', async ($, on) => {
+test('F09-AC41 a deleted file is a box filled red, its change word in the deleted colour, its name inactive', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/a.ts', 2), node('src/db/redis.ts', 1, { change: 'deleted' })], [], {})
   const box = boxOf(await draw($, 84, 24), 84, 'redis.ts')!

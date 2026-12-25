@@ -19,10 +19,10 @@ export const TONE = {
   edited: tone('warning', 0xffc107), created: tone('success', 0x4eba65), blind: tone('error', 0xff6b80),
 }
 
-/** F09-R24: the name of a file that is in context: bright on the fill of its card, in a light terminal as in a dark one. */
+/** F09-R24: the name of a file that is in context: bright on the fill of its box, in a light terminal as in a dark one. */
 export const NAME = 0xffffff
 
-/** F09-R24: what a card is filled with: a file in context by its state, one that changed by its change, the focus in Claude's colour. Dark enough for `NAME`. */
+/** F09-R24: what a box is filled with: a file in context by its state, one that changed by its change, the focus in Claude's colour. Dark enough for `NAME`. */
 export const FILL = { read: 0x343a63, partial: 0x2b2f4a, search: 0x1f4541, edited: 0x5a4710, created: 0x1f5130, deleted: 0x5c2430, external: 0x444444, blind: 0x5c2430, focus: 0x8a4a33 }
 
 /** The colour of each state's glyph and size bar (F09-R24). */

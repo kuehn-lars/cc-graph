@@ -42,11 +42,11 @@ function bar(percent: number): Seg[] {
 const num = (text: string): Seg => ({ text, color: TONE.text.key, bold: true })
 
 /** F09-R21: `████▊          34% of 200k context · ≈5.4k in 10 files · 3 blind spots · 1 compacted`, the bar warmer the fuller it is, numbers bright, words dimmed, the blind spots red; without a percent (F03-R6) only what the files take. */
-export function meterSegs(graph: Graph, fill: Fill | null, showBlind: boolean): Seg[] {
+export function meterSegs(graph: Graph, fill: Fill | null, showBlind: boolean, hasBar = true): Seg[] {
   const { files, tokens, unknown } = held(graph)
   const compacted = Object.values(graph.files).filter(n => n.state === 'compacted').length, blind = showBlind ? blindSpots(graph).length : 0
   return [
-    ...(fill && fill.percent !== null ? [...bar(fill.percent), { text: ' ' }, num(`${fill.percent}%`), dim(` of ${count(fill.window)} context · `)] : []),
+    ...(fill && fill.percent !== null ? [...(hasBar ? [...bar(fill.percent), { text: ' ' }] : []), num(`${fill.percent}%`), dim(` of ${count(fill.window)} context · `)] : []),
     { ...num(`≈${count(tokens)}`), color: STATE_TONE.read.key }, dim(` in ${plural(files, 'file')}${unknown ? ` (+${unknown} unknown)` : ''}`),
     ...(blind ? [dim(' · '), { text: plural(blind, 'blind spot'), color: CHANGE_TONE.blind.key, bold: true }] : []),
     ...(compacted ? [dim(' · '), num(String(compacted)), dim(' compacted')] : []),

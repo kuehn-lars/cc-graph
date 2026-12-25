@@ -156,6 +156,14 @@ test('F13 a file that did not exist yet, its edges and a folder with none of its
   ])
 })
 
+test('F13 an earlier turn without files says so; only at live does the graph start with the next prompt', async ($, on) => {
+  const { pane } = await turns($, on, { live: graphOf([node('src/a.ts', 1)]), earlier: graphOf([]) })
+  await pane.press({ key: 'view-back' })
+  const text = (await picture(pane)).join('\n')
+  expect(text).toContain('No files yet in this turn')
+  expect(text).not.toContain('next prompt')
+})
+
 test('F13 a file the cap has dropped since is in the list of its turn, and not in the graph', { options: { maxNodes: 20, importEdges: false } }, async ($, on) => {
   const clock = mock.clock(on)
   engine(on, readWhole) // DERIVED: every Read answers with the recorded one of login.ts

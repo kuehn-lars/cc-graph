@@ -32,7 +32,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | `compacted` | Was in context before a compaction and was not kept | summary only | Hollow, dimmed | `○` |
 | `unread` | Changed outside Claude's tools and never read | no | Outline with a red ring | `!` |
 
-`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10). The terminal graph (F09) draws a file in context as a filled card and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a card. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
+`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10). The terminal graph (F09) draws a file in context as a filled box and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
 
 ## Changes
 

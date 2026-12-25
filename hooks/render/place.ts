@@ -7,7 +7,7 @@ import { cols, tail } from './width'
 /** `0x01000000`: the terminal's own color. */
 export const DEFAULT = 0x01000000
 
-/** A node on the raster: its content row's characters and colours, its card (or tag), and the rows of its folder's frame. */
+/** A node on the raster: its content row's characters and colours, its box (or tag), and the rows of its folder's frame. */
 export type Placed = { node: FileNode; text: [string, number][]; left: number; top: number; w: number; h: number; boxed: boolean; frame: { top: number; bottom: number } }
 type Member = { node: FileNode; text: [string, number][]; at: { x: number; y: number }; layer: number }
 type Slot = Omit<Placed, 'node' | 'text' | 'frame'>
@@ -18,7 +18,7 @@ export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
 export type Places = { placed: Map<string, Placed>; frames: Frame[] }
 
-/** F09-R24: what a card holds: the glyph, the file name (a character a Raster refuses as `?`; dimmed for a deleted file and one that is not in context), the change word. */
+/** F09-R24: what a box holds: the glyph, the file name (a character a Raster refuses as `?`; dimmed for a deleted file and one that is not in context), the change word. */
 function content(n: FileNode): [string, number][] {
   const name = solid(n.state) && n.change !== 'deleted' ? NAME : TONE.inactive.rgb
   return [
@@ -50,7 +50,7 @@ function layers(ids: string[], links: [string, string][]) {
 }
 
 const TITLE_COLUMNS = 24
-/** The columns before a file's glyph, on its card or tag: the key that opens it stands in the first. */
+/** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
 export const PAD = 2
 
 /** F16: a folder's path in at most `room` columns: "…" stands for the folders that leave from its start; a last folder too long on its own loses its start. */

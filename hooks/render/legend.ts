@@ -10,8 +10,8 @@ export const CHANGE_WORD: Record<Change, string> = { edited: 'edited', created: 
 // In the colours the graph itself has, which can't follow the person's theme: a legend in others would explain nothing.
 const [name, side, grey] = [NAME, TONE.border.rgb, TONE.inactive.rgb].map(hex) as [string, string, string]
 
-/** A small card of the graph for a state: filled in context, a dashed outline when not, bare for a file never opened. */
-function stateCard(s: NodeState): Seg[] {
+/** A small box of the graph for a state: filled in context, a dashed outline when not, bare for a file never opened. */
+function stateBox(s: NodeState): Seg[] {
   const glyph = { text: GLYPH[s], color: hex(STATE_TONE[s].rgb) }, word = ` ${STATE_WORD[s]}`
   if (solid(s)) {
     const bg = hex(FILL[s as 'read' | 'partial' | 'search'])
@@ -24,10 +24,10 @@ function stateCard(s: NodeState): Seg[] {
 export function legendLines(graph: Graph, memory: MemoryNote[], columns: number): [Seg[], Seg[]] {
   const files = Object.values(graph.files)
   const entries: Seg[][] = [
-    ...(Object.keys(GLYPH) as NodeState[]).filter(s => files.some(n => n.state === s)).map(stateCard),
+    ...(Object.keys(GLYPH) as NodeState[]).filter(s => files.some(n => n.state === s)).map(stateBox),
     ...(Object.keys(CHANGE_TONE) as Change[]).filter(c => files.some(n => n.change === c)).map(c => [{ text: ` ${CHANGE_WORD[c]} `, color: name, bg: hex(FILL[c]) }]),
     ...(graph.edges.some(e => e.kind === 'import') ? [[{ text: '▼', color: hex(TONE.wire.rgb) }, { text: ' imports', color: grey }]] : []),
-    ...(files.some(n => n.state !== 'ghost' && n.tokens !== null) ? [[{ text: '▀▀', color: hex(STATE_TONE.read.rgb) }, { text: ' size', color: grey }]] : []), // the bar along a card's bottom
+    ...(files.some(n => n.state !== 'ghost' && n.tokens !== null) ? [[{ text: '▀▀', color: hex(STATE_TONE.read.rgb) }, { text: ' size', color: grey }]] : []), // the bar along a box's bottom
     ...memory.map(n => n.path).sort().map(path => [{ text: '■', color: 'planMode' }, { text: ` ${path}`, color: grey }]),
   ]
   const lines: [Seg[], Seg[]] = [[], []]

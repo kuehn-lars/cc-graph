@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { SURFACES, height, mount, node, rowButtons, seed, start, ui, writes } from './kit'
+import { SURFACES, graphOf, height, mount, node, rowButtons, seed, seedState, start, textRows, ui, writes } from './kit'
 
 /** The file rows: Text elements that begin with a state glyph. */
 const rows = async (pane: any): Promise<string[]> =>
@@ -222,3 +222,29 @@ test('F08-R5 the rows are a table: the sizes end in one column, and what follows
   const drawn = async (b: any) => (b.props.hotkey ? 3 : 0) + b.children.slice(0, -1).reduce((w: number, c: any) => w + c.children[0].length, 0)
   expect(new Set(await Promise.all((await rowButtons(pane)).map(drawn))).size).toBe(1) // where the glyph stands
 })
+
+test('F08-R5 NFR-C2 off the terminal, where the font is proportional, nothing is lined up with spaces or drawn with characters', async ($, on) => {
+  ui(on, { isPlaced: true }, SURFACES)
+  seedState(on, { graph: graphOf([node('src/a.ts', 1, { change: 'edited', added: 3, removed: 1 }), node('src/a-longer-name.ts', 2), ...Array.from({ length: 9 }, (_, i) => node(`f${i}.ts`, i + 3))]), fill: { tokens: 82000, window: 200000, percent: 41 } })
+  await start($)
+  for (const surface of SURFACES.filter(s => s !== 'terminal')) {
+    const pane = await mount($, surface, 100), all = textRows(await pane.drawn())
+    expect(all).toContain('41% of 200k context · ≈1.1k in 11 files')
+    expect(all.filter(t => /[━─●█▏▎▍▌▋▊▉] *[━─█]|^\S.* {3}/.test(t))).toEqual([])
+    expect((await rows(pane)).at(-1)).toBe('● src/a.ts  ≈100  edited +3 −1  10 lines')
+    await pane.unmount()
+  }
+})
+
+for (const [what, long] of [['path', 'packages/server/src/modules/authentication/controllers/login.controller.ts'], ['file name', '2024_01_01_000000_create_users_and_organizations_and_teams_table.php']] as const)
+  test(`F08-R6 one long ${what} costs no other row its change, and itself only what does not fit`, async ($, on) => {
+    ui(on)
+    seed(on, node('src/a.ts', 1, { change: 'edited', added: 3, removed: 1 }), node('src/b.ts', 2, { change: 'blind' }), node(long, 3, { change: 'edited', added: 3, removed: 1 }), node('src/c.ts', 4, { mainLoop: false, agents: ['a1'] }))
+    await start($)
+    const got = await rows(await mount($, 'terminal', 72))
+    const row = (p: string) => got.find(r => r.includes(p))!
+    expect(row('a.ts')).toMatch(/≈100 {2}edited \+3 −1/)
+    expect(row('b.ts')).toMatch(/≈100 {2}changed unseen/)
+    expect(row('src/c.ts')).toMatch(/≈100 {2}agent/)
+    expect(row(long.slice(-12))).toMatch(what === 'path' ? /^● ….*login\.controller\.ts +≈100 {2}edited \+3 −1/ : /_table\.php/)
+  })

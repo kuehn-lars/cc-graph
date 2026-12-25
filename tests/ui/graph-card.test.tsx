@@ -10,7 +10,7 @@ const draw = async ($: any, columns: number, rows: number) => {
   return decode(await (await mount($, 'terminal', columns, paneFor(rows))).find({ type: 'Raster' }))
 }
 
-test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: only the card is filled; no grid, no braille', async ($, on) => {
+test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: only the box is filled; no grid, no braille', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/a.ts', 1)], [], { 'src/a.ts': { x: 50, y: 30 } })
   const cells = await draw($, 84, 24)
@@ -20,7 +20,7 @@ test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: on
   expect(cells.filter(c => c.char === ' ').every(c => c.fg === DEFAULT)).toBe(true)
 })
 
-test('F09-AC29 an edited login.ts is a card holding its key, glyph, name and change word, filled in Claude\'s colour as the now node; a created file\'s is green', async ($, on) => {
+test('F09-AC29 an edited login.ts is a box holding its key, glyph, name and change word, filled in Claude\'s colour as the now node; a created file\'s is green', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/auth/login.ts', 2, { tokens: 400, change: 'edited', added: 2 }), node('src/middleware/rateLimit.ts', 1, { change: 'created', added: 12 })], [],
     { 'src/auth/login.ts': { x: 20, y: 10 }, 'src/middleware/rateLimit.ts': { x: 80, y: 50 } })
@@ -38,7 +38,7 @@ test('F09-AC29 an edited login.ts is a card holding its key, glyph, name and cha
   expect([[0, 0], [26, 0], [0, 2], [26, 2]].map(([x, y]) => rate.cell(x!, y!).fg)).toEqual(Array(4).fill(CREATED_FILL))
 })
 
-test('F08-R8 the keys on the cards are those of the row under the graph and of the list: 1 for the file touched last, as many as the row names', async ($, on) => {
+test('F08-R8 the keys on the boxes are those of the row under the graph and of the list: 1 for the file touched last, as many as the row names', async ($, on) => {
   ui(on)
   const nodes = Array.from({ length: 11 }, (_, i) => node(`src/file${String(i).padStart(2, '0')}.ts`, i + 1))
   viewLaidOut(on, nodes, [], {})
@@ -172,6 +172,6 @@ test('F09-R26 no edge, no lines; an edge to a missing file is not drawn', async 
   ui(on)
   viewLaidOut(on, [node('a.ts', 1), node('b.ts', 2)], [['a.ts', 'gone.ts']], { 'a.ts': { x: 10, y: 10 }, 'b.ts': { x: 90, y: 50 } })
   const cells = await draw($, 84, 24)
-  const outside = lines(cells, 84).join('').replace(/[╭╮╰╯│─▗▄▖▝▀▘]|[●a-z./ 12]/g, '') // cards, their keys, names and the root folder's frame
+  const outside = lines(cells, 84).join('').replace(/[╭╮╰╯│─▗▄▖▝▀▘]|[●a-z./ 12]/g, '') // boxes, their keys, names and the root folder's frame
   expect(outside).toBe('')
 })
