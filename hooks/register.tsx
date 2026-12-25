@@ -5,7 +5,7 @@ import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
 import { together } from './model/batch'
 import { evict } from './model/evict'
-import { targetOf, unguessed, type ImportTarget } from './model/imports'
+import { asked, noted, relinked, targetOf, type ImportTarget, type Linked } from './model/imports'
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
@@ -16,7 +16,7 @@ import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
 import { editorArgs, editorFailure } from './parse/editor'
 import { PATHSPECS, importPattern, importersOf, isDoubtful } from './parse/grep'
-import { listedFiles, pathspecs } from './parse/imports'
+import { fileQuery } from './parse/imports'
 import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
@@ -83,7 +83,8 @@ const resetState = ($: StateDollar) => {
     pressed = null
     named.clear()
     searched.clear()
-    unlinked.clear()
+    importsOf.clear()
+    toLink.clear()
     touched.clear()
     turnCommands.length = 0
   })
@@ -222,11 +223,11 @@ async function turnEnded($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'u
 }
 
 /** What a queued job found: into the live graph, and into what each turn left that ended after the job was queued, by that turn's number. */
-const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action) => settle(async () => {
+const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action | (() => Action)) => settle(async () => {
   if (conversation !== resets) return
   await apply($, action)
   const late = waiting.filter((w): w is Ended => w.graph !== null)
-  for (const w of late) w.graph = reduced(w.graph, action, w.turn)
+  for (const w of late) w.graph = reduced(w.graph, typeof action === 'function' ? action() : action, w.turn)
   const timeline = await readTimeline($) // a turn whose end a hook beneath holds up isn't in it yet: it brings what it left itself
   if (amended(timeline, late) !== timeline) await update($, TIMELINE, t => amended(t ?? emptyTimeline, late))
 })
@@ -307,14 +308,17 @@ async function record($: Pick<CoreEngineInterface, 'state' | 'agent' | 'clock' |
   if (agentId) await nameAgent($, agentId)
 }
 
-// I5: the cap is held in the same write.
-const reduced = (g: Graph | undefined, action: Action, turn: number) => evict(reduce(g, action, turn), maxNodes)
+// F06-R6: what each file's newest text imports, noted before the graph takes the text in.
+const importsOf = new Map<string, ImportTarget[]>()
+
+// I5: the cap is held in the same write, and so are the edges to a file this one opens (F06-R6).
+const reduced = (g: Graph | undefined, action: Action, turn: number) => evict(relinked(g ?? emptyGraph, reduce(g, action, turn), importsOf, turn), maxNodes)
 
 // One action -> one update of `graph` (I9). The turn is read first; reducers stay pure.
-async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action) {
+async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action | (() => Action)) {
   const turn = await readTurn($)
   let before = emptyGraph
-  const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, action, turn)))
+  const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, typeof action === 'function' ? action() : action, turn)))
   if (reshaped(before, graph)) queueLayout($)
   const now = Object.values(graph.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
   if (now.length) queuePulse($, now)
@@ -409,31 +413,39 @@ function queueRefresh($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'proc
   }))
 }
 
-// F06-R6: the files that exist of those these imports could mean, by their names alone: git lists them, tracked or not, and nothing is read (ADR 0002).
-async function existing($: Pick<CoreEngineInterface, 'process'>, imports: ImportTarget[]): Promise<string[]> {
-  const specs = pathspecs(imports, root!, cwd)
-  if (!specs.length) return []
-  const r = await $.process.run(['git', 'ls-files', '-z', '--cached', '--others', '--', ...specs], { cwd, ...GIT })
+// F06-R6: the files that exist of those these imports could mean, by their names alone: git lists them, tracked or not, and nothing is read (ADR 0002). Null when it can't say.
+// From some hundred names on it lists all files that aren't ignored: that takes git less time, and a command line holds only so much.
+const MAX_PATHSPECS = 500
+async function existing($: Pick<CoreEngineInterface, 'process'>, importers: Linked['importers']): Promise<Pick<Linked, 'exists' | 'settled'> | null> {
+  const query = fileQuery(importers, root!, cwd)
+  if (!query?.pathspecs.length) return null
+  const r = await $.process.run(['git', 'ls-files', '-z', '-t', '--cached', '--others', '--deleted', ...(query.pathspecs.length > MAX_PATHSPECS ? ['--exclude-standard'] : ['--', ...query.pathspecs])], { cwd: root!, ...GIT })
   if (r.exitCode !== 0) throw new Error(r.stderr || `git ls-files: exit code ${r.exitCode}`)
-  return listedFiles(r.stdout, cwd)
+  return r.isStdoutTruncated ? null : query.answer(r.stdout)
 }
+/** The same where a failure costs nothing but certainty: the reason goes to the debug log. */
+const existingOrNull = ($: Pick<CoreEngineInterface, 'process' | 'ui'>, importers: Linked['importers']) => existing($, importers).catch((err: unknown) => (debug($, 'git ls-files dropped', err), null))
 
-// F06-R6: what the imports of a text lead to, asked of git once for all the files read or changed since the last time. When it fails, or runs past its timeout, the guesses are all there is.
-const unlinked = new Map<string, ImportTarget[]>()
+// F06-R6: what the imports of a text lead to, asked of git once for all the files read or changed since the last time. When it can't say, the guesses are all there is.
+const toLink = new Set<string>()
+let linksQueued = false
 function queueLinks($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'process' | 'ui'>, action: FileAction) {
   if (action.type === 'batch') return action.actions.forEach(a => queueLinks($, a))
   if (!('imports' in action) || !action.imports?.length) return
-  const isQueued = unlinked.size > 0
-  unlinked.set(action.path, [...(unlinked.get(action.path) ?? []), ...action.imports])
-  if (isQueued) return
+  toLink.add(action.path)
+  if (linksQueued) return
+  linksQueued = true
   enqueue($, async () => {
-    const importers = [...unlinked]
-    unlinked.clear()
+    linksQueued = false
+    const files = [...toLink]
+    toLink.clear()
     if (!root) return // no git; looked up by the job before this one when a file was read right at the start
     const graph = await readGraph($), isOpen = (path: string) => (graph.files[path]?.state ?? 'ghost') !== 'ghost'
-    if (!importers.some(([, imports]) => imports.some(i => !isOpen(i.candidates[0]!)))) return // each leads to an opened file already
-    const exists = await existing($, importers.flatMap(([, imports]) => imports)).catch((err: unknown) => (debug($, 'git ls-files dropped', err), null))
-    await land($, { type: 'linked', importers, exists })
+    const importers = files.map(from => [from, importsOf.get(from) ?? []] as Linked['importers'][number])
+    if (!importers.some(([, imports]) => imports.some(i => !isOpen(targetOf(i, () => true)!)))) return // each leads to an opened file already
+    const found = await existingOrNull($, importers), sent = new Set(importers.flatMap(([, imports]) => imports))
+    // Read as it lands: a text that came while git was asked may have dropped an import, and has asked for its own.
+    await land($, () => ({ type: 'linked', importers: files.map(from => [from, (importsOf.get(from) ?? []).filter(i => sent.has(i))]), ...(found ?? { exists: new Set<string>(), settled: new Set<ImportTarget>() }) }))
   })
 }
 
@@ -445,9 +457,9 @@ function importersJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'cl
   return gitJob($, async () => {
     const r = await $.process.run(['git', 'grep', '-n', '-I', '--untracked', '-E', '-e', importPattern(path), '--', ...PATHSPECS], { cwd: root!, ...GIT })
     const hits = r.exitCode === 0 ? importersOf(r.stdout, path, root!, cwd) : []
-    const exists = new Set(isDoubtful(hits, path) ? await existing($, hits.flatMap(([, imports]) => imports)) : []).add(path)
+    const exists = new Set(isDoubtful(hits, path) ? (await existingOrNull($, hits))?.exists : null).add(path)
     const importers = hits.filter(([, imports]) => imports.some(i => targetOf(i, p => exists.has(p)) === path)).map(([from]) => from)
-    if (importers.length) await land($, { type: 'importers', path, importers })
+    if (importers.length) await land($, { type: 'importers', path, importers, onlyBlind: !importEdges })
   })
 }
 
@@ -581,7 +593,8 @@ export const register: Register = (on, options) => {
     if (!out.deny && !out.isError && out.result) {
       const action = parsers[e.tool as keyof typeof parsers](e, out.result, out.text, start)
       if (action) {
-        await record($, root ? unguessed(action) : action, e.agentId)
+        noted(importsOf, action)
+        await record($, root ? asked(action) : action, e.agentId)
         queueLinks($, action)
       }
     }

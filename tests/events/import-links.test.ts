@@ -10,26 +10,30 @@ const read = (content: string, over: object = {}) => ({ ...readWhole.result, fil
 const edges = async () => (await graphOf())!.edges.map(e => `${e.from} -> ${e.to}${e.guessed ? ' ?' : ''}${e.blind ? ' !' : ''}`)
 const files = async () => Object.keys((await graphOf())!.files).sort()
 
-/** `git ls-files` as it answers `:(glob)` pathspecs for a repository at /w that holds `tracked`. */
+/** `git ls-files -t` as it answers `:(glob)` pathspecs for a repository at /w that holds `tracked`; one led by `-` is deleted on disk only. */
 const lsFiles = (argv: string[], tracked: string[]) => {
+  const print = (files: string[]) => files.map(f => (f.startsWith('-') ? `H ${f.slice(1)}\0R ${f.slice(1)}\0` : `H ${f}\0`)).join('') // `-t`: a file that is gone from the disk is listed twice
+  if (!argv.includes('--')) return print(tracked)
   const specs = argv.slice(argv.indexOf('--') + 1).map(s => {
     expect(s).toMatch(/^:\(glob\)/)
     return new RegExp(`^${s.slice(7).replace(/\\(.)|\*|[.+^${}()|]/g, (m, c) => (c ? `\\${c}` : m === '*' ? '[^/]*' : `\\${m}`))}$`)
   })
-  return tracked.filter(f => specs.some(s => s.test(f))).map(f => `${f}\0`).join('')
+  return print(tracked.filter(f => specs.some(s => s.test(f.replace(/^-/, '')))))
 }
 
 /** A session in a repository that holds `tracked` (null: no repository). `open` reads a file with the given text; `grep` is what `git grep` prints. */
-async function session($: any, on: any, tracked: string[] | null, grep = '') {
+async function session($: any, on: any, tracked: string[] | null, grep = '', isCut = false, root = '/w') {
   const clock = mock.clock(on)
   const answer: any = engine(on, readWhole)
   const runs: string[][] = []
+  let held: Promise<unknown> | null = null // what the next `ls-files` waits for
   commands(on)
-  on('process.run', (_$: any, e: any) => {
+  on('process.run', async (_$: any, e: any) => {
     runs.push([...e.argv])
     const [, sub, arg] = e.argv
-    const [exitCode, stdout] = !tracked || arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, '/w\n'] : sub === 'ls-files' ? [0, lsFiles(e.argv, tracked)] : sub === 'grep' ? [grep ? 0 : 1, grep] : [0, '']
-    return { value: { exitCode, stdout, stderr: '' } }
+    if (sub === 'ls-files' && held) { const wait = held; held = null; await wait }
+    const [exitCode, stdout] = !tracked || arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, `${root}\n`] : sub === 'ls-files' ? [0, lsFiles(e.argv, tracked)] : sub === 'grep' ? [grep ? 0 : 1, grep] : [0, '']
+    return { value: { exitCode, stdout, stderr: '', isStdoutTruncated: isCut } }
   })
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
@@ -38,6 +42,7 @@ async function session($: any, on: any, tracked: string[] | null, grep = '') {
     clock, runs, call, settle: () => clock.advance(200),
     open: async (path: string, content = '', over: object = {}) => call({ tool: 'Read', file_path: `/w/${path}` }, read(content, over)),
     listed: () => runs.filter(r => r[1] === 'ls-files'),
+    hold: (until: Promise<unknown>) => { until.catch(() => {}); held = until },
   }
 }
 
@@ -185,13 +190,13 @@ test('F07-R3 an importer whose alias leads to another file of the same name is n
 })
 
 test('NFR-P6 ten files read at once ask git once for all their imports, off the hook\'s path, by paths after "--" and never for a text', async ($, on) => {
-  const s = await session($, on, ['src/0.ts', 'src/shared.tsx'])
+  const s = await session($, on, [...Array.from({ length: 10 }, (_, i) => `src/${i}.ts`), 'src/shared.tsx'])
   for (let i = 0; i < 10; i++) await s.open(`src/${i}.ts`, "import './shared'\nimport './[id]'")
   expect(s.listed()).toHaveLength(0)
   await s.settle()
   expect(s.listed()).toHaveLength(1)
   const [run] = s.listed()
-  expect(run!.slice(0, run!.indexOf('--') + 1)).toEqual(['git', 'ls-files', '-z', '--cached', '--others', '--'])
+  expect(run!.slice(0, run!.indexOf('--') + 1)).toEqual(['git', 'ls-files', '-z', '-t', '--cached', '--others', '--deleted', '--'])
   expect(run).toContain(':(glob)src/\\[id\\].*')
   expect((await edges()).every(e => e.endsWith('-> src/shared.tsx'))).toBe(true)
   await s.open('src/a.ts', "import './0'") // an opened file needs no git
@@ -229,4 +234,117 @@ test('F06-R6 a file Claude prints in the shell is linked like one it reads', asy
   const text = "import { Button } from './ui'\n"
   await s.call({ tool: 'Bash', command: 'cat src/a.ts' }, { ...SILENT, stdout: text }, text); await s.settle() // DERIVED
   expect(await edges()).toEqual(['src/a.ts -> src/ui/index.tsx'])
+})
+
+test('NFR-P6 a burst of files with more imports than a command line should hold asks for the names of all files instead, still once', async ($, on) => {
+  const s = await session($, on, [...Array.from({ length: 20 }, (_, i) => `packages/web/src/features/f${i}/page.tsx`), 'packages/web/src/lib/x7.ts', 'packages/web/src/ui/button.tsx'])
+  for (let i = 0; i < 20; i++) // 40 aliases a file, each to be looked for in every folder above it
+    await s.open(`packages/web/src/features/f${i}/page.tsx`, `import { Button } from '@/ui/button'\n${Array.from({ length: 40 }, (_, k) => `import '@/lib/x${i * 40 + k}'`).join('\n')}`)
+  await s.settle()
+  expect(s.listed()).toEqual([['git', 'ls-files', '-z', '-t', '--cached', '--others', '--deleted', '--exclude-standard']])
+  const found = await edges()
+  expect(found.filter(e => e.endsWith('-> packages/web/src/ui/button.tsx'))).toHaveLength(20)
+  expect(found.filter(e => e.endsWith('-> packages/web/src/lib/x7.ts'))).toHaveLength(1)
+})
+
+test('F06-R6 a list of files that git had to cut short can\'t say what is missing: the guesses stay', async ($, on) => {
+  const s = await session($, on, ['src/a.ts'], '', true)
+  await s.open('src/a.ts', "import './b'"); await s.settle()
+  expect(await edges()).toEqual(['src/a.ts -> src/b.ts ?'])
+})
+
+for (const [what, cwd, root, to] of [['in a folder of the repository', '/w', '/', 'lib/b.ts'], ['reached by another path than git gives', '/w', '/elsewhere', null]] as const)
+  test(`F06-R6 a session ${what}: ${to ? 'the paths are taken from the top' : 'git is not asked, and the guess stays'}`, async ($, on) => {
+    const s = await session($, on, ['w/src/a.ts', 'w/lib/b.ts'], '', false, root)
+    await s.open('src/a.ts', "import '../lib/b'"); await s.settle()
+    expect(s.listed()).toHaveLength(to ? 1 : 0)
+    expect(await edges()).toEqual([to ? `src/a.ts -> ${to}` : 'src/a.ts -> lib/b.ts ?'])
+  })
+
+test('F06-R6 a file git does not list itself, in a submodule or an ignored folder: git can\'t say what it imports, so the guess stays and gives way when the real file is opened', async ($, on) => {
+  const s = await session($, on, ['src/a.ts', 'vendor/ui'])
+  await s.open('vendor/ui/index.ts', "import './button'\nimport '@/theme'"); await s.settle()
+  expect(await edges()).toEqual(['vendor/ui/index.ts -> vendor/ui/button.ts ?'])
+  await s.open('vendor/ui/button.tsx')
+  expect(await edges()).toEqual(['vendor/ui/index.ts -> vendor/ui/button.tsx'])
+})
+
+test('F06-R6 one import, one edge: an opened file that comes later in the order gives way to the one git finds', async ($, on) => {
+  const s = await session($, on, ['lib/x.ts', 'apps/web/lib/x.ts', 'apps/web/app/page.ts', 'src/a.ts', 'src/y.ts', 'src/y.js'])
+  await s.open('lib/x.ts'); await s.open('apps/web/app/page.ts', "import x from '@/lib/x'"); await s.settle()
+  await s.open('src/y.js'); await s.open('src/a.ts', "import './y'"); await s.settle()
+  expect(await edges()).toEqual(['apps/web/app/page.ts -> apps/web/lib/x.ts', 'src/a.ts -> src/y.ts'])
+  await s.open('src/y.js') // opened again it changes nothing either
+  expect((await edges()).at(-1)).toBe('src/a.ts -> src/y.ts')
+})
+
+/** An Edit of `path` whose text before was `original`. */
+const edited = (path: string, original: string, oldString: string, newString: string) =>
+  [{ tool: 'Edit', file_path: `/w/${path}`, old_string: oldString, new_string: newString }, { ...editResult.result, filePath: `/w/${path}`, originalFile: original, oldString, newString, replaceAll: false }] as const
+
+for (const when of ['before git is asked', 'while git is asked'] as const)
+  test(`F06-R7 an import that a second Edit removes ${when} does not come back with git's answer`, async ($, on) => {
+    let release = () => {}
+    const s = await session($, on, ['src/a.ts', 'src/old.ts', 'src/c.ts'])
+    const text = "import { o } from './old'\nimport { c } from './c'\nlet x = 1\n"
+    if (when === 'while git is asked') s.hold(new Promise<void>(done => { release = done }))
+    await s.call(...edited('src/a.ts', text, 'x = 1', 'x = 2'))
+    if (when === 'while git is asked') await s.clock.advance(30)
+    await s.call(...edited('src/a.ts', text.replace('x = 1', 'x = 2'), "import { o } from './old'\n", ''))
+    release(); await s.settle()
+    expect([await edges(), await files()]).toEqual([['src/a.ts -> src/c.ts'], ['src/a.ts', 'src/c.ts']])
+  })
+
+test('F06-R7 a whole text without any import empties what waits for git', async ($, on) => {
+  const s = await session($, on, ['src/a.ts', 'src/old.ts'])
+  await s.open('src/a.ts', "import './old'"); await s.open('src/a.ts', 'export {}'); await s.settle()
+  expect([await edges(), await files()]).toEqual([[], ['src/a.ts']])
+})
+
+test('F06-R6 a tracked file that was moved away on disk is not there, though git still has it', async ($, on) => {
+  const s = await session($, on, ['src/a.ts', '-src/db.ts', 'src/db/index.ts'])
+  await s.open('src/a.ts', "import './db'"); await s.settle()
+  expect(await edges()).toEqual(['src/a.ts -> src/db/index.ts'])
+})
+
+test('F06-R6 an import of a file outside the repository, and one from there, keep their guess: git can\'t say', async ($, on) => {
+  const s = await session($, on, ['src/a.ts'])
+  await s.open('src/a.ts', "import '../../shared/x'"); await s.open('../other/b.ts', "import './c'"); await s.settle()
+  expect(await edges()).toEqual(['src/a.ts -> /shared/x.ts ?', '/other/b.ts -> /other/c.ts ?'])
+})
+
+test('F06-R6 a file git did not find takes its edge once Claude opens it, and so does a picture, without a second read of the importer', async ($, on) => {
+  const s = await session($, on, ['src/a.tsx'])
+  await s.open('src/a.tsx', "import './late'\nimport logo from './logo.svg'\nimport x from '@/lib/x'"); await s.settle()
+  expect(await edges()).toEqual([])
+  await s.open('src/late.tsx'); await s.open('src/logo.svg'); await s.open('src/lib/x.ts')
+  expect(await edges()).toEqual(['src/a.tsx -> src/late.tsx', 'src/a.tsx -> src/logo.svg', 'src/a.tsx -> src/lib/x.ts'])
+})
+
+test('F06-R6 without git, an import that names an index can\'t mean the file beside its folder', async ($, on) => {
+  const s = await session($, on, null)
+  await s.open('src/a.ts', "import './db/index'"); await s.open('src/db.ts')
+  expect(await edges()).toEqual(['src/a.ts -> src/db/index.ts ?'])
+})
+
+test('F06-R9 an Edit of a file too long to read whole still brings the imports of the new text', async ($, on) => {
+  const s = await session($, on, null)
+  await s.call(...edited('src/a.ts', `let x = 1\n${'x'.repeat(240_000)}`, 'let x = 1', "import './n'"))
+  expect(await edges()).toEqual(['src/a.ts -> src/n.ts ?'])
+})
+
+test('F07-R9 a git ls-files that fails after git grep has found the importers costs no blind spot', async ($, on) => {
+  on('ui.log', () => ({ value: undefined }))
+  const s = await session($, on, ['src/ui/index.ts', 'src/c.ts'], "src/c.ts:1:import { b } from './ui'\n")
+  s.hold(Promise.reject(new Error('timed out')))
+  await s.call(...edited('src/ui/index.ts', 'x', 'x', 'y')); await s.settle()
+  expect(await edges()).toEqual(['src/c.ts -> src/ui/index.ts !'])
+  expect(written.notes ?? []).toEqual([])
+})
+
+test('F06-AC12 with importEdges off, an importer Claude has opened gets no edge, a blind spot does', { options: { importEdges: false } }, async ($, on) => {
+  const s = await session($, on, ['src/a.ts', 'src/b.ts', 'src/c.ts'], "src/a.ts:1:import './b'\nsrc/c.ts:1:import './b'\n")
+  await s.open('src/a.ts', "import './b'")
+  await s.call(...edited('src/b.ts', 'x', 'x', 'y')); await s.settle()
+  expect(await edges()).toEqual(['src/c.ts -> src/b.ts !'])
 })

@@ -4,8 +4,8 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 
 ## Unreleased
 
-- F06 imports lead to the file they name. Until now the graph guessed `db.ts` for `./db` and kept that file, which didn't exist, also after Claude had read `db/index.ts`; the same for `.tsx`, `.js` and Python packages. Now `git ls-files` says which file is there, and without git the guess gives way as soon as Claude opens the real one, whichever of the two it reads first.
-- F06 aliases are linked: `@/lib/x`, `~/lib/x`, `#lib/x`, `$lib/x`, `@components/x` and a `baseUrl` path such as `src/lib/x`, to the nearest such file above the importer. So are `./config.json` and `./app.css`, `from pkg import module`, a Python package root that isn't the working directory, a list of names with a comment in it, and `import(/* … */ './x')`.
+- F06 imports lead to the file they name. Until now the graph guessed `db.ts` for `./db` and kept that file, which didn't exist, also after Claude had read `db/index.ts`; the same for `.tsx`, `.js` and Python packages. Now `git ls-files` says which file is there. Where git can't say (no repository, a submodule, a file outside it) the guess gives way as soon as Claude opens the real one, whichever of the two it reads first.
+- F06 aliases are linked: `@/lib/x`, `~/lib/x`, `#lib/x`, `$lib/x`, `@components/x` and a `baseUrl` path such as `src/lib/x`, to the nearest such file above the importer. So are `./config.json` and `./app.css`, `from pkg import module`, a Python package root that isn't the working directory, a list of names with a comment in it, and `import(/* … */ './x')`. A declaration with many commented lines no longer hides the imports after it.
 - F06 an import that is gone from a file takes its edge away, and a file nobody opened with it.
 - F07 an importer Claude has already opened gets its edge to a changed file, and importers that use an alias are found as blind spots.
 - F08 the pane opens with the graph. Above the prompt it asks for 34 rows, because a third of the terminal was too short for the graph: `g` seemed to do nothing. Where it still doesn't fit, the first line says so.

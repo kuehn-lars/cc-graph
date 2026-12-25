@@ -1,4 +1,5 @@
 import reference from '../../fixtures/sessions/reference'
+import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, test } from 'claude-code/testing'
 import { beneath, seedGraph, turn } from '../events/kit'
 import { node } from '../ui/kit'
@@ -35,4 +36,23 @@ test('NFR-P1 a tool.call hook takes under 10 ms median and 50 ms at p99 with 60 
     }
     return Math.max(quantile(own, 0.5) / 10, quantile(own, 0.99) / 50)
   }, 'the closest to its limit')
+})
+
+test('NFR-P1 the hook takes under 10 ms median for a Read of a file with 60 aliases, six folders deep, in a graph full of edges', { timeoutMs: 90_000 }, async ($, on) => {
+  const answer = beneath(on)
+  const path = 'packages/web/src/features/cart/lines/Row.tsx', nodes = Array.from({ length: 60 }, (_, i) => node(`packages/web/src/lib/f${i}.ts`, i + 1))
+  seedGraph(on, {
+    seq: 61, files: Object.fromEntries([...nodes, node(path, 61)].map(n => [n.path, n])), decisions: [], compactions: [],
+    edges: nodes.flatMap((n, i) => [{ from: path, to: n.path }, { from: n.path, to: nodes[(i + 1) % 60]!.path }].map(e => ({ ...e, kind: 'import' as const, blind: false, guessed: false }))),
+  })
+  await $.session.start({ cwd: '/w', surface: null, isInteractive: false })
+  await turn($)
+  const content = nodes.map((_, i) => `import { f${i} } from '@/lib/f${i}'`).join('\n') // DERIVED: the recorded Read with other content
+  answer({ ref: 0, result: { ...readWhole.result, file: { ...readWhole.result.file, content } }, text: '' })
+  const timed = async (tool: string) => { const t = performance.now(); await $.tool.call({ tool, file_path: `/w/${path}` } as any); return performance.now() - t }
+  await expectUnder(10, async () => {
+    const own: number[] = []
+    for (let i = 0; i < 40; i++) { const base = await timed('Glob'); own.push((await timed('Read')) - base) }
+    return quantile(own, 0.5)
+  }, 'ms, the median')
 })

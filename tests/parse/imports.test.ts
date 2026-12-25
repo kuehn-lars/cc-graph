@@ -1,5 +1,15 @@
 import { expect, test } from 'claude-code/testing'
-import { candidatesFor, importCandidates, importsIn, pathspecs } from '../../hooks/parse/imports'
+import { fileQuery, importCandidates, importsIn } from '../../hooks/parse/imports'
+
+/** What the imports of a text can mean, each as the list of its paths in their order. */
+const targets = (text: string, importer: string, workingDir = '/w') =>
+  importCandidates(text, importer, workingDir)!.map(({ folders, names, ...rest }) => ({ candidates: folders.flatMap(f => names.map(n => f + n)), ...rest }))
+/** The same for one specifier, as the importer's language writes it. */
+const candidatesFor = (spec: string, importer: string, workingDir: string) => {
+  const [module, name] = spec.split(':') as [string, string?]
+  const text = !importer.endsWith('.py') ? `import '${spec}'` : name || spec[0] === '.' ? `from ${module} import ${name ?? '*'}` : `import ${spec}`
+  return targets(text, importer, workingDir).at(-1)?.candidates ?? []
+}
 
 // F06 ticket 02: the TypeScript entry (JavaScript files included). Snippets are typed by hand: they are source text, not tool output.
 const forms: [name: string, text: string, want: string[]][] = [
@@ -23,6 +33,8 @@ const forms: [name: string, text: string, want: string[]][] = [
   ['a dynamic import with options', "await import('./data.json', { with: { type: 'json' } })", ['./data.json']],
   ['a template without a hole', 'await import(`./m`); await import(`./${name}`)', ['./m']],
   ['an apostrophe in JSX text', "import a from './a'\nconst x = <p>Don't</p>\nexport * from './b'", ['./a', './b']],
+  ['a long enum with a comment behind each member', `import { a } from './a'\nexport enum C {\n${Array.from({ length: 40 }, (_, i) => `  M${i}, // color ${i} /* x */\n`).join('')}}\nexport function f() {}\nexport * from './b'`, ['./a', './b']],
+  ['a block comment that ends in stars', "import { a /* one **/, b } from './a'\nexport * from './b'", ['./a', './b']],
   ['export without from', "export const a = 1\nexport { a }\nconst from = 'x'", []],
 ]
 for (const [name, text, want] of forms) {
@@ -100,7 +112,7 @@ test('F06-R3 an importer outside the working directory gives candidates inside i
 })
 
 test('F06-R3 a specifier whose extension belongs to no language links only to an existing node', () => {
-  expect(importCandidates("import './styles.css'\nimport { U } from './user.service'\nimport './a'", 'src/a.tsx', '/w')).toEqual([
+  expect(targets("import './styles.css'\nimport { U } from './user.service'\nimport './a'", 'src/a.tsx', '/w')).toEqual([
     { candidates: expect.arrayContaining(['src/styles.css', 'src/styles.css.ts']), existing: true },
     { candidates: expect.arrayContaining(['src/user.service.ts']), existing: true },
     { candidates: expect.arrayContaining(['src/a.tsx']) },
@@ -108,7 +120,7 @@ test('F06-R3 a specifier whose extension belongs to no language links only to an
 })
 
 test('F06-R11 an importer of no known language has no candidates', () => {
-  expect(candidatesFor('./a', 'docs/usage.md', '/w')).toEqual([])
+  expect(importCandidates("import './a'", 'docs/usage.md', '/w')).toBeUndefined()
 })
 
 // F06 ticket 05: the Python entry. Snippets are typed by hand: they are source text, not tool output.
@@ -167,18 +179,28 @@ test('F06-R4 a name imported from a module may be a module in it', () => {
 })
 
 test('F06-R4 only an absolute module is limited to nodes that already exist', () => {
-  expect(importCandidates('import app.models\nfrom .x import y', 'app/views.py', '/w')).toEqual([
+  expect(targets('import app.models\nfrom .x import y', 'app/views.py', '/w')).toEqual([
     { candidates: expect.arrayContaining(['app/models.py', 'app/models/__init__.py']), existing: true },
     { candidates: ['app/x.py', 'app/x/__init__.py'] },
     { candidates: ['app/x/y.py', 'app/x/y/__init__.py'], existing: true },
   ])
 })
 
-test('F06-R6 the git arguments name each file once for all its extensions, as text and not as a pattern, up to the repository and no further', () => {
-  const specs = (text: string, importer: string, root = '/w', cwd = '/w') => pathspecs(importCandidates(text, importer, cwd)!, root, cwd)
+test('F06-R6 the git arguments name each file once for all its extensions, as text and not as a pattern, from the top of the repository and no further', () => {
+  const specs = (text: string, importer: string, root = '/w', cwd = '/w') => fileQuery([[importer, importCandidates(text, importer, cwd)!]], root, cwd)?.pathspecs.slice(1) // the first is the importer's own
   expect(specs("import './b'", 'src/a.ts')).toEqual([':(glob)src/b.*', ':(glob)src/b/index.*'])
   expect(specs("import './[id]'\nimport './c.js'", 'src/a.ts')).toEqual([':(glob)src/\\[id\\].*', ':(glob)src/\\[id\\]/index.*', ':(glob)src/c.*'])
   expect(specs("import './logo.png'", 'src/a.ts')).toEqual([])
-  expect(specs("import '../../lib/b'", 'src/a.ts', '/w', '/w/apps/web')).toEqual([':(glob)../../apps/lib/b.*', ':(glob)../../apps/lib/b/index.*'])
+  expect(specs("import '../../lib/b'", 'src/a.ts', '/w', '/w/apps/web')).toEqual([':(glob)apps/lib/b.*', ':(glob)apps/lib/b/index.*'])
   expect(specs("import '../../../b'", 'src/a.ts')).toEqual([])
+  expect(specs("import './b'", 'src/a.ts', 'C:/w', 'c:\\w')).toEqual([':(glob)src/b.*', ':(glob)src/b/index.*'])
+  expect(specs("import './b'", 'src/a.ts', '/elsewhere')).toBeUndefined()
+})
+
+test('F06-R6 what git lists is given back as node paths; an import is settled when git lists its importer and could list its file', () => {
+  const [a, b] = ['src/a.ts', 'vendor/b.ts'].map(f => [f, importCandidates("import './b'\nimport '../../../lib/c'\nimport '../../../../out/d'\nimport './logo.png'", f, '/w/apps/web')!] as [string, any[]])
+  const query = fileQuery([a!, b!], '/w', '/w/apps/web')!
+  const { exists, settled } = query.answer(['H apps/web/src/a.ts', '? apps/web/src/b/index.tsx', 'H apps/web/src/b.test.ts', 'H lib/c.ts', 'H apps/web/src/b.ts', 'R apps/web/src/b.ts', ''].join('\0'))
+  expect([...exists]).toEqual(['src/a.ts', 'src/b/index.tsx', '/w/lib/c.ts'])
+  expect([...settled]).toEqual(a![1].slice(0, 2)) // not the file outside, not the picture, nothing of the importer git doesn't know
 })

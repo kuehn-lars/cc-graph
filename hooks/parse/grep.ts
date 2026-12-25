@@ -1,5 +1,5 @@
 // Pure: F07-R2, R3. The `git grep` that finds the files importing a changed one, and the confirmation of its hits.
-import type { ImportTarget } from '../model/imports'
+import { targetOf, type ImportTarget } from '../model/imports'
 import { importCandidates } from './imports'
 import { normalize, worktreeOf } from './path'
 
@@ -35,11 +35,11 @@ export function importersOf(stdout: string, changed: string, root: string, cwd: 
     const abs = `${root}/${file}`
     const path = normalize(abs, cwd)
     if (worktreeOf(abs, cwd) || path === changed) continue
-    const imports = (importCandidates(/^\s*}/.test(text) ? `import ${text}` : text, path, cwd) ?? []).filter(i => i.candidates.includes(changed))
+    const imports = (importCandidates(/^\s*}/.test(text) ? `import ${text}` : text, path, cwd) ?? []).filter(i => targetOf(i, p => p === changed))
     if (imports.length) out.set(path, [...(out.get(path) ?? []), ...imports])
   }
   return [...out]
 }
 
 /** Whether another file, if it exists, comes before `changed` for one of these imports: `./x` means `x.ts` before `x.js`, and `@/lib/x` the package's own file before the top one's. */
-export const isDoubtful = (importers: [string, ImportTarget[]][], changed: string) => importers.some(([, imports]) => imports.some(i => i.candidates.indexOf(changed) > 0))
+export const isDoubtful = (importers: [string, ImportTarget[]][], changed: string) => importers.some(([, imports]) => imports.some(i => targetOf(i, () => true) !== changed))

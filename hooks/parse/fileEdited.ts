@@ -14,10 +14,10 @@ function editedText({ originalFile, oldString, newString, replaceAll }: EditResu
 
 export function editAction(path: string, r: EditResult, cwd: string, importEdges: boolean): FileEdited | null {
   if (r.staged) return null
-  const whole = importEdges ? editedText(r) : null
+  const text = importEdges ? editedText(r) : null, whole = text === null ? undefined : importCandidates(text, path, cwd)
   return {
     type: 'fileEdited', path, added: count(r.structuredPatch, '+'), removed: count(r.structuredPatch, '-'), line: changedLine(r.structuredPatch),
-    ...(whole !== null && { isWhole: true }), imports: importEdges ? importCandidates(whole ?? r.newString, path, cwd) : undefined,
+    ...(whole && { isWhole: true }), imports: whole ?? (importEdges ? importCandidates(r.newString, path, cwd) : undefined), // a file too long to read whole still has a new string
   }
 }
 
