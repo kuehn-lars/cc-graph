@@ -9,6 +9,7 @@ import { fullBreakdowns } from './full-breakdown.mjs'
 import { upward } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
 import { refusedRuns } from './process-runs.mjs'
+import { avoided } from './wording.mjs'
 
 const root = resolve(process.argv[2] ?? '.')
 const ALLOWED = new Set([
@@ -66,6 +67,14 @@ for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }
   if (/on\('command\.register', \(_\$[^)]*\) => \(\{ value/.test(src)) problems.push(`${join(testsDir, f)}: answers command.register itself, use \`commands(on)\` (tests/events/kit.ts)`)
   for (const [line] of src.matchAll(/^.*\bstdout: .*\binterrupted: .*$/gm)) if (!/DERIVED/.test(line)) problems.push(`${join(testsDir, f)}: a Bash result typed by hand, use SILENT (tests/events/kit.ts) or say what it is DERIVED from: ${line.trim()}`)
   if (/\b(performance|Date)\.now\(/.test(src) && !/\bexpectUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without expectUnder (tests/bench/best.ts)`)
+}
+
+// One word per concept, in the code, its tests and what people read.
+const glossary = join(root, 'GLOSSARY.md')
+if (existsSync(glossary)) {
+  const texts = ['hooks', 'tests', 'docs', 'types'].filter(d => existsSync(join(root, d))).flatMap(d => readdirSync(join(root, d), { recursive: true }).filter(f => /\.(md|tsx?)$/.test(f)).map(f => join(d, f)))
+  const read = [...texts, 'README.md', 'CHANGELOG.md'].filter(f => existsSync(join(root, f))).map(file => ({ file, src: readFileSync(join(root, file), 'utf8') }))
+  problems.push(...avoided(readFileSync(glossary, 'utf8'), read))
 }
 
 // People install on the version the documentation names, so it has to be the oldest one CI runs.

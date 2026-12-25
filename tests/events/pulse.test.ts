@@ -187,7 +187,7 @@ for (const [what, key, skip] of [['first read of viewTurn', 'viewTurn', 0], ['re
     expect(b.seen).toHaveLength(1)
   })
 
-test('F13 while scrubbed back a Read draws no pulse; at live again the next one has its four frames', async ($, on) => {
+test('F13 while an earlier turn is shown a Read draws no pulse; at live again the next one has its four frames', async ($, on) => {
   const { b, clock, back, live } = await secondTurn($, on)
   await back()
   b.reads.length = 0

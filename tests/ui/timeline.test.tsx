@@ -93,7 +93,7 @@ async function turnsOf($: any, on: any, turns: number, isOpen = false) {
   return { answer, clock, goOn, pane: await mount($, 'terminal') }
 }
 
-test('F13-AC4 NFR-A2 0 after scrubbing back sets viewTurn to null and shows the live graph', async ($, on) => {
+test('F13-AC4 NFR-A2 0 from an earlier turn sets viewTurn to null and shows the live graph', async ($, on) => {
   const { pane } = await reference($, on)
   await press(pane, 'p')
   expect(written.viewTurn).toBe(1)
@@ -258,7 +258,7 @@ for (const view of ['l', 'g'])
   })
 
 for (const view of ['l', 'g'])
-  test(`F13 while scrubbed back the window reads "window –", and memory, thinking and footer notes stay, in the ${view === 'l' ? 'list' : 'graph'}`, async ($, on) => {
+  test(`F13 while an earlier turn is shown the window reads "window –", and memory, thinking and footer notes stay, in the ${view === 'l' ? 'list' : 'graph'}`, async ($, on) => {
     seedState(on, {
       fill: { tokens: 82000, window: 200000, percent: 41 }, notes: ['a footer note'],
       memory: [{ path: 'CLAUDE.md', type: 'Project', tokens: 10, reason: null }],
@@ -306,7 +306,7 @@ for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as con
 const read = ($: any, path: string) => $.tool.call({ tool: 'Read', file_path: `/w/${path}` })
 
 for (const view of ['l', 'g'])
-  test(`F13-AC3 while scrubbed back a tool call updates the live graph, and the ${view === 'l' ? 'list' : 'graph'} stays at its turn and says "live has moved on"`, async ($, on) => {
+  test(`F13-AC3 while an earlier turn is shown a tool call updates the live graph, and the ${view === 'l' ? 'list' : 'graph'} stays at its turn and says "live has moved on"`, async ($, on) => {
     const { clock, pane } = await turnsOf($, on, 3, true)
     await press(pane, view)
     await press(pane, 'p')
@@ -324,7 +324,7 @@ for (const view of ['l', 'g'])
     expect(drawn).not.toContain('3.ts')
   })
 
-test('F13 scrubbing back in the middle of a turn that already read a file, and further back, says nothing of live: nothing is new since', async ($, on) => {
+test('F13 stepping back in the middle of a turn that already read a file, and further back, says nothing of live: nothing is new since', async ($, on) => {
   const { clock, pane } = await turnsOf($, on, 3, true)
   await press(pane, 'p')
   await press(pane, 'p')
@@ -357,7 +357,7 @@ test('F13 a compaction alone moves live on, and the note is still there after th
   expect(await turnShown(pane)).toBe(`turn 1 of 3${MOVED}`)
 })
 
-test('F13 0 shows the new work without the note, and scrubbing back again starts afresh', async ($, on) => {
+test('F13 0 shows the new work without the note, and stepping back again starts afresh', async ($, on) => {
   const { clock, pane } = await turnsOf($, on, 3, true)
   await press(pane, 'p')
   await read($, 'src/new.ts')
@@ -378,7 +378,7 @@ test('F13 0 shows the new work without the note, and scrubbing back again starts
 })
 
 // A reload puts a new copy of the module in place, which knows nothing of the press; `$.state` outlives it.
-test('F13 NFR-R6 a hot reload while scrubbed back keeps the turn shown, and the note starts afresh: it is there from the next change on', async ($, on) => {
+test('F13 NFR-R6 a hot reload while an earlier turn is shown keeps it, and the note starts afresh: it is there from the next change on', async ($, on) => {
   const clock = mock.clock(on)
   ui(on)
   on('tool.call', () => ({ ref: 0, result: readWhole.result, text: '' }) as any)

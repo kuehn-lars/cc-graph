@@ -52,6 +52,13 @@ Claude Code replacing the conversation with a summary plus what it keeps (`sessi
 **Snapshot**:
 What changed in the graph during one turn, kept for the timeline.
 
+**Live**:
+The graph as it is now, which Claude's work keeps changing, and the pane while it shows that.
+
+**Earlier turn**:
+A turn before the current one that the pane shows as it ended, until the person goes back to live.
+_Avoid_: scrub, past turn
+
 **Surface**:
 Where a drawing is shown: `terminal`, `desktop`, `vscode` or `mobile`.
 

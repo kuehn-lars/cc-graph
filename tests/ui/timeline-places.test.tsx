@@ -46,13 +46,13 @@ test('F13-AC7 in the reference session p leaves every file drawn in both turns i
   expect(places(await picture(pane), files)).toEqual(stayed)
 })
 
-type Turns = { live: Graph; past: Graph; selected?: string; columns?: number; rows?: number }
+type Turns = { live: Graph; earlier: Graph; selected?: string; columns?: number; rows?: number }
 
-/** A mounted pane whose live graph is `live`, in turn 2, and whose turn 1 ended with `past`; the files have no stored position, so each starts at its folder's. */
-async function turns($: any, on: any, { live, past, selected, columns = 64, rows = 30 }: Turns) {
+/** A mounted pane whose live graph is `live`, in turn 2, and whose turn 1 ended with `earlier`; the files have no stored position, so each starts at its folder's. */
+async function turns($: any, on: any, { live, earlier, selected, columns = 64, rows = 30 }: Turns) {
   ui(on)
-  const diff = { seq: past.seq, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
-  seedState(on, { graph: live, turn: 2, timeline: { base: past, snapshots: [{ turn: 1, at: 0, diff }] }, selected: selected ?? null })
+  const diff = { seq: earlier.seq, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
+  seedState(on, { graph: live, turn: 2, timeline: { base: earlier, snapshots: [{ turn: 1, at: 0, diff }] }, selected: selected ?? null })
   await start($)
   const pane = await mount($, 'terminal', columns, rows)
   await pane.press({ key: 'view-graph' })
@@ -73,7 +73,7 @@ const unseen = { state: 'unread' as const, change: 'blind' as const, tokens: nul
 test('F13 a box keeps its place and its size when the change word was another one or not there; a longer word is cut with "…", the file name never', async ($, on) => {
   const { pane } = await turns($, on, {
     live: graphOf([node('src/a.ts', 1, { tokens: null }), node('src/b.ts', 2, { tokens: null, ...edited }), node('src/c.ts', 3, { ...unseen, change: 'external' })]),
-    past: graphOf([node('src/a.ts', 1, { tokens: null, ...edited }), node('src/b.ts', 2, { tokens: null }), node('src/c.ts', 3, unseen)]),
+    earlier: graphOf([node('src/a.ts', 1, { tokens: null, ...edited }), node('src/b.ts', 2, { tokens: null }), node('src/c.ts', 3, unseen)]),
   })
   const boxes = async () => {
     const cells = decode(await pane.find({ type: 'Raster' }))
@@ -82,15 +82,15 @@ test('F13 a box keeps its place and its size when the change word was another on
   const live = await boxes()
   expect(live.map(b => b.rows[1])).toEqual(['│ ● a.ts │', '│ ● b.ts  +12 −3 │', '┆ ! c.ts  changed ┆'])
   await pane.press({ key: 'view-back' })
-  const past = await boxes()
-  expect(past.map(b => b.rows[1])).toEqual(['│ ● a.ts…│', '│ ● b.ts         │', '┆ ! c.ts  changed…┆'])
+  const earlier = await boxes()
+  expect(earlier.map(b => b.rows[1])).toEqual(['│ ● a.ts…│', '│ ● b.ts         │', '┆ ! c.ts  changed…┆'])
   const at = (bs: typeof live) => bs.map(b => [b.left, b.top, b.right, b.bottom])
-  expect(at(past)).toEqual(at(live))
+  expect(at(earlier)).toEqual(at(live))
 })
 
 test('F13 a file that is a box today and was a ghost is a tag without a box, its name in the same place, and its edge ends at the tag', async ($, on) => {
   const a = node('src/a.ts', 2, { tokens: null }), edges = [imports('src/a.ts', 'src/b.ts')]
-  const { pane } = await turns($, on, { live: graphOf([a, node('src/b.ts', 1, { tokens: null })], edges), past: graphOf([a, node('src/b.ts', 1, ghost)], edges) })
+  const { pane } = await turns($, on, { live: graphOf([a, node('src/b.ts', 1, { tokens: null })], edges), earlier: graphOf([a, node('src/b.ts', 1, ghost)], edges) })
   const live = await picture(pane)
   expect(trimmed(live)).toEqual([
     '╭─ src/ ─────╮',
@@ -104,8 +104,8 @@ test('F13 a file that is a box today and was a ghost is a tag without a box, its
     '╰────────────╯',
   ])
   await pane.press({ key: 'view-back' })
-  const past = await picture(pane)
-  expect(trimmed(past)).toEqual([
+  const earlier = await picture(pane)
+  expect(trimmed(earlier)).toEqual([
     '╭─ src/ ─────╮',
     '│ ╭────────╮ │',
     '│ │ ● a.ts │ │',
@@ -116,12 +116,12 @@ test('F13 a file that is a box today and was a ghost is a tag without a box, its
     '│            │',
     '╰────────────╯',
   ])
-  expect(places(past, ['src/a.ts', 'src/b.ts'])).toEqual(places(live, ['src/a.ts', 'src/b.ts']))
+  expect(places(earlier, ['src/a.ts', 'src/b.ts'])).toEqual(places(live, ['src/a.ts', 'src/b.ts']))
 })
 
 test('F13 a file that is a tag today and was read keeps to the tag\'s row, with its own glyph and its change word cut', async ($, on) => {
   const a = node('src/a.ts', 2, { tokens: null }), edges = [imports('src/a.ts', 'src/b.ts')]
-  const { pane } = await turns($, on, { live: graphOf([a, node('src/b.ts', 1, ghost)], edges), past: graphOf([a, node('src/b.ts', 1, { tokens: null, ...edited })], edges) })
+  const { pane } = await turns($, on, { live: graphOf([a, node('src/b.ts', 1, ghost)], edges), earlier: graphOf([a, node('src/b.ts', 1, { tokens: null, ...edited })], edges) })
   const drawn = (tag: string) => [
     '╭─ src/ ─────╮',
     '│ ╭────────╮ │',
@@ -138,7 +138,7 @@ test('F13 a file that is a tag today and was read keeps to the tag\'s row, with 
 
 test('F13 a file that did not exist yet, its edges and a folder with none of its files leave their places empty', async ($, on) => {
   const a = node('src/a.ts', 1, { tokens: null }), b = node('lib/b.ts', 2, { tokens: null }), c = node('src/c.ts', 3, { tokens: null })
-  const { pane } = await turns($, on, { live: graphOf([a, b, c], [imports('src/a.ts', 'lib/b.ts'), imports('src/a.ts', 'src/c.ts')]), past: graphOf([a]) })
+  const { pane } = await turns($, on, { live: graphOf([a, b, c], [imports('src/a.ts', 'lib/b.ts'), imports('src/a.ts', 'src/c.ts')]), earlier: graphOf([a]) })
   const live = trimmed(await picture(pane))
   expect(live.join('\n')).toMatch(/ src\/ [^]* lib\/ /)
   await pane.press({ key: 'view-back' })
@@ -188,8 +188,8 @@ test('F13-AC7 whichever file is selected, p moves neither a file of both turns n
     const { 'test/login.test.ts': _t, 'test/helpers.ts': _h, ...stayed } = live
     expect(places(await picture(pane), files)).toEqual(stayed)
     expect(await rowsOf(pane, 100)).toEqual(rows)
-    const past = await cardRows(pane)
-    cards.push(!past ? 'missing' : past.length < card.length ? 'shorter' : past.length > card.length ? 'longer' : 'equal')
+    const earlier = await cardRows(pane)
+    cards.push(!earlier ? 'missing' : earlier.length < card.length ? 'shorter' : earlier.length > card.length ? 'longer' : 'equal')
     await pane.press({ key: 'view-live' })
     await pane.unmount()
   }
@@ -234,7 +234,7 @@ test('F13 a card longer than the live one is cut to its rows in the graph and sa
   const files = ['a', 'b', 'c', 'd', 'e'].map((n, i) => node(`src/${n}.ts`, 9 - i)), [a, b] = files
   const { pane } = await turns($, on, {
     live: graphOf([a!, b!], [imports('src/a.ts', 'src/b.ts')]), // c, d and e dropped since, by the cap
-    past: graphOf(files, ['b', 'c', 'd', 'e'].map(n => imports('src/a.ts', `src/${n}.ts`))), selected: 'src/a.ts',
+    earlier: graphOf(files, ['b', 'c', 'd', 'e'].map(n => imports('src/a.ts', `src/${n}.ts`))), selected: 'src/a.ts',
   })
   const head = ['src/a.ts', 'in context · ≈100 tokens · 10 lines', 'Imports']
   expect(await cardRows(pane)).toEqual([...head, '  src/b.ts'])
@@ -250,7 +250,7 @@ test('F13 a card longer than the live one is cut to its rows in the graph and sa
 
 test('F13 with a file selected that was dropped since, the graph has no card, as at live, and keeps its places; the list has the card', async ($, on) => {
   const kept = node('src/kept.ts', 1), dropped = node('src/dropped.ts', 2)
-  const { pane } = await turns($, on, { live: graphOf([kept]), past: graphOf([kept, dropped]), selected: 'src/dropped.ts' })
+  const { pane } = await turns($, on, { live: graphOf([kept]), earlier: graphOf([kept, dropped]), selected: 'src/dropped.ts' })
   const live = await picture(pane), rows = await rowsOf(pane, 64)
   await pane.press({ key: 'view-back' })
   expect(await picture(pane)).toEqual(live)
@@ -266,17 +266,17 @@ function sixty(then: (i: number) => Partial<FileNode> | null) {
   const nodes = Array.from({ length: 60 }, (_, i) => node(`src/d${i % 6}/f${i}.ts`, i + 1))
   const edges = Array.from({ length: 120 }, (_, i) => imports(nodes[i % 60]!.path, nodes[(i < 60 ? i * 7 + 1 : i * 11 + 3) % 60]!.path)) // no two alike
   const old = nodes.flatMap((n, i) => { const over = then(i); return over ? [{ ...n, ...over }] : [] }), known = new Set(old.map(n => n.path))
-  return { live: graphOf(nodes, edges), past: graphOf(old, edges.filter(e => known.has(e.from) && known.has(e.to))), paths: nodes.map(n => n.path) }
+  return { live: graphOf(nodes, edges), earlier: graphOf(old, edges.filter(e => known.has(e.from) && known.has(e.to))), paths: nodes.map(n => n.path) }
 }
 
 for (const [columns, rows] of [[64, 30], [80, 24], [120, 50], [200, 80]] as const)
   test(`F13 in a pane of ${columns} by ${rows}, with room for only some folders or for all, the graph draws a file of an earlier turn exactly where it draws it at live, or not at all`, async ($, on) => {
-    const { live, past, paths } = sixty(i => (i % 5 === 0 ? null : i % 4 === 0 ? ghost : i % 3 === 0 ? { ...edited, touched: 100 - i } : { state: 'partial', touched: 100 - i }))
-    const { pane } = await turns($, on, { live, past, columns, rows })
+    const { live, earlier, paths } = sixty(i => (i % 5 === 0 ? null : i % 4 === 0 ? ghost : i % 3 === 0 ? { ...edited, touched: 100 - i } : { state: 'partial', touched: 100 - i }))
+    const { pane } = await turns($, on, { live, earlier, columns, rows })
     const now = places(await picture(pane), paths)
     await pane.press({ key: 'view-back' })
     const then = places(await picture(pane), paths)
-    expect(then).toEqual(Object.fromEntries(Object.entries(now).filter(([p]) => p in past.files)))
+    expect(then).toEqual(Object.fromEntries(Object.entries(now).filter(([p]) => p in earlier.files)))
     expect(Object.keys(then).length).toBeGreaterThan(5)
   })
 
@@ -315,13 +315,13 @@ test('F13 the live graph is drawn as it was before it lent its places to earlier
   expect(await cells()).toBe(before)
 })
 
-test('NFR-P3 a render of 60 nodes and 120 edges takes under 50 ms while scrubbed back over 50 snapshots, with a file selected', { timeoutMs: 90_000 }, async ($, on) => {
+test('NFR-P3 a render of an earlier turn, 60 nodes and 120 edges over 50 snapshots, with a file selected, takes under 50 ms', { timeoutMs: 90_000 }, async ($, on) => {
   ui(on)
-  const { live, past } = sixty(i => (i % 4 === 0 ? ghost : edited))
-  expect([Object.keys(past.files).length, new Set(past.edges.map(e => `${e.from} ${e.to}`)).size]).toEqual([60, 120])
-  const touched = Object.fromEntries(Object.entries(past.files).slice(0, 20)) // each turn touched 20 files
-  const snapshots = Array.from({ length: 50 }, (_, i) => ({ turn: i + 1, at: 0, diff: { seq: past.seq, files: touched, moved: [], edgesAdded: past.edges.slice(0, 5), edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }))
-  seedState(on, { view: 'graph', graph: live, turn: 51, timeline: { base: past, snapshots }, viewTurn: 50, selected: 'src/d1/f1.ts' })
+  const { live, earlier } = sixty(i => (i % 4 === 0 ? ghost : edited))
+  expect([Object.keys(earlier.files).length, new Set(earlier.edges.map(e => `${e.from} ${e.to}`)).size]).toEqual([60, 120])
+  const touched = Object.fromEntries(Object.entries(earlier.files).slice(0, 20)) // each turn touched 20 files
+  const snapshots = Array.from({ length: 50 }, (_, i) => ({ turn: i + 1, at: 0, diff: { seq: earlier.seq, files: touched, moved: [], edgesAdded: earlier.edges.slice(0, 5), edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }))
+  seedState(on, { view: 'graph', graph: live, turn: 51, timeline: { base: earlier, snapshots }, viewTurn: 50, selected: 'src/d1/f1.ts' })
   await start($)
   await expectUnder(50, async () => {
     const t = performance.now()
