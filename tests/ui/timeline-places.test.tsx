@@ -196,6 +196,40 @@ test('F13-AC7 whichever file is selected, p moves neither a file of both turns n
   expect([...new Set(cards)].sort()).toEqual(['equal', 'missing', 'shorter']) // what the session covers
 })
 
+for (const selected of [null, 'app/c.ts'])
+  test(`F13 when the turn shown is folded away, the oldest kept one is drawn in the places of the live graph, ${selected ? 'with a file selected that it brought' : 'with no file selected'}`, { options: { importEdges: false }, timeoutMs: 60_000 }, async ($, on) => {
+    const clock = mock.clock(on)
+    engine(on, readWhole)
+    on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+    seedState(on, { view: 'graph', selected })
+    await start($)
+    const pane = await mount($, 'terminal', 64, 40)
+    const reads: Record<number, string[]> = { 1: ['src/a.ts', 'lib/b.ts'], 2: ['app/c.ts'], 51: ['app/d.ts', 'src/e.ts'] } // the other turns read nothing
+    const goOn = async (from: number, to: number) => {
+      for (let n = from; n <= to; n++) {
+        await turn($, `t${n}`)
+        for (const f of reads[n] ?? []) await $.tool.call({ tool: 'Read', file_path: `/w/${f}` })
+        await complete($); await clock.advance(100)
+      }
+    }
+    const files = Object.values(reads).flat()
+    const seen = async () => ({ places: places(await picture(pane), files), above: (await rowsOf(pane, 64)).above })
+    await goOn(1, 50)
+    for (let n = 50; n > 1; n--) await pane.press({ key: 'view-back' })
+    expect(await turnShown(pane)).toBe('turn 1 of 50')
+    expect(Object.keys((await seen()).places)).toEqual(['src/a.ts', 'lib/b.ts'])
+    await goOn(51, 51)
+    expect(await turnShown(pane)).toBe('turn 2 of 51 · earliest kept · live has moved on')
+    const folded = await seen()
+    expect((await cardRows(pane))?.[0]).toBe(selected ?? undefined)
+    await pane.press({ key: 'view-live' })
+    const live = await seen()
+    const { 'app/d.ts': d, 'src/e.ts': e, ...stayed } = live.places
+    expect([d, e]).toEqual([expect.any(String), expect.any(String)])
+    expect(folded).toEqual({ places: stayed, above: live.above })
+    expect(Object.keys(stayed)).toEqual(['src/a.ts', 'lib/b.ts', 'app/c.ts'])
+  })
+
 test('F13 a card longer than the live one is cut to its rows in the graph and says so; the list has it whole', async ($, on) => {
   const files = ['a', 'b', 'c', 'd', 'e'].map((n, i) => node(`src/${n}.ts`, 9 - i)), [a, b] = files
   const { pane } = await turns($, on, {

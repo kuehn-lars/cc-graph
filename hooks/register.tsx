@@ -569,7 +569,7 @@ export const register: Register = (on, options) => {
     const { Box } = table
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null
-    const live = await readGraph($), viewTurn = (await read($, VIEW_TURN)) ?? null
+    const live = await readGraph($), viewTurn = await readViewTurn($)
     // F13: an earlier turn's graph. The timeline and the turn are read only then: at live, a write of theirs would draw the pane again and end its pulse.
     const timeline = viewTurn === null ? emptyTimeline : await readTimeline($), shown = turnShown(timeline, viewTurn)
     const graph = shown === null ? live : graphAt(timeline, shown)
