@@ -46,11 +46,13 @@ export type Graph = {
   compactions: CompactMark[]
 }
 
+// The order of files and edges counts too: what is added goes to the end, what is there already keeps its place.
 export type GraphDiff = {
   seq: number                              // Graph.seq after the turn
   files: Record<string, FileNode | null>   // the node after the turn; null when removed
-  edgesAdded: Edge[]
-  edgesRemoved: Edge[]
+  moved: string[]                          // files removed and added again: taken out first, so they go to the end
+  edgesAdded: Edge[]                       // new, or changed: one that turned blind takes the place of the old one
+  edgesRemoved: Edge[]                     // taken out first
   decisionsAdded: Decision[]
   compactionsAdded: CompactMark[]
 }

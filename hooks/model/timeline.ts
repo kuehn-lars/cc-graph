@@ -1,0 +1,55 @@
+// Pure: the timeline (F13). A snapshot holds what a turn changed in the graph; replayed over the base, they give the graph as of any turn.
+import type { Edge, Graph, GraphDiff, Timeline } from '../../types'
+import { edgeKey } from '../layout'
+import { emptyGraph } from '.'
+
+export const emptyTimeline: Timeline = { base: emptyGraph, snapshots: [] }
+
+const byKey = (edges: Edge[]) => new Map(edges.map(e => [edgeKey(e), e]))
+
+/**
+ * From `before` to `after`: the keys to take out, then the entries to put in. A graph's entries are only ever changed in place, taken out, or put in at the end. So `after` starts with what was kept, in its old order,
+ * and from the first entry that breaks that order on, all were put in at the end: one of them that `before` has too was taken out in between (`moved`).
+ * ponytail: a file named like an array index (`2024`) comes first in any object, so the turn that adds one stores every node once.
+ */
+function changes<T>(before: Map<string, T>, after: Map<string, T>) {
+  const at = new Map([...before.keys()].map((k, i) => [k, i]))
+  const put: [string, T][] = [], moved: string[] = []
+  let last = -1, isKept = true
+  for (const [k, v] of after) {
+    const i = at.get(k)
+    isKept &&= i !== undefined && i > last
+    if (isKept) last = i!
+    else if (i !== undefined) moved.push(k)
+    if (!isKept || JSON.stringify(before.get(k)) !== JSON.stringify(v)) put.push([k, v])
+  }
+  return { gone: [...before.keys()].filter(k => !after.has(k)), moved, put }
+}
+
+function diffOf(before: Graph, after: Graph): GraphDiff {
+  const old = byKey(before.edges)
+  const files = changes(new Map(Object.entries(before.files)), new Map(Object.entries(after.files))), edges = changes(old, byKey(after.edges))
+  return {
+    seq: after.seq,
+    files: Object.fromEntries([...files.gone.map(path => [path, null] as const), ...files.put]), moved: files.moved,
+    edgesAdded: edges.put.map(([, e]) => e), edgesRemoved: [...edges.gone, ...edges.moved].map(k => old.get(k)!),
+    decisionsAdded: after.decisions.slice(before.decisions.length), compactionsAdded: after.compactions.slice(before.compactions.length),
+  }
+}
+
+/** `g` with `d` applied, in the order `GraphDiff` gives: an entry put in again keeps its place, in an object as in a Map. */
+function applied(g: Graph, d: GraphDiff): Graph {
+  const files = { ...g.files }, edges = byKey(g.edges)
+  for (const path of d.moved) delete files[path]
+  for (const [path, node] of Object.entries(d.files)) if (node) files[path] = node; else delete files[path]
+  for (const e of d.edgesRemoved) edges.delete(edgeKey(e))
+  for (const e of d.edgesAdded) edges.set(edgeKey(e), e)
+  return { seq: d.seq, files, edges: [...edges.values()], decisions: [...g.decisions, ...d.decisionsAdded], compactions: [...g.compactions, ...d.compactionsAdded] }
+}
+
+/** The graph after the newest snapshot. */
+const latest = (t: Timeline): Graph => t.snapshots.reduce((g, s) => applied(g, s.diff), t.base)
+
+/** `turn` is over and left `graph`: its snapshot is what changed since the one before. */
+export const withSnapshot = (t: Timeline, turn: number, at: number, graph: Graph): Timeline =>
+  ({ ...t, snapshots: [...t.snapshots, { turn, at, diff: diffOf(latest(t), graph) }] })

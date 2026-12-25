@@ -87,7 +87,7 @@ export function layout(previous: Layout, graph: Graph): Layout {
   }))
 }
 
-const edgeKey = (e: Graph['edges'][number]) => `${e.from}\0${e.to}\0${e.kind}`
+export const edgeKey = (e: Graph['edges'][number]) => `${e.from}\0${e.to}\0${e.kind}`
 
 /** F09-R4: whether nodes or edges were added or removed between two graphs (a changed node alone is not). */
 export function reshaped(a: Graph, b: Graph): boolean {

@@ -9,6 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
+import { emptyTimeline, withSnapshot } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -40,9 +41,15 @@ const NOTES = { plugin: 'cc-graph', key: 'notes' } as const
 const LAYOUT = { plugin: 'cc-graph', key: 'layout' } as const
 const THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
 const WHY = { plugin: 'cc-graph', key: 'why' } as const
+const TIMELINE = { plugin: 'cc-graph', key: 'timeline' } as const
+const VIEW_TURN = { plugin: 'cc-graph', key: 'viewTurn' } as const
+
+// F13: how many conversations a reset has ended, counted before anything is awaited: a snapshot queued before it finds out that its own is over.
+let resets = 0
 
 // F03-R7: every key but `view` back to its empty value; each later feature adds its key here (the scan wants literal refs, so no table).
 const resetState = async ($: StateDollar) => {
+  resets++
   await update($, GRAPH, () => emptyGraph)
   await update($, TURN, () => 0)
   await update($, SELECTED, () => null)
@@ -54,6 +61,8 @@ const resetState = async ($: StateDollar) => {
   await update($, THINKING, () => []) // F05-R11
   asking = null
   await update($, WHY, () => null)
+  await update($, TIMELINE, () => emptyTimeline)
+  await update($, VIEW_TURN, () => null)
   named.clear()
   searched.clear()
 }
@@ -145,6 +154,16 @@ const queueLayout = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>)
     const graph = await readGraph($)
     await update($, LAYOUT, previous => layout(previous ?? {}, graph))
     if (reshaped(graph, await readGraph($))) queueLayout($)
+  })
+}
+
+// F13: the turn's snapshot waits behind the `git` work the turn queued, so that a blind spot counts for the turn that caused it. By then the next turn may have started, so its number and time are taken here.
+async function queueSnapshot($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>) {
+  const mine = resets, turn = (await read($, TURN)) ?? 0, at = await $.clock.now()
+  if (!turn) return // a reset came in the middle of it
+  enqueue($, async () => {
+    const graph = await readGraph($)
+    await update($, TIMELINE, t => (resets === mine ? withSnapshot(t ?? emptyTimeline, turn, at, graph) : t ?? emptyTimeline))
   })
 }
 
@@ -305,14 +324,14 @@ function queueRefresh($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'proc
 
 // F07-R2, R3, R4: the files that import a path Claude changed and were never opened, found by `git grep` and confirmed with F06's rules. `grep` exits 1 when nothing matches.
 const searched = new Set<string>() // paths searched this main-loop turn, cleared at `turn.start`
-function queueImporters($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui'>, path: string) {
-  if (!root || searched.has(path)) return
+function importersJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui'>, path: string): (() => Promise<void>) | null {
+  if (!root || searched.has(path)) return null
   searched.add(path)
-  enqueue($, gitJob($, async () => {
+  return gitJob($, async () => {
     const r = await $.process.run(['git', 'grep', '-n', '-I', '--untracked', '-E', '-e', importPattern(path), '--', ...PATHSPECS], { cwd: root!, ...GIT })
     const importers = r.exitCode === 0 ? importersOf(r.stdout, path, root!, cwd) : []
     if (importers.length) await apply($, { type: 'importers', path, importers })
-  }))
+  })
 }
 
 // F07-R6, R14, R16: what one `Bash` call did. An agent's call looks in its worktree first, and in the working tree if `git` cannot run there.
@@ -331,7 +350,7 @@ async function shellJob($: StateDollar & Pick<CoreEngineInterface, 'process' | '
   const changes = await withLines($, inWt ? dir : root!, found)
   if (changes.length) await apply($, { type: 'shellChanged', command: e.command, changes, ...(inWt ? { worktree: `agent-${e.agentId}` } : {}), ...(e.agentId ? { agentId: e.agentId } : {}) }) // F15-R1
   if (changes.length && e.agentId) await nameAgent($, e.agentId)
-  for (const c of changes) if (c.named) queueImporters($, c.path) // F07-R2: a change the command named is Claude's own
+  for (const c of changes) if (c.named) await importersJob($, c.path)?.() // F07-R2: a change the command named is Claude's own. Searched here, not queued: a snapshot (F13) may be waiting right behind this job
 }
 
 // F14-R3: the clamped `maxNodes` (I5). The engine already refuses a value outside 20 to 200 (F14-Q1); the clamp is for a build that does not.
@@ -441,7 +460,8 @@ export const register: Register = (on, options) => {
       if (action) await record($, action, e.agentId)
     }
     if (!out.deny && !out.isError && /^(Edit|Write|NotebookEdit)$/.test(e.tool)) queueRefresh($, e.file_path ?? e.notebook_path)
-    if (!out.deny && !out.isError && /^(Edit|Write)$/.test(e.tool)) queueImporters($, normalize(e.file_path, cwd)) // F07-R2
+    const search = !out.deny && !out.isError && /^(Edit|Write)$/.test(e.tool) ? importersJob($, normalize(e.file_path, cwd)) : null // F07-R2
+    if (search) enqueue($, search)
     // F07-R6: a command that ran, even one that failed, may have created, deleted or changed files.
     // F07-R18: a call the engine held read-only changed no file.
     if (e.tool === 'Bash' && !out.deny && !out.isReadOnly && root) enqueue($, gitJob($, () => shellJob($, e, start)))
@@ -454,6 +474,13 @@ export const register: Register = (on, options) => {
       const action = mentionAction(normalize(e.path, cwd), e, out.type ?? null)
       if (action) await record($, action, e.agentId)
     }
+    return out
+  }).catch(($, e, next) => next(e))
+
+  // F13: a main-loop turn is over, however it ended. What a subagent did lands in the main loop's next snapshot.
+  on('turn.complete', async ($, e, next) => {
+    const out = await next(e)
+    if (!e.agentId) await queueSnapshot($)
     return out
   }).catch(($, e, next) => next(e))
 
