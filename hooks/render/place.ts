@@ -15,6 +15,8 @@ type Slot = Omit<Placed, 'node' | 'text' | 'frame'>
 type Group = { folder: string; title: string; w: number; h: number; slots: Slot[]; members: Member[] }
 /** A folder's frame where it goes on the raster. */
 export type Frame = { g: Group; left: number; top: number }
+/** Where the files of a graph go. */
+export type Places = { placed: Map<string, Placed>; frames: Frame[] }
 
 /** F09-R24: what a box holds: the glyph, the file name (a character a Raster refuses as `?`; a deleted file's dimmed), the change word. */
 function content(n: FileNode): [string, number][] {
@@ -114,7 +116,7 @@ const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where 
  * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
  * What does not fit becomes tags, then is left out, never the `focus`'s folder (the list still has them, NFR-A3).
  */
-export function place(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): { placed: Map<string, Placed>; frames: Frame[] } {
+export function place(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): Places {
   const files = Object.values(graph.files)
   // One group a folder; its nodes in layers of the imports inside it, then by position.
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
@@ -225,4 +227,26 @@ export function place(graph: Graph, layout: Layout, columns: number, rows: numbe
       placed.set(node.path, { ...s, node, text, left: left + s.left, top: top + s.top, frame: { top, bottom: top + g.h - 1 } })
     })
   return { placed, frames }
+}
+
+/** F13: what the box of a node holds in `room` columns: a change word too long for them is cut and closed by "…" in its colour. */
+function contentIn(n: FileNode, room: number) {
+  const text = content(n)
+  return n.change && text.length > room ? [...text.slice(0, room - 1), ['…', CHANGE_TONE[n.change].rgb] as [string, number]] : text
+}
+
+/**
+ * F13: the files of an earlier `graph` in the places of the live one, which has none for a file it has since dropped; a frame without any of its files goes.
+ * A box keeps its size, and a longer text may take the free column beside the live one, so that at least the file name is whole. A ghost in the place of a box is a tag, its name where the box has it.
+ */
+export function inPlaces({ placed, frames }: Places, graph: Graph): Places {
+  const then = new Map<string, Placed>()
+  for (const [path, p] of placed) {
+    const node = graph.files[path]
+    if (!node) continue
+    const text = contentIn(node, p.text.length + 1)
+    const at = p.boxed && node.state === 'ghost' ? { ...p, left: p.left + 2, top: p.top + 1, h: 1, boxed: false } : p // F09-R24
+    then.set(path, { ...at, node, text, w: at.boxed ? p.w : text.length })
+  }
+  return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
 }

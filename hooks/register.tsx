@@ -599,7 +599,7 @@ export const register: Register = (on, options) => {
         {renderHeader(table, headerOf(header, graphShown), e.props.bodyColumns)}
         {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, graph, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
+          ? renderGraph(table, graph, live, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
           : renderList(table, graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
