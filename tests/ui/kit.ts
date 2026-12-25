@@ -83,6 +83,18 @@ export async function cardRows(pane: any): Promise<string[] | null> {
   return card ? card.children.filter((c: any) => c.type === 'Text').map(text) : null
 }
 
+/** The rows and columns of the graph the card covers, the last ones included; null where no card floats over it. */
+export async function cardCells(pane: any) {
+  const props = (await pane.find({ key: 'card' }))?.props
+  return props?.position === 'absolute' ? { left: props.left, top: props.top, right: props.left + props.width - 1, bottom: props.top + props.height - 1 } : null
+}
+
+/** Whether the card over the graph covers a cell of the box or tag of the file called `name`; false for one without a place there. */
+export async function cardCovers(pane: any, name: string) {
+  const raster = await pane.find({ type: 'Raster' }), box = boxOf(decode(raster), raster.props.columns, name), card = await cardCells(pane)
+  return !!box && !!card && card.top <= box.bottom && card.bottom >= box.top && card.left <= box.right && card.right >= box.left
+}
+
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, `notes` are seeded, and with `nodes` so is the graph; every other read passes on. */
 export function viewGraph(on: On, notes: string[] = [], ...nodes: FileNode[]) {
   const values: Record<string, unknown> = { view: 'graph', ...(notes.length ? { notes } : {}) }
@@ -137,14 +149,14 @@ export function textRows(el: any): string[] {
 
 /** Terminal columns of a string: 2 for CJK, fullwidth and emoji, 1 otherwise. Written apart from the code under test, which knows fewer emoji. */
 export const cols = (s: string) => [...s].reduce((w, c) => w + (/[ᄀ-ᅟ⺀-꓏가-힣＀-｠]|\p{Emoji_Presentation}/u.test(c) ? 2 : 1), 0)
-/** The rows a drawn tree takes in a pane `columns` wide: a Text wraps unless it says it is cut, a row Box is as high as its highest child and may not be wider than the pane. */
+/** The rows a drawn tree takes in a pane `columns` wide: a Text wraps unless it says it is cut, a row Box is as high as its highest child and may not be wider than the pane, and what floats in it takes none. */
 export function height(el: any, columns: number): number {
   if (typeof el === 'string') return 1
   if (el.type === 'Raster') return el.props.rows
   const text = (x: any): string => (typeof x === 'string' ? x : x.type === 'Button' ? `${x.props.hotkey ? `${x.props.hotkey}: ` : ''}${x.children?.map(text).join('') ?? x.props.label}` : x.children.map(text).join(''))
   if (el.type !== 'Box') return /^truncate/.test(el.props?.wrap ?? '') ? 1 : Math.max(1, Math.ceil(cols(text(el)) / columns))
   const border = el.props.borderStyle ? 1 : 0, inside = columns - 2 * (border + (el.props.paddingX ?? 0)) // a frame and a margin take room from what they hold
-  const rows = el.children.filter(Boolean).map((c: any) => height(c, inside))
+  const rows = el.children.filter((c: any) => c && c.props?.position !== 'absolute').map((c: any) => height(c, inside))
   if (el.props.flexDirection === 'column') return rows.reduce((a: number, b: number) => a + b, 2 * border)
   expect(el.children.filter(Boolean).reduce((w: number, c: any) => w + cols(text(c)), (el.props.gap ?? 0) * (rows.length - 1))).toBeLessThanOrEqual(inside)
   return Math.max(...rows) + 2 * border

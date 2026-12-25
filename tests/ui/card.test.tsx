@@ -108,16 +108,6 @@ test('F11-R1 of eleven importers the card names every one, the never opened firs
   expect(rows!.slice(2)).toEqual(['Imported by', '  src/unseen.ts (never opened)', ...[9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(i => `  src/f${i}.ts`)])
 })
 
-test('F11-R1 a card too tall to leave the graph its rows draws the list beneath it, which says why', async ($, on) => {
-  ui(on)
-  seedState(on, { view: 'graph', selected: 'src/a.ts', graph: importedBy(30) })
-  await start($)
-  const pane = await mount($, 'terminal', 64, 40)
-  expect(under(await cardRows(pane), 'Imported by')).toHaveLength(30)
-  expect(await pane.find({ type: 'Raster' })).toBeUndefined()
-  expect(await pane.find({ type: 'Text', text: 'Graph needs a taller pane' })).toBeDefined()
-})
-
 const agent = (id: string, type: string, description: string) => ({ [id]: { id, type, description } })
 
 for (const surface of DRAWN)
@@ -169,15 +159,14 @@ const full = () => {
 }
 
 for (const columns of [20, 30, 40, 64, 100])
-  test(`F11-R1 with a full card in a pane ${columns} columns wide, the graph gives up its rows and the drawn rows fit the pane`, async ($, on) => {
+  test(`F11-R1 with a full card in a pane ${columns} columns wide, the graph keeps its rows and the drawn rows fit the pane`, async ($, on) => {
     ui(on)
     seedState(on, { view: 'graph', ...full() })
     await start($)
     const pane = await mount($, 'terminal', columns, 60)
-    const [header, card] = [await pane.find({ key: 'header' }), await pane.find({ key: 'card' })]
     const text = columns - (columns >= 56 ? 2 : 0) // the margins
-    const left = 60 - height(header, text) - height(card, text) - 4 // less the meter, the now line and two notes
-    expect((await pane.find({ type: 'Raster' })).props.rows).toBe(left - (left > 10 ? 1 : 0) - (left > 16 ? 2 : 0)) // and the row of files and two legend lines, where there is room
+    expect(await pane.find({ key: 'card' })).toBeDefined()
+    expect((await pane.find({ type: 'Raster' })).props.rows).toBe(60 - height(await pane.find({ key: 'header' }), text) - 7) // less the meter, the now line, two notes, the row of files and two legend lines
   })
 
 for (const columns of [24, 48, 64, 100])
@@ -253,7 +242,7 @@ test('NFR-A3 the card says the same beside the list as beside the graph', async 
   const values: Record<string, unknown> = { ...full(), view: 'graph' }
   seedState(on, values)
   await start($)
-  const graph = await mount($, 'terminal', 64, 60)
+  const graph = await mount($, 'terminal', 64, 120) // beside a box in the middle there is room for the whole card
   expect(await graph.find({ type: 'Raster' })).toBeDefined()
   const rows = await cardRows(graph)
   await graph.unmount()

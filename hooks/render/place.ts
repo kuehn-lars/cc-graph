@@ -120,9 +120,9 @@ const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where 
 
 /**
  * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
- * What does not fit becomes tags, then is left out, never the `focus`'s folder (the list still has them, NFR-A3).
+ * What does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
  */
-function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): Boxes {
+function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null): Boxes {
   const files = Object.values(graph.files)
   // One group a folder; its nodes in layers of the imports inside it, then by position.
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
@@ -206,10 +206,10 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
     }
     return out
   }
-  // A folder without a change before one with, as eviction keeps changed files (I5); of those the one Claude touched longest ago; never the focus's.
+  // A folder without a change before one with, as eviction keeps changed files (I5); of those the one Claude touched longest ago; never the now node's.
   const keep = (f: string) => {
     const ms = byFolder.get(f)!
-    return ms.some(m => m.node.path === focus) ? Infinity : (ms.some(m => m.node.change) ? 1e9 : 0) + Math.max(...ms.map(m => m.node.touched))
+    return ms.some(m => m.node.path === now) ? Infinity : (ms.some(m => m.node.change) ? 1e9 : 0) + Math.max(...ms.map(m => m.node.touched))
   }
   // Each folder boxed while the whole fits; else the tallest boxed folder becomes tags, one at a time; else a folder is left out, one at a time (keep).
   let framed: Frame[] | null = null
@@ -257,9 +257,13 @@ function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
   return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
 }
 
-/** Where everything of `view` goes on `columns × rows` cells. F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns. */
+/**
+ * Where everything of `view` goes on `columns × rows` cells. F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns.
+ * Only `focus` reads what is `selected`: selecting a file moves no box and no line (F10-AC8).
+ */
 export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
-  const focusOf = (g: Graph) => (selected !== null && g.files[selected] ? selected : nowNode(g)?.path ?? null) // a selection that left the graph falls back to the now node
-  const boxes = placeBoxes(plan, layout, columns, rows, focusOf(plan)), { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
-  return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus: focusOf(graph) }
+  const nowOf = (g: Graph) => nowNode(g)?.path ?? null
+  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan)), { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
+  const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
+  return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus }
 }

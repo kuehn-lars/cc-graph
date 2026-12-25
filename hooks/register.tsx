@@ -26,7 +26,7 @@ import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
-import { cardOf, cardWithin, renderCard, renderGap } from './render/card'
+import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
 import { MIN_ROWS, TOO_SHORT, graphColumns, graphRoom, pickKeys, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
@@ -704,21 +704,16 @@ export const register: Register = (on, options) => {
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
     const margin = e.props.bodyColumns >= MARGIN_FROM ? 1 : 0, columns = e.props.bodyColumns - 2 * margin
-    const cardIn = async (g: Graph) => {
-      const file = selected === null ? undefined : g.files[selected]
-      return file && cardOf({
-        graph: g, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
-        keys: [
-          { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-          { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-          { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-          { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
-        ],
-      })
-    }
-    const whole = await cardIn(view.graph)
-    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
-    const cardRows = (view.earlier ? await cardIn(view.plan) : whole)?.rows ?? 0
+    const file = selected === null ? undefined : view.graph.files[selected]
+    const card: Facts | null = file ? {
+      graph: view.graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
+      keys: [
+        { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+        { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+        { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+        { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
+      ],
+    } : null
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const hasGraph = e.surface === 'terminal' && 'Raster' in table, wantsGraph = hasGraph && (await readView($)) === 'graph'
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isAwake = !isGrid || e.props.isFocused !== false // elsewhere the keys are buttons to click
@@ -731,9 +726,8 @@ export const register: Register = (on, options) => {
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
     ], view.earlier, columns, { isAwake, isGrid })
     const pick = (path: string) => select($, path)
-    const room = graphRoom(bodyRows, header.rows + cardRows, notes, Object.keys(view.plan.files).length > 0)
+    const room = graphRoom(bodyRows, header.rows, notes, Object.keys(view.plan.files).length > 0)
     const graphShown = wantsGraph && room.rows >= MIN_ROWS
-    const card = whole && graphShown ? cardWithin(whole, cardRows) : whole
     const picks = room.hasPicks ? pickKeys(view.graph, columns, pick) : []
     drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows, picks: picks.map(k => k.key) } : null
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
@@ -741,11 +735,10 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
           {renderHeader(table, header, columns)}
-          {card && renderCard(table, card, isAwake)}
+          {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
-        {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), columns)}
         {graphShown
-          ? renderGraph(table, { ...shared, view, layout: view.layout ?? (await readLayout($)), margin, room, picks })
+          ? renderGraph(table, { ...shared, view, layout: view.layout ?? (await readLayout($)), margin, room, picks, card })
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )
