@@ -34,7 +34,7 @@
 <br>
 <img src=".github/assets/h-the-pane.svg" alt="the pane" width="100%">
 
-<img src=".github/assets/showcase.svg" alt="The cc-graph pane in the terminal, annotated: the context window meter, partly read and compacted files, import edges, folder frames, size bars, the focus, search-only files, an edit and a new file, the now line and the legend" width="100%">
+<img src=".github/assets/showcase.svg" alt="The cc-graph pane in the terminal, annotated: the timeline, the context window meter, files in context as filled boxes with size bars, partly read and never opened files, imports as arrows, a blind spot, a new, an edited and an unseen change, the now line, the keys that open a file and the legend" width="100%">
 
 | <samp>control</samp> | <samp>what it does</samp> |
 | :-- | :-- |
