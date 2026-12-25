@@ -1,7 +1,7 @@
 import readWhole from '../../fixtures/tool-results/read-whole'
 import editReplaceAll from '../../fixtures/tool-results/edit-replace-all'
 import { expect, test } from 'claude-code/testing'
-import { engine, replay } from '../events/kit'
+import { commands, engine, replay } from '../events/kit'
 import { node, run, seed, start, ui } from './kit'
 
 
@@ -38,7 +38,7 @@ test('NFR-C3 with no surface every F01 hook and /graph run without error', async
   const answer = engine(on, readWhole)
   on('prompt.mention', () => ({ type: 'file' }))
   const opened: any[] = []
-  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  commands(on)
   on('ui.open', (_$, e) => (opened.push(e), { value: { isPlaced: true } }))
   on('session.surfaces', () => ({ value: [] }))
   await start($)

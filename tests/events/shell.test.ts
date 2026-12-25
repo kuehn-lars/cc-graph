@@ -2,7 +2,7 @@ import out from '../../fixtures/output/outputs'
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { node } from '../ui/kit'
-import { engine, nodeOf, seedGraph, start, turn, writes, written } from './kit'
+import { commands, engine, nodeOf, seedGraph, start, turn, writes, written } from './kit'
 
 const step = (tool: string) => reference.events.find(e => e.event === 'tool.call' && (e.input as any).tool === tool && (e.result as any).result?.filePath)!
 
@@ -20,7 +20,7 @@ function git(on: any, statuses: string[], root: string | null = '/w', heads: str
   const seen: string[][] = []
   cwds.length = 0
   const next = (xs: string[]) => (xs.length > 1 ? xs.shift()! : xs[0] ?? '')
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('process.run', (_$: any, e: any) => {
     seen.push([...e.argv])
     cwds.push(e.init?.cwd)

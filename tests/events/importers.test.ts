@@ -2,7 +2,7 @@ import out from '../../fixtures/output/outputs'
 import reference from '../../fixtures/sessions/reference'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
-import { engine, graphOf, nodeOf, start, turn, written } from './kit'
+import { commands, engine, graphOf, nodeOf, SILENT, start, turn, written } from './kit'
 
 const edit = reference.events.find(e => e.event === 'tool.call' && (e.input as any).tool === 'Edit' && (e.result as any).result?.filePath)!
 const edited = (path: string) => ({ ...(edit.result as any).result, filePath: `/w/${path}` })
@@ -11,7 +11,7 @@ const found = out['git-grep-importers-login'].stdout
 /** The test's `git` beneath the mod: the root is /w, there is no HEAD, each status the next of `statuses` (the last repeats; clean by default) and `grep` answers `grep`. Returns the argument lists it saw. */
 function git(on: any, grep: string, failing?: ($: any) => Promise<never>, statuses: string[] = ['']) {
   const seen: string[][] = []
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('process.run', (_$: any, e: any) => {
     seen.push([...e.argv])
     const [, sub, arg] = e.argv
@@ -117,7 +117,7 @@ test('F07-AC4 git cannot start: nothing reaches the transcript and the footer sa
   engine(on, { tool: 'Edit', tool_use_id: 'x', input: {}, result: edited('src/auth/login.ts') })
   const logs: any[] = []
   on('ui.log', (_$: any, e: any) => (logs.push(e), { value: undefined }))
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('process.run', () => { throw new Error('spawn git ENOENT') })
   await session($, clock)
   await editLogin($); await clock.advance(100)
@@ -127,7 +127,7 @@ test('F07-AC4 git cannot start: nothing reaches the transcript and the footer sa
 
 test('F07-AC34 sed -i on login.ts, a change the command names, searches for its importers: users.ts is a blind ghost', async ($, on) => {
   const clock = mock.clock(on)
-  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: { stdout: '', stderr: '', interrupted: false } })
+  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
   const seen = git(on, found, undefined, ['', '', ' M src/auth/login.ts\0'])
   await session($, clock)
   await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/verify/verifyUser/' src/auth/login.ts" }); await clock.advance(100)
@@ -138,7 +138,7 @@ test('F07-AC34 sed -i on login.ts, a change the command names, searches for its 
 
 test('F07-R2 a change no command named searches nothing', async ($, on) => {
   const clock = mock.clock(on)
-  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: { stdout: '', stderr: '', interrupted: false } })
+  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
   const seen = git(on, found, undefined, ['', '', ' M src/auth/login.ts\0'])
   await session($, clock)
   await $.tool.call({ tool: 'Bash', command: 'npm run format' }); await clock.advance(100)
@@ -148,12 +148,12 @@ test('F07-R2 a change no command named searches nothing', async ($, on) => {
 test('NFR-R3 outside a repository an Edit, a writing Bash call and a shell read still land in the graph, and git is asked only once', async ($, on) => {
   const clock = mock.clock(on)
   const answer: any = engine(on, { tool: 'Edit', tool_use_id: 'x', input: {}, result: edited('src/auth/login.ts') })
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   const seen: string[] = []
   on('process.run', (_$: any, e: any) => (seen.push(e.argv[1]), { value: { exitCode: 128, stdout: '', stderr: 'fatal: not a git repository', isStdoutTruncated: false, isStderrTruncated: false } }))
   await session($, clock)
   await editLogin($); await clock.advance(100)
-  Object.assign(answer, { result: { stdout: 'hi\n', stderr: '', interrupted: false }, text: 'hi\n' })
+  Object.assign(answer, { result: { ...SILENT, stdout: 'hi\n' }, text: 'hi\n' }) // DERIVED
   await $.tool.call({ tool: 'Bash', command: 'echo hi > a.txt && cat a.txt' }); await clock.advance(100)
   expect(Object.keys((await graphOf())!.files)).toEqual(expect.arrayContaining(['a.txt', 'src/auth/login.ts']))
   expect(await nodeOf('a.txt')).toMatchObject({ state: 'read' })

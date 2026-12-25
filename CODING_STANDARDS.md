@@ -9,6 +9,8 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 - Renderers take the element table from `$.ui.resolve(e)` as an argument and choose by what it holds: `Raster` on `terminal`, else `Svg`, else the list. The test kit's table has `Raster` on every surface, so `Raster` counts only where `e.surface` is `terminal`.
 - The list carries every fact a graph shows (NFR-A3).
 - A helper is declared once in `hooks/` and imported from there. [`check-calls.mjs`]
+- `hooks/model` and `parse` import nothing from `layout`, `render` or `register.tsx`. [`check-calls.mjs`]
+- What a module variable holds of the conversation, `resetState` lets go of (ADR 0003). [`check-calls.mjs`]
 
 ## Hooks
 

@@ -1,5 +1,5 @@
 import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
-import type { FileNode } from '../types'
+import type { FileNode, Graph } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
@@ -9,6 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
+import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended, type Pressed } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -23,8 +24,9 @@ import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
-import { cardOf, renderCard } from './render/card'
+import { cardOf, cardWithin, renderCard, renderGap } from './render/card'
 import { MIN_ROWS, TOO_SHORT, frame, graphColumns, graphRows, renderGraph } from './render/graph'
+import { headerOf, renderHeader } from './render/header'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
 
@@ -40,23 +42,67 @@ const NOTES = { plugin: 'cc-graph', key: 'notes' } as const
 const LAYOUT = { plugin: 'cc-graph', key: 'layout' } as const
 const THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
 const WHY = { plugin: 'cc-graph', key: 'why' } as const
+const TIMELINE = { plugin: 'cc-graph', key: 'timeline' } as const
+const VIEW_TURN = { plugin: 'cc-graph', key: 'viewTurn' } as const
+
+/** Runs what it is given one at a time, in the order it came. One that fails doesn't keep the next from running. */
+function oneAtATime() {
+  let last: Promise<unknown> = Promise.resolve()
+  return <T,>(run: () => Promise<T>): Promise<T> => {
+    const mine = last.then(run)
+    last = mine.catch(() => {})
+    return mine
+  }
+}
+
+// F13: how many conversations a reset has ended, counted before anything is awaited: what was begun before it finds out that its own is over.
+let resets = 0
 
 // F03-R7: every key but `view` back to its empty value; each later feature adds its key here (the scan wants literal refs, so no table).
-const resetState = async ($: StateDollar) => {
-  await update($, GRAPH, () => emptyGraph)
-  await update($, TURN, () => 0)
-  await update($, SELECTED, () => null)
-  await update($, FILL, () => null)
-  await update($, AGENTS, () => ({}))
-  await update($, MEMORY, () => [])
-  await update($, NOTES, () => [])
-  await update($, LAYOUT, () => ({}))
-  await update($, THINKING, () => []) // F05-R11
-  asking = null
-  await update($, WHY, () => null)
-  named.clear()
-  searched.clear()
+const resetState = ($: StateDollar) => {
+  resets++
+  waiting = []
+  return settle(async () => {
+    await update($, GRAPH, () => emptyGraph)
+    await update($, TURN, () => 0)
+    await update($, SELECTED, () => null)
+    await update($, FILL, () => null)
+    await update($, AGENTS, () => ({}))
+    await update($, MEMORY, () => [])
+    await update($, NOTES, () => [])
+    await update($, LAYOUT, () => ({}))
+    await update($, THINKING, () => []) // F05-R11
+    asking = null
+    await update($, WHY, () => null)
+    await update($, TIMELINE, () => emptyTimeline)
+    await update($, VIEW_TURN, () => null)
+    pressed = null
+    named.clear()
+    searched.clear()
+    turnCommands.length = 0
+  })
 }
+
+// F13: what the presses leave for the render. Kept here, because a press may write only `viewTurn`.
+let pressed: Pressed | null = null
+
+// The keys that move the view take effect in the order they were pressed: `0` has less to read than a `p` before it, and would be overwritten.
+const inOrder = oneAtATime()
+
+/** F13: `p` (`back`) and `n` (`forward`) write `viewTurn` alone; Claude's work keeps landing in the live graph. */
+const stepTurn = ($: StateDollar, to: typeof back) => {
+  const mine = resets
+  return inOrder(async () => {
+    const before = await readViewTurn($), next = to(await readTimeline($), before, await readTurn($))
+    const live = await readGraph($), layout = await readLayout($)
+    if (resets !== mine || next === before) return // a press that leads nowhere moves no box either
+    pressed = { left: (before !== null && pressed?.left) || live, live, layout }
+    await update($, VIEW_TURN, viewTurn => (resets === mine ? next : viewTurn ?? null))
+  })
+}
+
+/** `0`. */
+const goLive = ($: StateDollar) => inOrder(() => update($, VIEW_TURN, () => null))
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
 /** Why something was dropped or failed, where only a debug log shows it. */
@@ -114,14 +160,15 @@ async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file
 
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
-const jobs: (() => Promise<void>)[] = []
+const jobs: { run: () => Promise<void>; conversation: number }[] = []
+let conversation = 0 // the `resets` of the job that runs: another number since means that a reset has ended the conversation it was queued in
 let draining = false // true from the first enqueue until the queue is empty: a job enqueued meanwhile joins the drain, so jobs never overlap
 function enqueue($: Pick<CoreEngineInterface, 'clock' | 'ui'>, job: () => Promise<void>) {
-  jobs.push(job)
+  jobs.push({ run: job, conversation: resets })
   if (draining) return
   draining = true
   $.clock.after(QUEUE_DELAY_MS, async () => {
-    for (let next = jobs.shift(); next; next = jobs.shift()) await next().catch((err: unknown) => debug($, 'queued job dropped', err))
+    for (let next = jobs.shift(); next; next = jobs.shift()) conversation = next.conversation, await next.run().catch((err: unknown) => debug($, 'queued job dropped', err))
     draining = false
   })
 }
@@ -148,6 +195,34 @@ const queueLayout = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>)
   })
 }
 
+// F13: the turns that have ended while work they queued is still waiting. What it finds belongs to them, so it goes into what they left as well.
+let waiting: (Omit<Ended, 'graph'> & { graph: Graph | null })[] = []
+// Reading what a turn leaves, writing its snapshot, landing what a job found and a reset wait for each other: a find that lands in between would be missed, or counted twice.
+const settle = oneAtATime()
+
+/** F13: what the turn that ends now leaves. Its marker is queued before anything is awaited, so the jobs ahead of the marker are the ones of this turn and of earlier ones. */
+async function turnEnded($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>) {
+  const ended: (typeof waiting)[number] = { turn: 0, at: 0, graph: null }
+  waiting.push(ended)
+  enqueue($, async () => { waiting = waiting.filter(w => w !== ended) })
+  return settle(async () => {
+    ended.turn = await readTurn($)
+    ended.at = await $.clock.now()
+    ended.graph = await readGraph($)
+    return ended as Ended
+  })
+}
+
+/** What a queued job found: into the live graph, and into what each turn left that ended after the job was queued, by that turn's number. */
+const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action) => settle(async () => {
+  if (conversation !== resets) return
+  await apply($, action)
+  const late = waiting.filter((w): w is Ended => w.graph !== null)
+  for (const w of late) w.graph = reduced(w.graph, action, w.turn)
+  const timeline = await readTimeline($) // a turn whose end a hook beneath holds up isn't in it yet: it brings what it left itself
+  if (amended(timeline, late) !== timeline) await update($, TIMELINE, t => amended(t ?? emptyTimeline, late))
+})
+
 // F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 // ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
 let drawn: { columns: number; rows: number } | null = null
@@ -161,15 +236,16 @@ function queuePulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, 
       const size = drawn
       if (!size) return
       const mine = ++pulses
-      const step = async (i: number): Promise<void> => {
-        if (pulses !== mine) return
-        await $.ui.blit({
-          requestId: PANE, key: 'graph', ...size,
-          cells: frame(await readGraph($), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, paths, i),
-        }).catch(() => ({}))
-        if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => step(i + 1))
+      // F13: a frame shows the live graph, so it may not land on an earlier turn.
+      const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
+      const drawFrame = async (i: number): Promise<void> => {
+        if (!(await isWanted())) return
+        const cells = frame(liveView(await readGraph($)), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, { paths, step: i })
+        if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, while the frame was made
+        await $.ui.blit({ requestId: PANE, key: 'graph', ...size, cells }).catch(() => ({}))
+        if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => drawFrame(i + 1))
       }
-      await step(0)
+      await drawFrame(0)
     })
   })
 }
@@ -183,6 +259,9 @@ async function refreshMemory($: Pick<CoreEngineInterface, 'state' | 'session'>) 
 
 const readMemory = async ($: StateDollar) => (await read($, MEMORY)) ?? []
 const readLayout = async ($: StateDollar) => (await read($, LAYOUT)) ?? {}
+const readTurn = async ($: StateDollar) => (await read($, TURN)) ?? 0
+const readTimeline = async ($: StateDollar) => (await read($, TIMELINE)) ?? emptyTimeline
+const readViewTurn = async ($: StateDollar) => (await read($, VIEW_TURN)) ?? null
 const readFill = async ($: StateDollar) => (await read($, FILL)) ?? null
 
 // I4: the working directory is kept here; the state contract has no key for it. A reload refills it (session.start fires again).
@@ -204,11 +283,14 @@ async function record($: Pick<CoreEngineInterface, 'state' | 'agent' | 'clock' |
   if (agentId) await nameAgent($, agentId)
 }
 
+// I5: the cap is held in the same write.
+const reduced = (g: Graph | undefined, action: Action, turn: number) => evict(reduce(g, action, turn), maxNodes)
+
 // One action -> one update of `graph` (I9). The turn is read first; reducers stay pure.
 async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action) {
-  const turn = (await read($, TURN)) ?? 0
+  const turn = await readTurn($)
   let before = emptyGraph
-  const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), evict(reduce(g, action, turn), maxNodes))) // I5: the cap is held in the same write
+  const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, action, turn)))
   if (reshaped(before, graph)) queueLayout($)
   const touched = Object.values(graph.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
   if (touched.length) queuePulse($, touched)
@@ -305,14 +387,14 @@ function queueRefresh($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'proc
 
 // F07-R2, R3, R4: the files that import a path Claude changed and were never opened, found by `git grep` and confirmed with F06's rules. `grep` exits 1 when nothing matches.
 const searched = new Set<string>() // paths searched this main-loop turn, cleared at `turn.start`
-function queueImporters($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui'>, path: string) {
-  if (!root || searched.has(path)) return
+function importersJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui'>, path: string): (() => Promise<void>) | null {
+  if (!root || searched.has(path)) return null
   searched.add(path)
-  enqueue($, gitJob($, async () => {
+  return gitJob($, async () => {
     const r = await $.process.run(['git', 'grep', '-n', '-I', '--untracked', '-E', '-e', importPattern(path), '--', ...PATHSPECS], { cwd: root!, ...GIT })
     const importers = r.exitCode === 0 ? importersOf(r.stdout, path, root!, cwd) : []
-    if (importers.length) await apply($, { type: 'importers', path, importers })
-  }))
+    if (importers.length) await land($, { type: 'importers', path, importers })
+  })
 }
 
 // F07-R6, R14, R16: what one `Bash` call did. An agent's call looks in its worktree first, and in the working tree if `git` cannot run there.
@@ -328,10 +410,11 @@ async function shellJob($: StateDollar & Pick<CoreEngineInterface, 'process' | '
   const moved = moves(e.command, cwd, start) // F07-R17: a mv's new path takes what Claude had of the old one
   const found = shellChanges(before.status, now.status, root!, cwd, diff, namedPaths(e.command, cwd, start), reverts, new Set(writes(e.command, cwd, start))).map(c => (c.change === 'created' && moved.has(c.path) ? { ...c, from: moved.get(c.path) } : c))
   bases.set(dir, now)
+  if (conversation !== resets) return // the baseline outlives the conversation the command ran in, what it changed doesn't
   const changes = await withLines($, inWt ? dir : root!, found)
-  if (changes.length) await apply($, { type: 'shellChanged', command: e.command, changes, ...(inWt ? { worktree: `agent-${e.agentId}` } : {}), ...(e.agentId ? { agentId: e.agentId } : {}) }) // F15-R1
+  if (changes.length) await land($, { type: 'shellChanged', command: e.command, changes, ...(inWt ? { worktree: `agent-${e.agentId}` } : {}), ...(e.agentId ? { agentId: e.agentId } : {}) }) // F15-R1
   if (changes.length && e.agentId) await nameAgent($, e.agentId)
-  for (const c of changes) if (c.named) queueImporters($, c.path) // F07-R2: a change the command named is Claude's own
+  for (const c of changes) if (c.named) await importersJob($, c.path)?.() // F07-R2: a change the command named is Claude's own. Searched here, not queued: the end of the turn (F13) may be waiting right behind this job
 }
 
 // F14-R3: the clamped `maxNodes` (I5). The engine already refuses a value outside 20 to 200 (F14-Q1); the clamp is for a build that does not.
@@ -379,7 +462,7 @@ export const register: Register = (on, options) => {
     const result = await stream.result
     try {
       if (failed) throw failed
-      const note = thinkingNote(blocks.values(), result.toolUses, cwd, (await read($, TURN)) ?? 0, e.index)
+      const note = thinkingNote(blocks.values(), result.toolUses, cwd, await readTurn($), e.index)
       // F05-R6, R9: after a step with thinking chunks, the footer names the setting while no note is held.
       if (blocks.size) {
         const held = note ? await update($, THINKING, ts => [...(ts ?? []), note].slice(-MAX_THINKING)) : await read($, THINKING)
@@ -395,6 +478,11 @@ export const register: Register = (on, options) => {
     cwd = out.cwd
     // F11: a reload while an answer was on its way leaves `why` pending, and no press in this copy waits for it.
     if (!asking && (await read($, WHY))?.pending) await update($, WHY, now => (!asking && now?.pending ? stoppedWhy(now.path) : now ?? null))
+    // F13: a reload while an earlier turn is shown: this copy doesn't know what live was when the person left it, so it counts from here.
+    if (!pressed && (await readViewTurn($)) !== null) {
+      const live = await readGraph($)
+      pressed = { left: live, live, layout: await readLayout($) }
+    }
     // F05-R5: state outlives the reload that switched capture off, so what it held goes; each key written only if it holds something.
     if (!captureThinking) {
       if ((await read($, THINKING))?.length) await update($, THINKING, () => [])
@@ -426,7 +514,7 @@ export const register: Register = (on, options) => {
       await rebase($)
       const now = bases.get(cwd)
       const changes = before && now && now !== before ? outsideChanges(before.status, now.status, root!, cwd) : []
-      if (changes.length) await apply($, { type: 'outside', changes })
+      if (changes.length) await land($, { type: 'outside', changes })
     }))
     return out
   }).catch(($, e, next) => next(e))
@@ -441,7 +529,8 @@ export const register: Register = (on, options) => {
       if (action) await record($, action, e.agentId)
     }
     if (!out.deny && !out.isError && /^(Edit|Write|NotebookEdit)$/.test(e.tool)) queueRefresh($, e.file_path ?? e.notebook_path)
-    if (!out.deny && !out.isError && /^(Edit|Write)$/.test(e.tool)) queueImporters($, normalize(e.file_path, cwd)) // F07-R2
+    const search = !out.deny && !out.isError && /^(Edit|Write)$/.test(e.tool) ? importersJob($, normalize(e.file_path, cwd)) : null // F07-R2
+    if (search) enqueue($, search)
     // F07-R6: a command that ran, even one that failed, may have created, deleted or changed files.
     // F07-R18: a call the engine held read-only changed no file.
     if (e.tool === 'Bash' && !out.deny && !out.isReadOnly && root) enqueue($, gitJob($, () => shellJob($, e, start)))
@@ -454,6 +543,16 @@ export const register: Register = (on, options) => {
       const action = mentionAction(normalize(e.path, cwd), e, out.type ?? null)
       if (action) await record($, action, e.agentId)
     }
+    return out
+  }).catch(($, e, next) => next(e))
+
+  // F13: a main-loop turn is over, however it ended. What a subagent did lands in the main loop's next snapshot. A snapshot is bounded by `maxNodes` and 50 turns, so it is taken here, not queued (ADR 0004).
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId) return next(e)
+    const mine = resets, ended = await turnEnded($)
+    const out = await next(e)
+    // Turn 0: a reset came in the middle of the turn.
+    if (ended.turn && resets === mine) await settle(() => update($, TIMELINE, t => (resets === mine ? withSnapshot(t ?? emptyTimeline, ended) : t ?? emptyTimeline)))
     return out
   }).catch(($, e, next) => next(e))
 
@@ -524,39 +623,52 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     pulses++
     const table = $.ui.resolve(e)
-    const { Box, Button, Text } = table
+    const { Box } = table
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null
-    const graph = await readGraph($)
-    const file = selected === null ? undefined : graph.files[selected]
+    const live = await readGraph($), viewTurn = await readViewTurn($)
+    // F13: the timeline and the turn are read only for an earlier turn: at live, a write of theirs would draw the pane again and end its pulse.
+    const view = viewTurn === null ? liveView(live) : earlierView(await readTimeline($), viewTurn, await readTurn($), live, pressed)
+    const fill = view.earlier ? null : await readFill($) // the window has no history, and today's figure beside an earlier turn's files would mislead
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
-    const card = file && cardOf({
-      graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
-      keys: [
-        { hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-        { hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-        { hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-        { hotkey: 'x', label: 'Close', press: () => select($, null) },
-      ],
-    })
+    const cardIn = async (g: Graph) => {
+      const file = selected === null ? undefined : g.files[selected]
+      return file && cardOf({
+        graph: g, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
+        keys: [
+          { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+          { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+          { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+          { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
+        ],
+      })
+    }
+    const whole = await cardIn(view.graph)
+    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
+    const cardRows = (view.earlier ? await cardIn(view.plan) : whole)?.rows ?? 0
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const rows = graphRows(e.props.scroll.bodyRows, notes, card?.rows ?? 0)
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
+    const keys = [
+      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
+      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
+      { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back) },
+      { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward) },
+      { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($) },
+    ]
+    const headerFor = (isGraph: boolean) => headerOf(keys, view.earlier, e.props.bodyColumns, isGraph)
+    const rows = graphRows(e.props.scroll.bodyRows, headerFor(true).rows + cardRows, notes)
     const graphShown = wantsGraph && rows >= MIN_ROWS
+    const card = whole && graphShown ? cardWithin(whole, cardRows) : whole
     drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
     return (
       <Box flexDirection="column">
-        <Box gap={2}>
-          {graphShown && <Text bold><Text color="claude">✻</Text> CC Graph</Text>}
-          {graphShown && <Text dimColor>what Claude knows</Text>}
-          <Button plain key="view-list" hotkey="l" onPress={() => setView($, 'list')}>List</Button>
-          <Button plain key="view-graph" hotkey="g" onPress={() => setView($, 'graph')}>Graph</Button>
-        </Box>
+        {renderHeader(table, headerFor(graphShown), e.props.bodyColumns)}
         {card && renderCard(table, card, e.props.bodyColumns)}
+        {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, graph, await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, graph, await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
+          ? renderGraph(table, view, view.layout ?? (await readLayout($)), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
+          : renderList(table, view.graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
   })

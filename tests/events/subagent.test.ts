@@ -2,7 +2,7 @@ import subagents from '../../fixtures/sessions/subagents'
 import thinking from '../../fixtures/sessions/thinking'
 import { expect, mock, test } from 'claude-code/testing'
 import type { FileNode } from '../../types'
-import { engine, graphOf, nodeOf, seedGraph, written, writes } from './kit'
+import { commands, engine, graphOf, nodeOf, seedGraph, writes, written } from './kit'
 
 // The recorded Explore agent (fixtures/sessions/subagents.ts) and the main loop's partial Read of login.ts (step 2).
 const cwd = (subagents.events[0]!.input as any).cwd as string
@@ -258,7 +258,7 @@ test('F15-AC13 a mention with agentId and no node is subagent only (DERIVED: the
 test('F15-AC14 a main-loop turn.start, then a subagent\'s: turn is 1 and no git runs for the second', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: '', tool_use_id: '', input: {}, result: null })
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   const runs: string[][] = []
   const started = thinking.shown[0]!.input as any
   on('process.run', (_$, e) => (runs.push([...e.argv]), { value: { exitCode: 0, stdout: e.argv[1] === 'rev-parse' ? `${started.cwd}\n` : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))

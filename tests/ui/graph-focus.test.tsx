@@ -102,7 +102,7 @@ test('F09-AC4 the Raster gives up a row to the now line', async ($, on) => {
   viewGraph(on, [], node('src/a.ts', 1))
   await start($)
   const raster = await (await mount($, 'terminal', 64, 30)).find({ type: 'Raster' })
-  expect(raster?.props.rows).toBe(25) // 30 rows less the view keys, the meter line, the now line and two legend lines
+  expect(raster?.props.rows).toBe(24) // 30 rows less the two header rows, the meter line, the now line and two legend lines
 })
 
 test('F09-AC45 the now line carries the reason and what Claude saw: "changed by `npm install left-pad` · never read"', async ($, on) => {

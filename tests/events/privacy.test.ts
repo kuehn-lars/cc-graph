@@ -2,10 +2,10 @@ import reference from '../../fixtures/sessions/reference'
 import thinking from '../../fixtures/sessions/thinking'
 import { expect, mock, test } from 'claude-code/testing'
 import { mount, rowButtons, ui } from '../ui/kit'
-import { replay, written } from './kit'
+import { complete, replay, written } from './kit'
 
 // What the test raises itself. It does so in the mod's name, and the mod may call none of these (NFR-S1).
-const RAISED = ['session.start', 'turn.start', 'turn.step', 'tool.call', 'session.compact', 'prompt.attachment']
+const RAISED = ['session.start', 'turn.start', 'turn.complete', 'turn.step', 'tool.call', 'session.compact', 'prompt.attachment']
 const step = thinking.shown.find(r => r.event === 'turn.step' && !(r.input as any).agentId) as any
 
 test('NFR-S2 thinking is written to the state key `thinking` only, at most 400 characters a note, and no line of a file anywhere, whatever is pressed (DERIVED: the recorded thinking, repeated)', async ($, on) => {
@@ -26,15 +26,17 @@ test('NFR-S2 thinking is written to the state key `thinking` only, at most 400 c
   ui(on)
   await replay($, on, 9, true)
   for await (const _ of $.turn.step(step.input) as any);
+  await complete($)
   await clock.advance(1000)
   const pane = await mount($, 'terminal', 100)
   for (const { key } of await rowButtons(pane)) {
     await pane.press({ key })
     for (const action of ['m', 'w', 'o', 'x']) await pane.press({ key: `card-${action}` })
   }
+  for (const to of ['back', 'forward', 'live']) await pane.press({ key: `view-${to}` })
 
   const sentTo = (text: string) => [...new Set(calls.filter(c => c.what.includes(JSON.stringify(text).slice(1, -1))).map(c => c.to))]
-  expect([...new Set(calls.map(c => c.to))]).toEqual(expect.arrayContaining(['state.set graph', 'state.set thinking', 'state.set why', 'prompt.fill', 'model.fork', 'process.run'])) // the calls are seen at all
+  expect([...new Set(calls.map(c => c.to))]).toEqual(expect.arrayContaining(['state.set graph', 'state.set thinking', 'state.set why', 'state.set timeline', 'state.set viewTurn', 'prompt.fill', 'model.fork', 'process.run'])) // the calls are seen at all
   expect(sentTo(thought.slice(0, 40))).toEqual(['state.set thinking'])
   expect(written.thinking.map((n: any) => [...n.text].length)).toEqual([400])
 

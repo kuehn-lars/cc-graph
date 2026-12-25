@@ -3,13 +3,16 @@
 One module talks to Claude Code, and everything else is a pure function. The rules for each module are in [`CODING_STANDARDS.md`](../CODING_STANDARDS.md), the reasons in [`adr/`](adr/).
 
 ```text
-write path (inside a hook, constant work)
+write path (inside a hook, bounded work)
   event ──▶ wiring: await next(e) ──▶ action ──▶ model reducer (pure) ──▶ update($.state 'cc-graph'.graph)
                                          │                                        │
                                          └──▶ enqueue: layout, git status, git grep   the write redraws readers
+  turn.complete ──▶ the graph the turn left ──▶ snapshot (pure) ──▶ update(timeline) │
                                                                                    ▼
 off the return path (coalesced, one at a time)                         ui.render on Pane 'cc-graph'
-  $.clock.after ──▶ $.process.run(git …) ──▶ parse (pure) ──▶ action ──▶ update        │
+  $.clock.after ──▶ $.process.run(git …) ──▶ parse (pure) ──▶ action ──▶ update(graph) │
+                      and into the snapshot of each turn that ended     └▶ update(timeline) │
+                      after the job was queued                                         │
                 ──▶ layout (pure, seeded) ──────────────────────────────▶ update(layout) │
                                                                                    ▼
 read path (inside ui.render, reads only)                         render (pure): state + the element

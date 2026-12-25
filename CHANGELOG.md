@@ -2,6 +2,14 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
+## Unreleased
+
+- F13 timeline: `p` steps the pane back through the conversation one turn at a time, `n` steps forward and `0` returns to live. The list, the graph and the card show the files as they were at the end of that turn; memory, thinking and footer notes stay today's, and the window reads "window –". Every main-loop turn that ends is kept, also an aborted or failed one, with the blind spots `git` finds for it just afterwards. In a long conversation the newest 50 stay, and `p` stops at the oldest of them, which the header calls "earliest kept"; when that one makes room for a newer turn while it is shown, the pane moves on to the oldest still there. `/clear`, `/resume` and `/branch` empty the timeline (F13-AC1, AC2, AC4..AC6).
+- F13 the header has a second line, "live" or "turn 1 of 2", with "· compacted" beside a turn whose context was compacted in it or right after it. In the graph view "what Claude knows" moved there. The graph is one row shorter for it, and in a pane too narrow for all the keys they wrap and the graph gives up those rows too.
+- F13 every file keeps its place in the graph while you step: the boxes stand where the live graph had them at the last press of `p` or `n`, so files Claude adds while you look move nothing, and the next press catches up. A file that didn't exist yet and a folder with none of its files leave their places empty, a file never opened by then is a tag where its box is at live, and a change word longer than the live one ends in "…". A file the graph has since dropped, by the `maxNodes` cap, is in the list of its turn and not in the graph. With a file selected the graph keeps its rows as well: the card of an earlier turn takes those of the live card, with empty rows under a shorter one, and a longer one ends in "… 4 more lines in the list" (F13-AC7).
+- F13 while you look at an earlier turn, Claude's work keeps landing in the live graph and the view stays where it is. As soon as something changes the live graph, a compaction included, the header adds "· live has moved on", until you go back to live. The pulse on files Claude touches is off until then too (F13-AC3).
+- F07 what `git` finds for a command from before `/clear`, `/resume` or `/branch` no longer shows up in the new conversation, and no longer keeps it from finding the importers of a file that both changed.
+
 ## 0.4.0 (2026-12-25)
 
 Why it did that: pick a file and a card shows everything known about it, with keys to put it into your prompt, ask Claude why it touched it, and open it in your editor at the changed line (F11, F14 `editorCommand`). Asking why is the only model call cc-graph makes, one per press. Claude's thinking, the other half of v0.4, shipped early in 0.3.1. Tested on Claude Code 2.1.295 and 2.1.358.

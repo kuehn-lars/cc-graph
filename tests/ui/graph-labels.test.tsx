@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { boxOf, decode, lines, mount, node, start, ui, viewLaidOut } from './kit'
 
 const COLUMNS = 64
-const ROWS = 25 // a 30-row pane less the view keys, the meter line, the now line and two legend lines
+const ROWS = 24 // a 30-row pane less the two header rows, the meter line, the now line and two legend lines
 const raster = async ($: any) => decode(await (await mount($, 'terminal', COLUMNS, 30)).find({ type: 'Raster' }))
 
 for (const [path, name] of [['src/日本.ts', '??.ts'], ['src/⚡.ts', '?.ts']] as const)
@@ -30,7 +30,7 @@ test('F09-AC17 5 nodes placed apart on an 84 × 24 Raster: all 5 file names are 
   const nodes = ['a', 'b', 'c', 'd', 'e'].map((n, i) => node(`${n}${n}.ts`, i + 1, { tokens: 100 + i }))
   viewLaidOut(on, nodes, [], Object.fromEntries(nodes.map((n, i) => [n.path, { x: (i % 3) * 30, y: Math.floor(i / 3) * 20 }])))
   await start($)
-  const t = lines(decode(await (await mount($, 'terminal', 84, 29)).find({ type: 'Raster' })), 84).join('\n')
+  const t = lines(decode(await (await mount($, 'terminal', 84, 30)).find({ type: 'Raster' })), 84).join('\n')
   for (const n of nodes) expect(t).toContain(n.path)
 })
 
