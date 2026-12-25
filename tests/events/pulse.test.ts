@@ -10,7 +10,7 @@ const read = reference.events.find(c => c.event === 'tool.call' && c.process ===
 
 /**
  * The test's hooks beneath the mod: `view` is `view`, the recorded first Read is what a `tool.call` answers, `ui.blit` records its args and the render count at that moment (every render reads `view`) and answers `deny` when given; `selected`, when given, is the selected file.
- * Returns the Read: send it after the pane is mounted.
+ * Returns the Read: send it after the pane is mounted. With `late` set, the next read of its `key` answers only once `until` resolves, with the value of the moment it asked.
  */
 function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string) {
   const seen: { args: any; renders: number }[] = []
@@ -20,14 +20,19 @@ function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string
   on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
   on('turn.complete', () => ({ text: '' }))
   observe(on)
-  on('state.get', (_$: any, e: any, next: any) => {
+  on('state.get', async (_$: any, e: any, next: any) => {
     if (e.key === 'view') renders++
     const seeded = e.key === 'view' ? view : e.key === 'selected' ? selected : undefined
-    return seeded ? ({ value: { value: seeded, version: 0 } } as any) : next(e)
+    const answer = seeded ? ({ value: { value: seeded, version: 0 } } as any) : await next(e)
+    const until = e.key === b.late?.key ? b.late!.until : null
+    if (until) b.late = null
+    await until
+    return answer
   })
   on('ui.blit', (_$: any, e: any) => (seen.push({ args: e, renders }), { value: deny ? { deny } : {} }))
   on('process.run', (_$: any, e: any) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rev-parse' ? '/w\n' : '', stderr: '' } }) as any) // a repository: no footer note takes a row
-  return { seen, renders: () => renders, read: ($: any) => $.tool.call(read.input) }
+  const b = { seen, late: null as { key: string; until: Promise<void> } | null, renders: () => renders, read: ($: any) => $.tool.call(read.input) }
+  return b
 }
 
 test('F09-AC36 a Read while the graph is mounted: four blits for graph at 0, 120, 240 and 400 ms, the border white, shimmer, Claude\'s colour, then plain; no render pass added', async ($, on) => {
@@ -135,4 +140,62 @@ test('F09-R27 with a file selected the pulse carries the size of the raster its 
   const { rows } = (await pane.find({ type: 'Raster' })).props
   expect((await pane.find({ key: 'card' })).children.length).toBe(ROWS + 10 - rows)
   expect(b.seen.map(s => s.args.rows)).toEqual([rows, rows, rows, rows])
+})
+
+/** The graph in a mounted pane, the first turn over with one file read, the second under way, and that read's pulse done. */
+async function secondTurn($: any, on: any) {
+  const clock = mock.clock(on)
+  const b = setup(on, 'graph')
+  await start($)
+  await turn($)
+  await b.read($)
+  await complete($)
+  await turn($, 't2')
+  await clock.advance(1000)
+  const pane = await mount($, 'terminal', COLUMNS, 30)
+  expect(b.seen).toHaveLength(0) // nothing was mounted
+  return { b, clock, back: () => pane.press({ key: 'view-back' }), live: () => pane.press({ key: 'view-live' }) }
+}
+
+for (const [when, ms, blits] of [['in the queue', 0, 0], ['waiting for its delay', 30, 0], ['running', 100, 1]] as const)
+  test(`F13 p while a pulse is ${when}: it draws nothing over the turn shown`, async ($, on) => {
+    const { b, clock, back } = await secondTurn($, on)
+    await b.read($)
+    await clock.advance(ms)
+    expect(b.seen).toHaveLength(blits)
+    await back()
+    expect(written.viewTurn).toBe(1)
+    await clock.advance(1000)
+    expect(b.seen).toHaveLength(blits)
+  })
+
+// The state a frame is made from is read one key after the other; `p` can come between any two of them.
+for (const key of ['layout', 'viewTurn'])
+  test(`F13 p while a frame of the pulse is being made, its read of ${key} not answered yet: it is not drawn over the turn shown`, async ($, on) => {
+    const { b, clock, back } = await secondTurn($, on)
+    await b.read($)
+    await clock.advance(100)
+    expect(b.seen).toHaveLength(1)
+    let answer = () => {}
+    b.late = { key, until: new Promise(resolve => (answer = resolve)) }
+    await clock.advance(100)
+    expect(b.late).toBeNull() // the second frame waits for it
+    await back()
+    answer()
+    await clock.advance(1000)
+    expect(b.seen).toHaveLength(1)
+  })
+
+test('F13 while scrubbed back a Read draws no pulse; at live again the next one has its four frames', async ($, on) => {
+  const { b, clock, back, live } = await secondTurn($, on)
+  await back()
+  await b.read($)
+  await clock.advance(1000)
+  expect(b.seen).toHaveLength(0)
+  await live()
+  await clock.advance(1000)
+  expect(b.seen).toHaveLength(0) // the one left out is not made up for
+  await b.read($)
+  await clock.advance(1000)
+  expect(b.seen).toHaveLength(4)
 })
