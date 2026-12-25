@@ -1,6 +1,6 @@
 // Pure: the timeline (F13). A snapshot holds what a turn changed in the graph; replayed over the base, they give the graph as of any turn.
 import type { Edge, Graph, GraphDiff, Timeline } from '../../types'
-import { edgeKey } from '../layout'
+import { edgeKey } from './edge'
 import { emptyGraph } from '.'
 
 export const emptyTimeline: Timeline = { base: emptyGraph, snapshots: [] }

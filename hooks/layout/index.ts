@@ -1,5 +1,6 @@
 // Pure: F09-R4, R13. (previous positions, graph) -> positions. A small force layout: nodes repel, import edges pull to REST apart and settle importers FLOW above, a node is drawn to its folder's seed point.
 import type { Graph, Layout, Point } from '../../types'
+import { edgeKey } from '../model/edge'
 import { CANVAS, folderOf, seedPoint, startPoint } from './seed'
 
 const ITERATIONS = 120 // F09-R4 allows 200; past 120 the picture gains nothing and a pass takes longer (F09-AC3)
@@ -86,8 +87,6 @@ export function layout(previous: Layout, graph: Graph): Layout {
     return [path, { x: start[i]!.x + dx * k, y: start[i]!.y + dy * k }]
   }))
 }
-
-export const edgeKey = (e: Graph['edges'][number]) => `${e.from}\0${e.to}\0${e.kind}`
 
 /** F09-R4: whether nodes or edges were added or removed between two graphs (a changed node alone is not). */
 export function reshaped(a: Graph, b: Graph): boolean {
