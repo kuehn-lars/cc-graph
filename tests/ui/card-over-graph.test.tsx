@@ -142,6 +142,15 @@ test('F10-AC8 no box moves when w is pressed, when the answer arrives, when anot
   expect((await graphIn(pane)).rows).toEqual(rows)
 })
 
+test('F11-AC3 in a card too long for its place over the graph the side answer still shows: the files it lists leave first', async ($, on) => {
+  ui(on)
+  seedState(on, { view: 'graph', graph: importers(30), selected: 'src/a.ts', why: { path: 'src/a.ts', pending: false, text: 'To see how the limiter is configured.', failure: null } })
+  await start($)
+  const rows = (await cardRows(await mount($, 'terminal', 72, 34)))!, heading = rows.indexOf('Side answer, not added to the conversation')
+  expect(rows.at(-1)).toMatch(/^… \d+ more lines in the list$/)
+  expect(rows[heading + 1]).toBe('  To see how the limiter is configured.')
+})
+
 for (const [columns, bodyRows] of [[41, 23], [72, 34], [101, 40], [600, 40]] as const)
   test(`F10-AC17 in a terminal pane of ${columns} by ${bodyRows} the card over the graph starts at a whole cell, is whole cells wide and high, and stays within the graph`, async ($, on) => {
     ui(on)

@@ -74,11 +74,11 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns: pane
     ...wrapSegs(pathSegs(file.path), columns), // whole: nowhere else shows a long path to its end
     ...wrapSegs(stateSegs(file), columns),
     ...wrapSegs(changeSegs(file), columns),
+    ...(why?.path === file.path ? sideAnswer(why, columns) : []), // before the lists: a card that is cut loses its end, and this was asked for
     ...section('Imports', importEntries(graph, edges.filter(e => e.from === file.path), 'to', room)),
     ...section('Imported by', importEntries(graph, edges.filter(e => e.to === file.path), 'from', room)),
     ...section('Subagents', file.agents.map(id => agentEntry(id, agents[id])).reverse()),
     ...section('Thinking', thinking.filter(t => t.files.includes(file.path)).slice(-THOUGHTS).reverse().map(t => thoughtEntry(t, room))),
-    ...(why?.path === file.path ? sideAnswer(why, columns) : []),
   ]
   const rows = keyRows(keys, columns)
   const frame = hasFrame ? (file.change ? CHANGE_TONE[file.change] : STATE_TONE[file.state]).key : null
