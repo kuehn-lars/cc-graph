@@ -19,4 +19,4 @@ export const fileUnchanged = (g: Graph, a: FileUnchanged, turn: number): Graph =
 export const fileRead = (g: Graph, a: FileRead, turn: number): Graph =>
   withImports(touch(g, a.path, turn, old =>
     // A partial read never downgrades a read node, and keeps its size.
-    old?.state === 'read' && a.state === 'partial' ? {} : { state: a.state, tokens: a.tokens, seen: a.seen, readId: a.readId }, a.agentId), a.path, a.imports, turn)
+    old?.state === 'read' && a.state === 'partial' ? {} : { state: a.state, tokens: a.tokens, seen: a.seen, readId: a.readId }, a.agentId), a.path, a.imports, turn, a.state === 'read')

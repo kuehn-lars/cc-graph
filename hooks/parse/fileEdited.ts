@@ -3,12 +3,22 @@ import type { FileEdited } from '../model/fileEdited'
 import { importCandidates } from './imports'
 import { changedLine, count, countLines, type Hunk } from './measure'
 
-type EditResult = { newString: string; structuredPatch: Hunk[]; staged?: boolean }
+type EditResult = { oldString?: string; newString: string; originalFile?: string | null; replaceAll?: boolean; structuredPatch: Hunk[]; staged?: boolean }
 type NotebookResult = { new_source: string; old_source?: string; error?: string }
+
+/** F06-R7: the whole file after the edit, from the text it had before; null when the result doesn't carry that, or the old string isn't in it as written (Claude Code matches curly quotes too). */
+function editedText({ originalFile, oldString, newString, replaceAll }: EditResult): string | null {
+  if (!originalFile || !oldString || !originalFile.includes(oldString)) return null
+  return replaceAll ? originalFile.replaceAll(oldString, () => newString) : originalFile.replace(oldString, () => newString)
+}
 
 export function editAction(path: string, r: EditResult, cwd: string, importEdges: boolean): FileEdited | null {
   if (r.staged) return null
-  return { type: 'fileEdited', path, added: count(r.structuredPatch, '+'), removed: count(r.structuredPatch, '-'), line: changedLine(r.structuredPatch), imports: importEdges ? importCandidates(r.newString, path, cwd) : undefined }
+  const whole = importEdges ? editedText(r) : null
+  return {
+    type: 'fileEdited', path, added: count(r.structuredPatch, '+'), removed: count(r.structuredPatch, '-'), line: changedLine(r.structuredPatch),
+    ...(whole !== null && { isWhole: true }), imports: importEdges ? importCandidates(whole ?? r.newString, path, cwd) : undefined,
+  }
 }
 
 // A notebook has no patch, so `line` stays as it was.

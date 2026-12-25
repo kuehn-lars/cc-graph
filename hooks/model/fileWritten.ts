@@ -11,4 +11,4 @@ export const fileWritten = (g: Graph, a: FileWritten, turn: number): Graph =>
     reason: worktreeReason(old, a.worktree),
     change: a.created || old?.change === 'created' ? 'created' : 'edited',
     added: (old?.added ?? 0) + a.added, removed: (old?.removed ?? 0) + a.removed, line: a.line,
-  }), a.agentId), a.path, a.imports, turn)
+  }), a.agentId), a.path, a.imports, turn, true)

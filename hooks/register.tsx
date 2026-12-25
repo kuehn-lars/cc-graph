@@ -5,6 +5,7 @@ import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
 import { together } from './model/batch'
 import { evict } from './model/evict'
+import { targetOf, unguessed, type ImportTarget } from './model/imports'
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
@@ -14,7 +15,8 @@ import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
 import { editorArgs, editorFailure } from './parse/editor'
-import { PATHSPECS, importPattern, importersOf } from './parse/grep'
+import { PATHSPECS, importPattern, importersOf, isDoubtful } from './parse/grep'
+import { listedFiles, pathspecs } from './parse/imports'
 import { readAction } from './parse/fileRead'
 import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
@@ -79,6 +81,7 @@ const resetState = ($: StateDollar) => {
     pressed = null
     named.clear()
     searched.clear()
+    unlinked.clear()
     turnCommands.length = 0
   })
 }
@@ -385,6 +388,34 @@ function queueRefresh($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'proc
   }))
 }
 
+// F06-R6: the files that exist of those these imports could mean, by their names alone: git lists them, tracked or not, and nothing is read (ADR 0002).
+async function existing($: Pick<CoreEngineInterface, 'process'>, imports: ImportTarget[]): Promise<string[]> {
+  const specs = pathspecs(imports, root!, cwd)
+  if (!specs.length) return []
+  const r = await $.process.run(['git', 'ls-files', '-z', '--cached', '--others', '--', ...specs], { cwd, ...GIT })
+  if (r.exitCode !== 0) throw new Error(r.stderr || `git ls-files: exit code ${r.exitCode}`)
+  return listedFiles(r.stdout, cwd)
+}
+
+// F06-R6: what the imports of a text lead to, asked of git once for all the files read or changed since the last time. When it fails, or runs past its timeout, the guesses are all there is.
+const unlinked = new Map<string, ImportTarget[]>()
+function queueLinks($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'process' | 'ui'>, action: FileAction) {
+  if (action.type === 'batch') return action.actions.forEach(a => queueLinks($, a))
+  if (!('imports' in action) || !action.imports?.length) return
+  const isQueued = unlinked.size > 0
+  unlinked.set(action.path, [...(unlinked.get(action.path) ?? []), ...action.imports])
+  if (isQueued) return
+  enqueue($, async () => {
+    const importers = [...unlinked]
+    unlinked.clear()
+    if (!root) return // no git; looked up by the job before this one when a file was read right at the start
+    const graph = await readGraph($), isOpen = (path: string) => (graph.files[path]?.state ?? 'ghost') !== 'ghost'
+    if (!importers.some(([, imports]) => imports.some(i => !isOpen(i.candidates[0]!)))) return // each leads to an opened file already
+    const exists = await existing($, importers.flatMap(([, imports]) => imports)).catch((err: unknown) => (debug($, 'git ls-files dropped', err), null))
+    await land($, { type: 'linked', importers, exists })
+  })
+}
+
 // F07-R2, R3, R4: the files that import a path Claude changed and were never opened, found by `git grep` and confirmed with F06's rules. `grep` exits 1 when nothing matches.
 const searched = new Set<string>() // paths searched this main-loop turn, cleared at `turn.start`
 function importersJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'clock' | 'ui'>, path: string): (() => Promise<void>) | null {
@@ -392,7 +423,9 @@ function importersJob($: StateDollar & Pick<CoreEngineInterface, 'process' | 'cl
   searched.add(path)
   return gitJob($, async () => {
     const r = await $.process.run(['git', 'grep', '-n', '-I', '--untracked', '-E', '-e', importPattern(path), '--', ...PATHSPECS], { cwd: root!, ...GIT })
-    const importers = r.exitCode === 0 ? importersOf(r.stdout, path, root!, cwd) : []
+    const hits = r.exitCode === 0 ? importersOf(r.stdout, path, root!, cwd) : []
+    const exists = new Set(isDoubtful(hits, path) ? await existing($, hits.flatMap(([, imports]) => imports)) : []).add(path)
+    const importers = hits.filter(([, imports]) => imports.some(i => targetOf(i, p => exists.has(p)) === path)).map(([from]) => from)
     if (importers.length) await land($, { type: 'importers', path, importers })
   })
 }
@@ -526,7 +559,10 @@ export const register: Register = (on, options) => {
     if (e.tool === 'Bash' && !out.deny && !e.agentId) turnCommands.push({ command: e.command, named: namedPaths(e.command, cwd, start) })
     if (!out.deny && !out.isError && out.result) {
       const action = parsers[e.tool as keyof typeof parsers](e, out.result, out.text, start)
-      if (action) await record($, action, e.agentId)
+      if (action) {
+        await record($, root ? unguessed(action) : action, e.agentId)
+        queueLinks($, action)
+      }
     }
     if (!out.deny && !out.isError && /^(Edit|Write|NotebookEdit)$/.test(e.tool)) queueRefresh($, e.file_path ?? e.notebook_path)
     const search = !out.deny && !out.isError && /^(Edit|Write)$/.test(e.tool) ? importersJob($, normalize(e.file_path, cwd)) : null // F07-R2

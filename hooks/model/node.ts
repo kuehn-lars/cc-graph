@@ -1,5 +1,7 @@
 // Pure: the one way a reducer touches a node (F01-R9). Every file action goes through here.
-import type { FileNode, Graph } from '../../types'
+import type { Edge, FileNode, Graph } from '../../types'
+import { isSameModule } from '../parse/imports'
+import { edgeKey } from './edge'
 
 const fresh = (path: string, turn: number): FileNode => ({
   path, state: 'ghost', change: null, reason: null, tokens: null, seen: '', hits: 0, added: 0, removed: 0,
@@ -26,9 +28,28 @@ export function touch(g: Graph, path: string, turn: number, patch: (old: FileNod
     : null
   const firstTurn = old && (old.mainLoop || old.agents.length) ? old.firstTurn : turn
   const node = { ...(old ?? fresh(path, turn)), ...patch(old), ...(owner && owned(owner)), ...who, path, firstTurn, lastTurn: turn, touched: seq }
-  // F07-R4: a ghost that is opened, or changed, is no blind spot.
-  const edges = old?.state === 'ghost' && node.state !== 'ghost' && g.edges.some(e => e.from === path && e.blind) ? g.edges.map(e => (e.from === path ? { ...e, blind: false } : e)) : g.edges
-  return { ...g, seq, edges, files: { ...g.files, [path]: node } }
+  const isOpened = (!old || old.state === 'ghost') && node.state !== 'ghost'
+  return isOpened ? opened({ ...g, seq, files: { ...g.files, [path]: node } }, path) : { ...g, seq, files: { ...g.files, [path]: node } }
+}
+
+/**
+ * What is known once `path` turns out to be a real file, whichever of the two ends of an import Claude opened first.
+ * F07-R4: a ghost that is opened, or changed, is no blind spot. F06-R6: an edge that guessed at this file, or at another name of the same module that nobody opened, leads here now, and a ghost left without an edge was never a file.
+ */
+function opened(g: Graph, path: string): Graph {
+  const isGuessOf = (e: Edge) => e.guessed && e.kind === 'import' && e.from !== path && (e.to === path || (g.files[e.to]?.state === 'ghost' && isSameModule(e.to, path)))
+  if (!g.edges.some(e => (e.from === path && e.blind) || isGuessOf(e))) return g
+  const left = new Set<string>(), edges = new Map<string, Edge>()
+  for (const e of g.edges) {
+    const isGuess = isGuessOf(e)
+    if (isGuess && e.to !== path) left.add(e.to)
+    const now = isGuess ? { ...e, to: path, guessed: false } : e.from === path && e.blind ? { ...e, blind: false } : e
+    const key = edgeKey(now), same = edges.get(key)
+    edges.set(key, same ? { ...same, blind: same.blind || now.blind, guessed: same.guessed && now.guessed } : now)
+  }
+  const files = { ...g.files }
+  for (const p of left) if (!files[p]!.mainLoop && !files[p]!.agents.length && ![...edges.values()].some(e => e.from === p || e.to === p)) delete files[p]
+  return { ...g, files, edges: [...edges.values()] }
 }
 
 /** F06-R7: a node for a file nobody has opened. Nobody holds it (`mainLoop` false, no agents), and it shares the event's `seq` rather than bumping it. */

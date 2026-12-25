@@ -84,7 +84,7 @@ test('F07-AC11 reading the ghost clears the blind edge', async ($, on) => {
   git(on, found)
   await session($, clock)
   await editLogin($); await clock.advance(100)
-  Object.assign(answer, { result: readWhole.result })
+  Object.assign(answer, { result: { ...readWhole.result, file: { ...readWhole.result.file, content: "import { currentUser } from '../auth/login'\n" } } }) // DERIVED: the recorded Read with the import git found
   await $.tool.call({ tool: 'Read', file_path: '/w/src/api/users.ts' })
   expect(await nodeOf('src/api/users.ts')).toMatchObject({ state: 'read' })
   expect((await graphOf())?.edges.find(e => e.from === 'src/api/users.ts' && e.to === 'src/auth/login.ts')).toMatchObject({ blind: false })

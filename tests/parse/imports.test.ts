@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { candidatesFor, importCandidates, importsIn } from '../../hooks/parse/imports'
+import { candidatesFor, importCandidates, importsIn, pathspecs } from '../../hooks/parse/imports'
 
 // F06 ticket 02: the TypeScript entry (JavaScript files included). Snippets are typed by hand: they are source text, not tool output.
 const forms: [name: string, text: string, want: string[]][] = [
@@ -18,6 +18,11 @@ const forms: [name: string, text: string, want: string[]][] = [
   ['string', "const s = \"import { a } from './a'\"\nconst t = 'require(\"./r\")'", []],
   ['template literal', 'const s = `import "./a"`', []],
   ['member named require', "loader.require('./a')", []],
+  ['a comment inside the list', "import {\n  a, // don't round (yet)\n  /* 'b' */ b,\n} from './multi'", ['./multi']],
+  ['a comment before the path of a dynamic import', "const m = import(/* webpackChunkName: 'm' */ './m')", ['./m']],
+  ['a dynamic import with options', "await import('./data.json', { with: { type: 'json' } })", ['./data.json']],
+  ['a template without a hole', 'await import(`./m`); await import(`./${name}`)', ['./m']],
+  ['an apostrophe in JSX text', "import a from './a'\nconst x = <p>Don't</p>\nexport * from './b'", ['./a', './b']],
   ['export without from', "export const a = 1\nexport { a }\nconst from = 'x'", []],
 ]
 for (const [name, text, want] of forms) {
@@ -35,9 +40,9 @@ const ts = (spec: string, importer = 'src/auth/login.ts') => candidatesFor(spec,
 test('F06-R3 an extensionless specifier tries the importer family, then the other, then /index', () => {
   expect(ts('./password')).toEqual([
     'src/auth/password.ts', 'src/auth/password.tsx', 'src/auth/password.mts', 'src/auth/password.cts',
-    'src/auth/password.js', 'src/auth/password.jsx', 'src/auth/password.mjs', 'src/auth/password.cjs',
+    'src/auth/password.js', 'src/auth/password.jsx', 'src/auth/password.mjs', 'src/auth/password.cjs', 'src/auth/password.d.ts',
     'src/auth/password/index.ts', 'src/auth/password/index.tsx', 'src/auth/password/index.mts', 'src/auth/password/index.cts',
-    'src/auth/password/index.js', 'src/auth/password/index.jsx', 'src/auth/password/index.mjs', 'src/auth/password/index.cjs',
+    'src/auth/password/index.js', 'src/auth/password/index.jsx', 'src/auth/password/index.mjs', 'src/auth/password/index.cjs', 'src/auth/password/index.d.ts',
   ])
 })
 
@@ -64,12 +69,20 @@ test('F06-R3 a specifier already ending in a known extension is tried as written
   expect(ts('./util.js', 'src/a.js')).toEqual(['src/util.js'])
 })
 
-test('F06-AC2 import React from \'react\' has no candidates: no edge, no node (F06-R5)', () => {
-  for (const s of ['react', 'rate-limiter-flexible', 'node:fs', 'fs', '@scope/pkg']) expect(ts(s)).toEqual([])
+test('F06-AC2 a package has no candidates: no edge, no node (F06-R5)', () => {
+  for (const s of ['react', 'rate-limiter-flexible', 'node:fs', 'node:fs/promises', 'fs', '#internal', 'https://esm.sh/react']) expect(ts(s)).toEqual([])
 })
 
-test('F06-AC9 import x from \'@/lib/x\' has no candidates: no edge, no node (F06-R5)', () => {
-  for (const s of ['@/lib/x', '~/x', '#internal']) expect(ts(s)).toEqual([])
+test('F06-R5 an alias is looked for in the src the importer is in, then upwards from the folder above it, its own folder last; it links to an existing file only', () => {
+  const folders = (spec: string, importer: string) => [...new Set(ts(spec, importer).filter(c => c.endsWith('/x.ts') || c === 'x.ts'))]
+  expect(folders('@/x', 'src/auth/login.ts')).toEqual(['src/x.ts', 'src/src/x.ts', 'x.ts', 'src/auth/x.ts', 'src/auth/src/x.ts'])
+  expect(folders('@/lib/x', 'apps/web/app/page.ts')).toEqual(['apps/web/lib/x.ts', 'apps/web/src/lib/x.ts', 'apps/lib/x.ts', 'apps/src/lib/x.ts', 'lib/x.ts', 'src/lib/x.ts', 'apps/web/app/lib/x.ts', 'apps/web/app/src/lib/x.ts'])
+  for (const s of ['~/lib/x', '~~/lib/x', '#lib/x', '$lib/x', '@lib/x', 'lib/x', '/lib/x']) expect(ts(s)).toEqual(ts('@/lib/x'))
+  expect(importCandidates("import '@/lib/x'\nimport '@scope/pkg'\nimport 'lodash/fp'", 'src/a.ts', '/w')!.map(i => i.existing)).toEqual([true, true, true])
+})
+
+test('F06-R3 a query after a path is no part of its name', () => {
+  expect(ts('./logo.svg?react', 'src/a.tsx')[0]).toBe('src/logo.svg')
 })
 
 test('F06-R10 a file importing itself resolves to its own path first, so the reducer can drop it', () => {
@@ -88,7 +101,7 @@ test('F06-R3 an importer outside the working directory gives candidates inside i
 
 test('F06-R3 a specifier whose extension belongs to no language links only to an existing node', () => {
   expect(importCandidates("import './styles.css'\nimport { U } from './user.service'\nimport './a'", 'src/a.tsx', '/w')).toEqual([
-    { candidates: expect.arrayContaining(['src/styles.css.ts']), existing: true },
+    { candidates: expect.arrayContaining(['src/styles.css', 'src/styles.css.ts']), existing: true },
     { candidates: expect.arrayContaining(['src/user.service.ts']), existing: true },
     { candidates: expect.arrayContaining(['src/a.tsx']) },
   ])
@@ -100,17 +113,19 @@ test('F06-R11 an importer of no known language has no candidates', () => {
 
 // F06 ticket 05: the Python entry. Snippets are typed by hand: they are source text, not tool output.
 const py: [name: string, text: string, want: string[]][] = [
-  ['from .x import y', 'from .models import User', ['.models']],
+  ['from .x import y', 'from .models import User', ['.models', '.models:User']],
   ['from . import x', 'from . import models', ['.models']],
   ['from . import several, with aliases', 'from . import a as b, c', ['.a', '.c']],
   ['from . import (parenthesised, multi-line)', 'from . import (\n    a,  # why\n    b,\n)', ['.a', '.b']],
   ['from . import *', 'from . import *', []],
-  ['from ..x import y', 'from ..pkg.x import y', ['..pkg.x']],
+  ['from ..x import y', 'from ..pkg.x import y', ['..pkg.x', '..pkg.x:y']],
   ['from .. import x', 'from .. import x', ['..x']],
   ['import a.b', 'import app.models', ['app.models']],
   ['import a, b.c as d', 'import os, app.models as m', ['os', 'app.models']],
-  ['from a.b import c', 'from app.models import User', ['app.models']],
-  ['indented, inside a function', 'def f():\n    import app.models\n    from .x import y', ['app.models', '.x']],
+  ['from a.b import c', 'from app.models import User', ['app.models', 'app.models:User']],
+  ['from a import (several)', 'from app import (models,\n  views as v)', ['app', 'app:models', 'app:views']],
+  ['the line numbers of cat -n', '     1\timport app.models\n    12\tfrom . import x', ['app.models', '.x']],
+  ['indented, inside a function', 'def f():\n    import app.models\n    from .x import y', ['app.models', '.x', '.x:y']],
   ['line comment', '# import os\n# from .x import y\nimport sys', ['sys']],
   ['trailing comment', 'import sys  # import os', ['sys']],
   ['triple-quoted string', 'doc = """\nimport os\nfrom .x import y\n"""\nimport sys', ['sys']],
@@ -142,13 +157,28 @@ test('F06-R4 one level up per extra dot', () => {
 })
 
 test('F06-R4 an absolute module resolves against the working directory, x.py before x/__init__.py', () => {
-  expect(pyc('app.models')).toEqual(['app/models.py', 'app/models/__init__.py'])
-  expect(pyc('os')).toEqual(['os.py', 'os/__init__.py'])
+  expect(pyc('app.models').slice(0, 2)).toEqual(['app/models.py', 'app/models/__init__.py'])
+  expect(pyc('os')).toEqual(['os.py', 'os/__init__.py', 'src/os.py', 'src/os/__init__.py']) // not beside the importer: `import logging` in app/ is Python's own
+  expect(pyc('core.db', 'backend/core/api.py')).toContain('backend/core/db.py') // a package root above the importer
+})
+
+test('F06-R4 a name imported from a module may be a module in it', () => {
+  expect(pyc('.models:User')).toEqual(['app/models/User.py', 'app/models/User/__init__.py'])
 })
 
 test('F06-R4 only an absolute module is limited to nodes that already exist', () => {
   expect(importCandidates('import app.models\nfrom .x import y', 'app/views.py', '/w')).toEqual([
-    { candidates: ['app/models.py', 'app/models/__init__.py'], existing: true },
+    { candidates: expect.arrayContaining(['app/models.py', 'app/models/__init__.py']), existing: true },
     { candidates: ['app/x.py', 'app/x/__init__.py'] },
+    { candidates: ['app/x/y.py', 'app/x/y/__init__.py'], existing: true },
   ])
+})
+
+test('F06-R6 the git arguments name each file once for all its extensions, as text and not as a pattern, up to the repository and no further', () => {
+  const specs = (text: string, importer: string, root = '/w', cwd = '/w') => pathspecs(importCandidates(text, importer, cwd)!, root, cwd)
+  expect(specs("import './b'", 'src/a.ts')).toEqual([':(glob)src/b.*', ':(glob)src/b/index.*'])
+  expect(specs("import './[id]'\nimport './c.js'", 'src/a.ts')).toEqual([':(glob)src/\\[id\\].*', ':(glob)src/\\[id\\]/index.*', ':(glob)src/c.*'])
+  expect(specs("import './logo.png'", 'src/a.ts')).toEqual([])
+  expect(specs("import '../../lib/b'", 'src/a.ts', '/w', '/w/apps/web')).toEqual([':(glob)../../apps/lib/b.*', ':(glob)../../apps/lib/b/index.*'])
+  expect(specs("import '../../../b'", 'src/a.ts')).toEqual([])
 })

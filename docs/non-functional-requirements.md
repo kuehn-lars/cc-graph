@@ -13,7 +13,7 @@ CC Graph must be invisible in cost. It adds no noticeable latency to tool calls 
 | NFR-P3 | A `ui.render` of 60 nodes and 120 edges builds its tree in under 50 ms, on each surface | Benchmark through `$.ui.mount` | v0.2 |
 | NFR-P4 | Layout and `git` never run inside `ui.render` or on a hook's return path. Redraws come from `$.state` writes and the engine's own redraw rate | Event test: a `tool.call` that changes a file returns before any `process.run` is raised; code review | v0.2 |
 | NFR-P5 | All of CC Graph's `$.state` stays under 1 MB of JSON after the 500-call fixture | Size test | v0.1 |
-| NFR-P6 | `git` runs one process at a time, at most once per changed path per turn for `grep`, once per turn, per `Bash` call that is not read-only, and per burst of Claude's own changes for `status` (each with one `rev-parse HEAD`, and one `diff` when `HEAD` moved), and per file a `Bash` call creates or changes for `diff --numstat` (F07-R23, at most 20 per call), each with a 5 second timeout | F07 tests counting `process.run` | v0.3 |
+| NFR-P6 | `git` runs one process at a time, at most once per changed path per turn for `grep`, once per turn, per `Bash` call that is not read-only, and per burst of Claude's own changes for `status` (each with one `rev-parse HEAD`, and one `diff` when `HEAD` moved), per file a `Bash` call creates or changes for `diff --numstat` (F07-R23, at most 20 per call), and for `ls-files` once for all the files read or changed since the last run whose imports aren't open (F06-R6), plus once per `grep` whose hits another file could explain (F07-R3), each with a 5 second timeout | F06 and F07 tests counting `process.run` | v0.3 |
 
 ## Privacy and security
 
@@ -25,7 +25,7 @@ CC Graph handles the most sensitive things in a session: file contents in tool r
 | NFR-S2 | Thinking text and file contents are never written anywhere but `$.state`, and thinking is cut to 400 characters a note | NFR-S1, plus an event test that replays the reference session, presses every key and searches each call the mod makes | v0.4 |
 | NFR-S3 | No telemetry: no hook on `telemetry.*`, and no data leaves through any `$` call but the question of an "Ask why" press (NFR-S6) | `check-calls.mjs` reads the `hooks:` line | v0.1 |
 | NFR-S4 | `$.process.run` runs only `git` and the person's configured editor command, always as an argument list, never through a shell. Values substituted into the editor command never split into extra arguments | Source scan for `process.run` call sites; F14-AC6 | v0.3 |
-| NFR-S5 | `git` runs read-only: `rev-parse`, `status`, `grep`, `diff --name-status`, `diff --numstat`, with `GIT_OPTIONAL_LOCKS=0` so it never takes the index lock. (Claude Code also runs `git` from mods with repository hooks off.) | Source scan of the `git` argument lists | v0.3 |
+| NFR-S5 | `git` runs read-only: `rev-parse`, `status`, `grep`, `ls-files`, `diff --name-status`, `diff --numstat`, with `GIT_OPTIONAL_LOCKS=0` so it never takes the index lock. (Claude Code also runs `git` from mods with repository hooks off.) | Source scan of the `git` argument lists | v0.3 |
 | NFR-S6 | `$.model.fork` is called only from the "Ask why" press handler; no other model call exists. `$.session.usage` is never called with `breakdown: 'full'`, which sends one token-count request per file | Source scan; F11-AC4; F04-AC3 | v0.1 |
 
 ### Threat model

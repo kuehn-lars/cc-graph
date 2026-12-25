@@ -1,5 +1,6 @@
 // Pure: F07-R2, R3. The `git grep` that finds the files importing a changed one, and the confirmation of its hits.
-import { candidatesFor, importsIn } from './imports'
+import type { ImportTarget } from '../model/imports'
+import { importCandidates } from './imports'
 import { normalize, worktreeOf } from './path'
 
 export const PATHSPECS = ['*.ts', '*.tsx', '*.mts', '*.cts', '*.js', '*.jsx', '*.mjs', '*.cjs', '*.py']
@@ -25,16 +26,20 @@ export const grepHits = (stdout: string) =>
   })
 
 /**
- * F07-R3: the node paths (I4) of the hits whose import resolves to `changed`. `git grep` runs in `root`, so its paths are relative to it.
+ * F07-R3: the hits that may import `changed`: the node path (I4) of each file, with the imports of its line that could mean it. `git grep` runs in `root`, so its paths are relative to it.
  * A file of an agent's worktree is skipped (F07-R15).
  */
-export function importersOf(stdout: string, changed: string, root: string, cwd: string): string[] {
-  const out: string[] = []
+export function importersOf(stdout: string, changed: string, root: string, cwd: string): [from: string, imports: ImportTarget[]][] {
+  const out = new Map<string, ImportTarget[]>()
   for (const { file, text } of grepHits(stdout)) {
     const abs = `${root}/${file}`
     const path = normalize(abs, cwd)
-    if (worktreeOf(abs, cwd) || path === changed || out.includes(path)) continue
-    if (importsIn(/^\s*}/.test(text) ? `import ${text}` : text, path).some(s => candidatesFor(s, path, cwd).includes(changed))) out.push(path)
+    if (worktreeOf(abs, cwd) || path === changed) continue
+    const imports = (importCandidates(/^\s*}/.test(text) ? `import ${text}` : text, path, cwd) ?? []).filter(i => i.candidates.includes(changed))
+    if (imports.length) out.set(path, [...(out.get(path) ?? []), ...imports])
   }
-  return out
+  return [...out]
 }
+
+/** Whether another file, if it exists, comes before `changed` for one of these imports: `./x` means `x.ts` before `x.js`, and `@/lib/x` the package's own file before the top one's. */
+export const isDoubtful = (importers: [string, ImportTarget[]][], changed: string) => importers.some(([, imports]) => imports.some(i => i.candidates.indexOf(changed) > 0))

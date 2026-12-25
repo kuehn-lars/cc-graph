@@ -19,14 +19,14 @@ function setup(on: any, f: Recorded, root = '/w') {
 const bash = ($: any, command: string) => $.tool.call({ tool: 'Bash', command })
 const statuses = (git: string[][]) => git.filter(a => a[1] === 'status').length
 
-test('F07-AC23 a read-only Bash call raises no process.run; the same call without isReadOnly raises a status', async ($, on) => {
+test('F07-AC23 a read-only Bash call asks git for no status; the same call without isReadOnly raises a status', async ($, on) => {
   const clock = mock.clock(on)
   const { answer, git } = setup(on, cat)
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
   const before = git.length
   await bash($, cat.input.command); await clock.advance(50)
-  expect(git.length).toBe(before)
+  expect(git.slice(before).map(a => a[1])).toEqual(['ls-files']) // the files its imports lead to (F06-R6)
   answer.isReadOnly = undefined
   await bash($, cat.input.command); await clock.advance(50)
   expect(statuses(git)).toBeGreaterThan(statuses(git.slice(0, before)))

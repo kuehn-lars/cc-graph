@@ -62,6 +62,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | Shell read: `cat`, `bat`, `nl` of a whole file | any | `read` | F07-R19 |
 | Shell read: `head`, `tail`, `sed -n`, or a persisted output | any but `read` | `partial` | F07-R19 |
 | Import found; decision names a file; `@` mention of a PDF by reference | new | `ghost` | F06, F07, F12, F01 |
+| The last import of a file nobody opened is gone, or led to another file | `ghost` | removed | F06 |
 | `/clear`, `/resume`, `/branch` | any | removed (the graph starts empty) | F03 |
 
 ## Invariants

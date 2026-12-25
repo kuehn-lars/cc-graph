@@ -6,7 +6,7 @@ One module talks to Claude Code, and everything else is a pure function. The rul
 write path (inside a hook, bounded work)
   event ──▶ wiring: await next(e) ──▶ action ──▶ model reducer (pure) ──▶ update($.state 'cc-graph'.graph)
                                          │                                        │
-                                         └──▶ enqueue: layout, git status, git grep   the write redraws readers
+                                         └──▶ enqueue: layout, git (status, grep, ls-files)   the write redraws readers
   turn.complete ──▶ the graph the turn left ──▶ snapshot (pure) ──▶ update(timeline) │
                                                                                    ▼
 off the return path (coalesced, one at a time)                         ui.render on Pane 'cc-graph'
