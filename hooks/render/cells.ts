@@ -1,6 +1,7 @@
 // Pure: the cells of the graph, a `Raster` of boxes joined by box-drawing lines (F09-R23..R27), and their packed form.
 import type { Graph, Layout } from '../../types'
 import { fileName } from '../layout/seed'
+import type { View } from '../model/timeline'
 import { CHANGE_TONE, STATE_TONE, TONE, nowNode, solid } from './palette'
 import { DEFAULT, inPlaces, place, type Placed } from './place'
 
@@ -15,16 +16,18 @@ const SOLID = { h: '─', v: '│' }, DASHED = { h: '┄', v: '┆' }
 
 /** F09-R27: the pulse's border colour, by step; the plain frame after it. */
 const PULSE = [TONE.text.rgb, TONE.shimmer.rgb, TONE.claude.rgb]
+/** The files that pulse, and how far the pulse is. */
+export type Pulse = { paths: string[]; step: number }
 
 /** The cells as little-endian u32s, as standard padded base64. */
 export const encode = (cells: Cells) => (new Uint8Array(cells.buffer) as Uint8Array & { toBase64(): string }).toBase64() // the engine has it, the es2023 lib does not
 
 /**
  * `columns × rows` cells on the terminal's own background (F09-R23): the folders' frames and boxes where `place` puts them (R24, R30), joined by box-drawing import edges (R26).
- * The focus, the selected node or else the now node, has a border in Claude's colour and lights its edges (R24, R26). A node in `pulse` has the pulse's border colour for `step` (R27).
- * F13: an earlier turn's `graph` is drawn in the places of the `live` one, so that no box moves while the person steps through the turns.
+ * The focus, the selected node or else the now node, has a border in Claude's colour and lights its edges (R24, R26). A node of the `pulse` has its border colour (R27).
+ * F13: an earlier turn's graph is drawn in the places of the live one, so that no box moves while the person steps through the turns.
  */
-export function paint(graph: Graph, layout: Layout, columns: number, rows: number, selected: string | null, pulse: string[], step: number, live = graph): Cells {
+export function paint({ graph, live }: View, layout: Layout, columns: number, rows: number, selected: string | null, pulse: Pulse | null): Cells {
   const cells: Cells = new Uint32Array(columns * rows * 3)
   cells.set([32, DEFAULT, DEFAULT]) // a space on the terminal's own colours, copied over the rest in doubling runs
   for (let n = 3; n < cells.length; n *= 2) cells.copyWithin(n, 0, Math.min(n, cells.length - n))
@@ -132,11 +135,11 @@ export function paint(graph: Graph, layout: Layout, columns: number, rows: numbe
   const put = (x: number, y: number, c: string, fg: number) => set(y * columns + x, c, fg)
   for (const p of placed.values()) {
     const { node, text, left, top, w, boxed } = p
-    const pulsing = pulse.includes(node.path) && step < PULSE.length
+    const pulsing = pulse?.paths.includes(node.path) ? PULSE[pulse.step] : undefined
     // A tag has no border: the focus and the pulse colour its name instead.
     const name = (k: number) => k >= 2 && k < 2 + [...fileName(node.path)].length
-    if (!boxed) { text.forEach(([c, fg], k) => put(left + k, top, c, name(k) && (pulsing || node.path === focus) ? (pulsing ? PULSE[step]! : TONE.claude.rgb) : fg)); continue }
-    const border = pulsing ? PULSE[step]! : node.path === focus ? TONE.claude.rgb : node.change ? CHANGE_TONE[node.change].rgb : solid(node.state) ? TONE.border.rgb : TONE.subtle.rgb
+    if (!boxed) { text.forEach(([c, fg], k) => put(left + k, top, c, name(k) && (pulsing !== undefined || node.path === focus) ? (pulsing ?? TONE.claude.rgb) : fg)); continue }
+    const border = pulsing ?? (node.path === focus ? TONE.claude.rgb : node.change ? CHANGE_TONE[node.change].rgb : solid(node.state) ? TONE.border.rgb : TONE.subtle.rgb)
     const { h, v } = solid(node.state) ? SOLID : DASHED
     const bar = node.tokens === null ? 0 : Math.max(1, Math.round((w - 2) * Math.sqrt(node.tokens / biggest)))
     for (let k = 1; k < w - 1; k++) { put(left + k, top, h, border); put(left + k, top + 2, k <= bar ? '━' : h, k <= bar ? STATE_TONE[node.state].rgb : border) }

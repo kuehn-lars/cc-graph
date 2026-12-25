@@ -72,17 +72,41 @@ export function withSnapshot(t: Timeline, ended: Ended): Timeline {
 /** The timeline after what these turns left has changed. One without a snapshot yet gets it from the end of its turn. */
 export const amended = (t: Timeline, ended: Ended[]): Timeline => ended.reduce((t, e) => (t.snapshots.some(s => s.turn === e.turn) ? withSnapshot(t, e) : t), t)
 
-/** The turn the pane shows for `viewTurn` (null: live): that one, or the oldest kept once it was folded away. `p` and `n` step from it. */
-export const turnShown = (t: Timeline, viewTurn: number | null): number | null => viewTurn === null ? null : Math.max(viewTurn, t.snapshots[0]?.turn ?? 0)
-
-/** `p` stops at `turn`, and turns before it are gone: the first turn of a conversation is not "earliest kept". */
-export const isEarliestKept = (t: Timeline, turn: number): boolean => turn > 1 && t.snapshots[0]?.turn === turn
+/** The turn the pane shows for `viewTurn`: that one, or the oldest kept once it was folded away. `p` and `n` step from it. */
+const turnShown = (t: Timeline, viewTurn: number) => Math.max(viewTurn, t.snapshots[0]?.turn ?? 0)
 
 /** Whether the live graph changed since it was `left`. Its `seq` doesn't tell: a compaction, a new ghost and an edge that turns blind leave that as it is. */
-export const hasChanged = (left: Graph, live: Graph) => JSON.stringify(left) !== JSON.stringify(live)
+const hasChanged = (left: Graph, live: Graph) => JSON.stringify(left) !== JSON.stringify(live)
 
-/** What `p` shows after `shown` (null: live): the turn kept before it, at live the one before `turn`, the current one. */
-export const back = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.findLast(s => s.turn < (shown ?? turn))?.turn ?? shown
+/** An earlier turn that is shown, `turn` of the current one, `of`, and what the header says about it. */
+export type EarlierTurn = { turn: number; of: number; isCompacted: boolean; isEarliest: boolean; hasMovedOn: boolean }
+/** What the pane shows: `graph`, in the places of the `live` one. At live the two are the same, and `earlier` is null. */
+export type View = { graph: Graph; live: Graph; earlier: EarlierTurn | null }
 
-/** What `n` shows after `shown`: the turn kept after it, or live once that is `turn`, the current one. */
-export const forward = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.find(s => shown !== null && s.turn > shown && s.turn < turn)?.turn ?? null
+export const liveView = (live: Graph): View => ({ graph: live, live, earlier: null })
+
+/** The earlier turn `viewTurn` asks for, while `current` is under way. `left`: the live graph as the person left it, null when nobody knows. */
+export function earlierView(t: Timeline, viewTurn: number, current: number, live: Graph, left: Graph | null): View {
+  const turn = turnShown(t, viewTurn)
+  return {
+    graph: graphAt(t, turn), live,
+    earlier: {
+      turn, of: current,
+      isCompacted: live.compactions.some(c => c.turn === turn), // the live marks: a compaction that came after the turn is in the live graph alone
+      isEarliest: turn > 1 && t.snapshots[0]?.turn === turn, // turns before it were folded away; nothing is before the first
+      hasMovedOn: left !== null && hasChanged(left, live),
+    },
+  }
+}
+
+/** What `p` shows after `viewTurn` (null: live): the turn kept before the one shown, at live the one before `current`. */
+export function back(t: Timeline, viewTurn: number | null, current: number): number | null {
+  const shown = viewTurn === null ? null : turnShown(t, viewTurn)
+  return t.snapshots.findLast(s => s.turn < (shown ?? current))?.turn ?? shown
+}
+
+/** What `n` shows after `viewTurn`: the turn kept after the one shown, or live once that is `current`. */
+export function forward(t: Timeline, viewTurn: number | null, current: number): number | null {
+  if (viewTurn === null) return null
+  return t.snapshots.find(s => s.turn > turnShown(t, viewTurn) && s.turn < current)?.turn ?? null
+}

@@ -11,7 +11,7 @@ import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
-/** What the card shows: its lines and its rows of keys, each one drawn row; `rows` counts both, and is what the graph gives up to it. */
+/** What the card shows: its lines and its rows of keys, each one drawn row; `rows` counts both. The graph gives up the rows of the live card, also to an earlier turn's (`cardWithin`). */
 export type Card = { lines: Seg[][]; keys: Key[][]; rows: number }
 
 const INDENT = '  '

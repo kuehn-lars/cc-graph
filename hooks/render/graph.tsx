@@ -2,7 +2,8 @@
 import type { Elements } from 'claude-code'
 import type { Fill, Graph, Layout, MemoryNote } from '../../types'
 import { fileName } from '../layout/seed'
-import { encode, paint } from './cells'
+import type { View } from '../model/timeline'
+import { encode, paint, type Pulse } from './cells'
 import { legendLines } from './legend'
 import { FOOTER_NOTES, edgeWords, fit } from './list'
 import { meterSegs } from './meter'
@@ -28,9 +29,9 @@ export const graphRows = (bodyRows: number, above: number, notes: string[]) => M
 /** The columns the raster gets of `bodyColumns`. */
 export const graphColumns = (bodyColumns: number) => Math.min(bodyColumns, MAX_COLUMNS)
 
-/** The frame the pane draws, with the pulse's border `step` on each node in `pulse` (F09-R27); an earlier turn's `graph` goes in the places of the `live` one (F13). */
-export const frame = (graph: Graph, layout: Layout, columns: number, rows: number, selected: string | null, pulse: string[] = [], step = 0, live = graph) =>
-  encode(paint(graph, layout, columns, rows, selected, pulse, step, live))
+/** The frame the pane draws of `view`, or one of a pulse (F09-R27). */
+export const frame = (view: View, layout: Layout, columns: number, rows: number, selected: string | null, pulse: Pulse | null = null) =>
+  encode(paint(view, layout, columns, rows, selected, pulse))
 
 /** F09-R18: `⏺ now  src/auth/login.ts  +2 −0  · 49 lines · imports 3`, of the selected node (`⏺ selected`) or else the now node; the mark in Claude's colour, the folder dimmed and the file name bold. The now node's reason and what Claude saw follow, dimmed; a selected node's are in its card (F11). What does not fit leaves from the end, then the path gives way, cut from its start. */
 function nowLine({ Text }: Pick<Table, 'Text'>, graph: Graph, columns: number, selected: string | null) {
@@ -74,12 +75,12 @@ export function segLine({ Text }: Pick<Table, 'Text'>, key: string, segs: Seg[],
   )
 }
 
-export function renderGraph({ Box, Text, Raster }: Table, graph: Graph, live: Graph, layout: Layout, memory: MemoryNote[], fill: Fill | null, notes: string[], columns: number, rows: number, selected: string | null) {
-  const width = graphColumns(columns)
+export function renderGraph({ Box, Text, Raster }: Table, view: View, layout: Layout, memory: MemoryNote[], fill: Fill | null, notes: string[], columns: number, rows: number, selected: string | null) {
+  const width = graphColumns(columns), { graph } = view
   return (
     <Box flexDirection="column">
       {segLine({ Text }, 'meter', meterSegs(graph, fill), columns)}
-      <Raster key="graph" columns={width} rows={rows} cells={frame(graph, layout, width, rows, selected, [], 0, live)} />
+      <Raster key="graph" columns={width} rows={rows} cells={frame(view, layout, width, rows, selected)} />
       {nowLine({ Text }, graph, columns, selected)}
       {legendLines(graph, memory).map((segs, i) => segLine({ Text }, `legend-${i + 1}`, segs, columns))}
       {notes.slice(-FOOTER_NOTES).map((n, i) => <Text key={`note-${i}`} dimColor>{fit(n, columns)}</Text>)}

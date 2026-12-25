@@ -9,7 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
-import { amended, back, emptyTimeline, forward, graphAt, hasChanged, isEarliestKept, turnShown, withSnapshot, type Ended } from './model/timeline'
+import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -93,11 +93,11 @@ const inOrder = oneAtATime()
 const stepTurn = ($: StateDollar, to: typeof back) => {
   const mine = resets
   return inOrder(async () => {
-    const timeline = await readTimeline($), turn = (await read($, TURN)) ?? 0
+    const timeline = await readTimeline($), turn = await readTurn($)
     const live = (await readViewTurn($)) === null ? await readGraph($) : liveWhenLeft
     if (resets !== mine) return
     liveWhenLeft = live
-    await update($, VIEW_TURN, viewTurn => (resets === mine ? to(timeline, turnShown(timeline, viewTurn ?? null), turn) : viewTurn ?? null))
+    await update($, VIEW_TURN, viewTurn => (resets === mine ? to(timeline, viewTurn ?? null, turn) : viewTurn ?? null))
   })
 }
 
@@ -206,7 +206,7 @@ async function turnEnded($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'u
   waiting.push(ended)
   enqueue($, async () => { waiting = waiting.filter(w => w !== ended) })
   return settle(async () => {
-    ended.turn = (await read($, TURN)) ?? 0
+    ended.turn = await readTurn($)
     ended.at = await $.clock.now()
     ended.graph = await readGraph($)
     return ended as Ended
@@ -240,7 +240,7 @@ function queuePulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, 
       const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
       const drawFrame = async (i: number): Promise<void> => {
         if (!(await isWanted())) return
-        const cells = frame(await readGraph($), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, paths, i)
+        const cells = frame(liveView(await readGraph($)), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, { paths, step: i })
         if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, while the frame was made
         await $.ui.blit({ requestId: PANE, key: 'graph', ...size, cells }).catch(() => ({}))
         if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => drawFrame(i + 1))
@@ -259,6 +259,7 @@ async function refreshMemory($: Pick<CoreEngineInterface, 'state' | 'session'>) 
 
 const readMemory = async ($: StateDollar) => (await read($, MEMORY)) ?? []
 const readLayout = async ($: StateDollar) => (await read($, LAYOUT)) ?? {}
+const readTurn = async ($: StateDollar) => (await read($, TURN)) ?? 0
 const readTimeline = async ($: StateDollar) => (await read($, TIMELINE)) ?? emptyTimeline
 const readViewTurn = async ($: StateDollar) => (await read($, VIEW_TURN)) ?? null
 const readFill = async ($: StateDollar) => (await read($, FILL)) ?? null
@@ -287,7 +288,7 @@ const reduced = (g: Graph | undefined, action: Action, turn: number) => evict(re
 
 // One action -> one update of `graph` (I9). The turn is read first; reducers stay pure.
 async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action) {
-  const turn = (await read($, TURN)) ?? 0
+  const turn = await readTurn($)
   let before = emptyGraph
   const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, action, turn)))
   if (reshaped(before, graph)) queueLayout($)
@@ -461,7 +462,7 @@ export const register: Register = (on, options) => {
     const result = await stream.result
     try {
       if (failed) throw failed
-      const note = thinkingNote(blocks.values(), result.toolUses, cwd, (await read($, TURN)) ?? 0, e.index)
+      const note = thinkingNote(blocks.values(), result.toolUses, cwd, await readTurn($), e.index)
       // F05-R6, R9: after a step with thinking chunks, the footer names the setting while no note is held.
       if (blocks.size) {
         const held = note ? await update($, THINKING, ts => [...(ts ?? []), note].slice(-MAX_THINKING)) : await read($, THINKING)
@@ -623,11 +624,9 @@ export const register: Register = (on, options) => {
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null
     const live = await readGraph($), viewTurn = await readViewTurn($)
-    // F13: an earlier turn's graph. The timeline and the turn are read only then: at live, a write of theirs would draw the pane again and end its pulse.
-    const timeline = viewTurn === null ? emptyTimeline : await readTimeline($), shown = turnShown(timeline, viewTurn)
-    const graph = shown === null ? live : graphAt(timeline, shown)
-    const turn = shown === null ? 0 : (await read($, TURN)) ?? 0
-    const fill = shown === null ? await readFill($) : null // the window has no history, and today's figure beside past files would mislead
+    // F13: the timeline and the turn are read only for an earlier turn: at live, a write of theirs would draw the pane again and end its pulse.
+    const view = viewTurn === null ? liveView(live) : earlierView(await readTimeline($), viewTurn, await readTurn($), live, liveWhenLeft)
+    const fill = view.earlier ? null : await readFill($) // the window has no history, and today's figure beside an earlier turn's files would mislead
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
     const cardIn = async (g: Graph) => {
@@ -642,33 +641,31 @@ export const register: Register = (on, options) => {
         ],
       })
     }
-    const whole = await cardIn(graph)
+    const whole = await cardIn(view.graph)
     // F13: the graph gives up the rows of the live card, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
-    const cardRows = (shown === null ? whole : await cardIn(live))?.rows ?? 0
+    const cardRows = (view.earlier ? await cardIn(live) : whole)?.rows ?? 0
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
-    const header = {
-      shown, turn, live, isEarliest: shown !== null && isEarliestKept(timeline, shown), hasMovedOn: shown !== null && liveWhenLeft !== null && hasChanged(liveWhenLeft, live), columns: e.props.bodyColumns,
-      keys: [
-        { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
-        { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
-        { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back) },
-        { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward) },
-        { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($) },
-      ],
-    }
-    const rows = graphRows(e.props.scroll.bodyRows, headerOf(header, true).rows + cardRows, notes)
+    const keys = [
+      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
+      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
+      { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back) },
+      { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward) },
+      { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($) },
+    ]
+    const headerFor = (isGraph: boolean) => headerOf(keys, view.earlier, e.props.bodyColumns, isGraph)
+    const rows = graphRows(e.props.scroll.bodyRows, headerFor(true).rows + cardRows, notes)
     const graphShown = wantsGraph && rows >= MIN_ROWS
     const card = whole && graphShown ? cardWithin(whole, cardRows) : whole
     drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
     return (
       <Box flexDirection="column">
-        {renderHeader(table, headerOf(header, graphShown), e.props.bodyColumns)}
+        {renderHeader(table, headerFor(graphShown), e.props.bodyColumns)}
         {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, graph, live, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
+          ? renderGraph(table, view, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
+          : renderList(table, view.graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
   })
