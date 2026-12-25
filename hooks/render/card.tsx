@@ -3,6 +3,7 @@ import type { Elements } from 'claude-code'
 import type { Agent, Edge, FileNode, Graph, ThinkingNote, Why } from '../../types'
 import { plural } from '../parse/measure'
 import { segLine } from './graph'
+import { KEY_GAP, buttons, keyRows, type Key } from './keys'
 import { CHANGE_WORD, STATE_WORD } from './legend'
 import { badge, fit, fitPath } from './list'
 import { CHANGE_TONE, STATE_TONE, TONE, solid } from './palette'
@@ -10,15 +11,11 @@ import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
-/** An action on the selected file, drawn as `x: Close` and keyed `card-x`. */
-export type CardKey = { hotkey: string; label: string; press: () => Promise<unknown> }
-
 /** What the card shows: its lines and its rows of keys, each one drawn row; `rows` counts both, and is what the graph gives up to it. */
-export type Card = { lines: Seg[][]; keys: CardKey[][]; rows: number }
+export type Card = { lines: Seg[][]; keys: Key[][]; rows: number }
 
 const INDENT = '  '
 const THOUGHTS = 3 // the newest thinking notes shown
-const KEY_GAP = 2, KEY_COLUMNS = 3
 
 /** A heading and its entries, one row each; nothing without entries. */
 const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
@@ -63,21 +60,8 @@ const sideAnswer = (w: Why, columns: number): Seg[][] => [
   ...wrapSegs([w.pending ? dim('Waiting for the answer…') : { text: w.text ?? w.failure ?? '', color: w.failure ? TONE.blind.key : undefined }], columns - cols(INDENT)).map(l => [{ text: INDENT }, ...l]),
 ]
 
-/** The keys in their order, as many to a row as `columns` hold; a plain Button draws "x: " before its label, and a label wider than the pane is cut. */
-function keyRows(keys: CardKey[], columns: number): CardKey[][] {
-  const rows: CardKey[][] = []
-  let room = 0
-  for (const k of keys) {
-    const label = fit(k.label, columns - KEY_COLUMNS), width = KEY_COLUMNS + cols(label)
-    if (rows.length && room >= KEY_GAP + width) room -= KEY_GAP + width
-    else { rows.push([]); room = columns - width }
-    rows.at(-1)!.push({ ...k, label })
-  }
-  return rows
-}
-
 /** Everything the card can say; `thinking` oldest first. */
-type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; thinking: ThinkingNote[]; why: Why | null; keys: CardKey[]; columns: number }
+type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; thinking: ThinkingNote[]; why: Why | null; keys: Key[]; columns: number }
 
 export function cardOf({ graph, file, agents, thinking, why, keys, columns }: Facts): Card {
   const edges = graph.edges.filter(e => e.kind === 'import'), room = columns - cols(INDENT)
@@ -100,9 +84,7 @@ export const renderCard = ({ Box, Text, Button }: Table, card: Card, columns: nu
   <Box key="card" flexDirection="column">
     {card.lines.map((segs, i) => segLine({ Text }, `line-${i}`, segs, columns))}
     {card.keys.map((row, i) => (
-      <Box key={`keys-${i}`} gap={KEY_GAP}>
-        {row.map(k => <Button plain key={`card-${k.hotkey}`} hotkey={k.hotkey} onPress={k.press}>{k.label}</Button>)}
-      </Box>
+      <Box key={`keys-${i}`} gap={KEY_GAP}>{buttons({ Button }, row)}</Box>
     ))}
   </Box>
 )

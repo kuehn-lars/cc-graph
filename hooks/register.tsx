@@ -561,10 +561,10 @@ export const register: Register = (on, options) => {
     const card = file && cardOf({
       graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
       keys: [
-        { hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-        { hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-        { hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-        { hotkey: 'x', label: 'Close', press: () => select($, null) },
+        { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+        { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+        { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+        { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
       ],
     })
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
