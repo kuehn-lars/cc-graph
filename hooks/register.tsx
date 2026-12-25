@@ -76,8 +76,10 @@ const resetState = ($: StateDollar) => {
     await update($, WHY, () => null)
     await update($, TIMELINE, () => emptyTimeline)
     await update($, VIEW_TURN, () => null)
+    liveWhenLeft = null
     named.clear()
     searched.clear()
+    turnCommands.length = 0
   })
 }
 

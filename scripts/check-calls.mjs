@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { copies } from './copies.mjs'
 import { forkCalls } from './fork-calls.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
+import { leftovers } from './leftovers.mjs'
 import { refusedRuns } from './process-runs.mjs'
 
 const root = resolve(process.argv[2] ?? '.')
@@ -54,6 +55,7 @@ for (const at of refusedRuns(sources)) problems.push(`NFR-S4: ${at}: process.run
 const forks = forkCalls(sources)
 if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
+for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves this as it is, though it may hold the old conversation: ${l}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
