@@ -3,7 +3,7 @@ import type { Edge, FileNode, Graph } from '../../types'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { complete, engine, replayTurns, turn, written } from '../events/kit'
 import { expectUnder } from '../bench/best'
-import { boxOf, decode, graphOf, lines, mount, node, rowButtons, seedState, start, turnShown, ui } from './kit'
+import { boxOf, cardRows, decode, graphOf, height, lines, mount, node, rowButtons, seedState, start, turnShown, ui } from './kit'
 
 // F13: while the person steps through the turns, every file stays where the live graph has it.
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the events kit).
@@ -21,13 +21,20 @@ const places = (rows: string[], paths: string[]) => Object.fromEntries(paths.fla
   return row < 0 ? [] : [[path, `${row}:${name.exec(rows[row]!)!.index}`]]
 }))
 
+/** The rows of the pane above the graph's own part, and those of the whole pane. */
+const rowsOf = async (pane: any, columns: number) => {
+  const drawn = await pane.drawn(), tops = drawn.children.filter(Boolean).slice(0, -1)
+  return { above: tops.reduce((sum: number, el: any) => sum + height(el, columns), 0), whole: height(drawn, columns) }
+}
+
 /** The reference session, both turns completed, in the graph of a mounted pane. */
 async function reference($: any, on: any, selected: string | null, columns = 100, rows = 44) {
   const clock = mock.clock(on)
   ui(on)
-  seedState(on, { view: 'graph', selected })
+  const values: Record<string, unknown> = { view: 'graph', selected }
+  seedState(on, values)
   await replayTurns($, on, () => clock.advance(50))
-  return { pane: await mount($, 'terminal', columns, rows), files: Object.keys((written.graph as Graph).files) }
+  return { values, pane: await mount($, 'terminal', columns, rows), files: Object.keys((written.graph as Graph).files) }
 }
 
 test('F13-AC7 in the reference session p leaves every file drawn in both turns in the same place', async ($, on) => {
@@ -165,6 +172,59 @@ test('F13 a file the cap has dropped since is in the list of its turn, and not i
   expect((await rowButtons(pane)).map((b: any) => b.key)).toEqual(['src/kept.ts', 'src/dropped.ts'])
   await pane.press({ key: 'view-graph' })
   expect(Object.keys(places(await picture(pane), ['src/kept.ts', 'src/dropped.ts', 'src/new1.ts']))).toEqual(['src/kept.ts'])
+})
+
+test('F13-AC7 whichever file is selected, p moves neither a file of both turns nor the graph itself, and the pane stays full', async ($, on) => {
+  const { values, pane: first, files } = await reference($, on, null)
+  await first.unmount()
+  const cards: string[] = []
+  for (const selected of files) {
+    values.selected = selected
+    const pane = await mount($, 'terminal', 100, 44)
+    const live = places(await picture(pane), files), rows = await rowsOf(pane, 100), card = (await cardRows(pane))!
+    expect(Object.keys(live)).toHaveLength(9)
+    expect(rows.whole).toBe(44)
+    await pane.press({ key: 'view-back' })
+    const { 'test/login.test.ts': _t, 'test/helpers.ts': _h, ...stayed } = live
+    expect(places(await picture(pane), files)).toEqual(stayed)
+    expect(await rowsOf(pane, 100)).toEqual(rows)
+    const past = await cardRows(pane)
+    cards.push(!past ? 'missing' : past.length < card.length ? 'shorter' : past.length > card.length ? 'longer' : 'equal')
+    await pane.press({ key: 'view-live' })
+    await pane.unmount()
+  }
+  expect([...new Set(cards)].sort()).toEqual(['equal', 'missing', 'shorter']) // what the session covers
+})
+
+test('F13 a card longer than the live one is cut to its rows in the graph and says so; the list has it whole', async ($, on) => {
+  const files = ['a', 'b', 'c', 'd', 'e'].map((n, i) => node(`src/${n}.ts`, 9 - i)), [a, b] = files
+  const { pane } = await turns($, on, {
+    live: graphOf([a!, b!], [imports('src/a.ts', 'src/b.ts')]), // c, d and e dropped since, by the cap
+    past: graphOf(files, ['b', 'c', 'd', 'e'].map(n => imports('src/a.ts', `src/${n}.ts`))), selected: 'src/a.ts',
+  })
+  const head = ['src/a.ts', 'in context · ≈100 tokens · 10 lines', 'Imports']
+  expect(await cardRows(pane)).toEqual([...head, '  src/b.ts'])
+  const live = places(await picture(pane), ['src/a.ts', 'src/b.ts']), rows = await rowsOf(pane, 64)
+  await pane.press({ key: 'view-back' })
+  expect(await cardRows(pane)).toEqual([...head, '… 4 more lines in the list'])
+  expect((await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))).toEqual(['card-m', 'card-w', 'card-o', 'card-x'])
+  expect(places(await picture(pane), ['src/a.ts', 'src/b.ts'])).toEqual(live)
+  expect(await rowsOf(pane, 64)).toEqual(rows)
+  await pane.press({ key: 'view-list' })
+  expect(await cardRows(pane)).toEqual([...head, '  src/b.ts', '  src/c.ts', '  src/d.ts', '  src/e.ts'])
+})
+
+test('F13 with a file selected that was dropped since, the graph has no card, as at live, and keeps its places; the list has the card', async ($, on) => {
+  const kept = node('src/kept.ts', 1), dropped = node('src/dropped.ts', 2)
+  const { pane } = await turns($, on, { live: graphOf([kept]), past: graphOf([kept, dropped]), selected: 'src/dropped.ts' })
+  const live = await picture(pane), rows = await rowsOf(pane, 64)
+  await pane.press({ key: 'view-back' })
+  expect(await picture(pane)).toEqual(live)
+  expect(await rowsOf(pane, 64)).toEqual(rows)
+  expect(await cardRows(pane)).toBeNull()
+  expect((await pane.find({ type: 'Text', text: /^⏺/ }))?.text).toMatch(/^⏺ selected {2}src\/dropped\.ts/)
+  await pane.press({ key: 'view-list' })
+  expect((await cardRows(pane))![0]).toBe('src/dropped.ts')
 })
 
 /** Sixty files in six folders with 120 imports, live and as of turn 1: `then` says what of a file's node was different, null for a file that did not exist yet. */
