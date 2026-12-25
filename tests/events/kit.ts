@@ -78,13 +78,14 @@ export function beneath(on: On) {
   return (recorded: any) => void (result = recorded)
 }
 
-/** Replays every row of a recording made with a probe that logs `session.start`, `turn.start` and `tool.call` (wide.ts, many-changes.ts), each answered beneath the mod as recorded. */
-export async function replayAll($: any, on: On, recording: { events: readonly { event: string; input: any; result: any }[] }) {
+/** Replays every row of a recording made with a probe that logs `session.start`, `turn.start` and `tool.call` (wide.ts, many-changes.ts), each answered beneath the mod as recorded. A row `turn.complete` a test puts in ends the turn (see `complete`), and `settle` drains the queue after it. */
+export async function replayAll($: any, on: On, recording: { events: readonly { event: string; input?: any; result?: any }[] }, settle: () => Promise<unknown> = async () => {}) {
   const answer = beneath(on)
   observe(on)
   for (const row of recording.events) {
     if (row.event === 'session.start') await $.session.start(row.input)
     else if (row.event === 'turn.start') await $.turn.start(row.input)
+    else if (row.event === 'turn.complete') await complete($), await settle()
     else (answer(row.result), await $.tool.call(row.input))
   }
 }

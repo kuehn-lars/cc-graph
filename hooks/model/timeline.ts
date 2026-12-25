@@ -50,9 +50,13 @@ function applied(g: Graph, d: GraphDiff): Graph {
 /** The graph as of the end of `turn`; without one, after the newest snapshot. */
 export const graphAt = (t: Timeline, turn = Infinity): Graph => t.snapshots.filter(s => s.turn <= turn).reduce((g, s) => applied(g, s.diff), t.base)
 
-/** `turn` is over and left `graph`: its snapshot is what changed since the one before. */
-export const withSnapshot = (t: Timeline, turn: number, at: number, graph: Graph): Timeline =>
-  ({ ...t, snapshots: [...t.snapshots, { turn, at, diff: diffOf(graphAt(t), graph) }] })
+const KEPT = 50
+
+/** `turn` is over and left `graph`: its snapshot is what changed since the one before. What is older than the newest 50 is folded into the base, oldest first, so replay stays exact. */
+export function withSnapshot(t: Timeline, turn: number, at: number, graph: Graph): Timeline {
+  const all = [...t.snapshots, { turn, at, diff: diffOf(graphAt(t), graph) }]
+  return { base: all.slice(0, -KEPT).reduce((g, s) => applied(g, s.diff), t.base), snapshots: all.slice(-KEPT) }
+}
 
 /** What `p` shows after `shown` (null: live): the turn kept before it, at live the one before `turn`, the current one. */
 export const back = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.findLast(s => s.turn < (shown ?? turn))?.turn ?? shown

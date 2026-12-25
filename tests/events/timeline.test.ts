@@ -141,6 +141,23 @@ test('F13-AC1 files evicted at the cap, one of them read again in the same turn,
   expect(Object.keys(inTurn(3).files)).toHaveLength(3) // the others kept their place, so the snapshot doesn't hold them
 })
 
+test('F13-AC2 after 60 turns the newest 50 snapshots remain, and replaying them over the base, the graph as of turn 10, gives the live graph', { options: { maxNodes: 20 }, timeoutMs: 60_000 }, async ($, on) => {
+  const { clock, read } = await reads($, on)
+  let tenth!: Graph
+  for (let n = 1; n <= 60; n++) {
+    await turn($, `t${n}`)
+    // From turn 7 on a read evicts files, and one of turn 1 comes back, so what is folded away holds files that moved.
+    for (const f of [`${n}-a.ts`, `${n}-b.ts`, n % 3 ? `${n}-c.ts` : '1-a.ts']) await read(f)
+    await complete($); await clock.advance(100)
+    if (n === 10) tenth = structuredClone(written.graph)
+    expect(turns()).toHaveLength(Math.min(n, 50))
+    expectExact()
+  }
+  expect(turns()).toEqual(Array.from({ length: 50 }, (_, i) => i + 11))
+  expect(timeline().base).toEqual(tenth)
+  expect(Object.keys(timeline().base.files)).toEqual(Object.keys(tenth.files))
+})
+
 test('F13-AC1 an edge that turns blind, is no longer, and turns blind again replays in its place among the edges', async ($, on) => {
   const clock = mock.clock(on)
   let status = ''
