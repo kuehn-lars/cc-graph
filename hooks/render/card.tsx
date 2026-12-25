@@ -88,3 +88,17 @@ export const renderCard = ({ Box, Text, Button }: Table, card: Card, columns: nu
     ))}
   </Box>
 )
+
+/** F13: an earlier turn's card in the `rows` the live one takes, so that the graph keeps its own: the last line that fits says how many are left out. No live card, for a file dropped since, no row to put this one in. */
+export function cardWithin(card: Card, rows: number): Card | undefined {
+  if (card.rows <= rows) return card
+  const room = rows - card.keys.length
+  if (room < 1) return undefined
+  const kept = card.lines.slice(0, room - 1)
+  return { ...card, lines: [...kept, [dim(`… ${card.lines.length - kept.length} more lines in the list`)]], rows }
+}
+
+/** F13: the rows an earlier turn's card leaves of the live one's, empty, so that the graph under them stays where it is. */
+export const renderGap = ({ Box, Text }: Pick<Table, 'Box' | 'Text'>, rows: number, columns: number) => rows > 0 && (
+  <Box key="gap" flexDirection="column">{Array.from({ length: rows }, (_, i) => segLine({ Text }, `gap-${i}`, [], columns))}</Box>
+)

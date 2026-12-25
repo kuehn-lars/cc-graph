@@ -24,7 +24,7 @@ import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
-import { cardOf, renderCard } from './render/card'
+import { cardOf, cardWithin, renderCard, renderGap } from './render/card'
 import { MIN_ROWS, TOO_SHORT, frame, graphColumns, graphRows, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
 import { renderList } from './render/list'
@@ -575,18 +575,23 @@ export const register: Register = (on, options) => {
     const graph = shown === null ? live : graphAt(timeline, shown)
     const turn = shown === null ? 0 : (await read($, TURN)) ?? 0
     const fill = shown === null ? await readFill($) : null // the window has no history, and today's figure beside past files would mislead
-    const file = selected === null ? undefined : graph.files[selected]
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
-    const card = file && cardOf({
-      graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
-      keys: [
-        { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-        { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-        { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-        { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
-      ],
-    })
+    const cardIn = async (g: Graph) => {
+      const file = selected === null ? undefined : g.files[selected]
+      return file && cardOf({
+        graph: g, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns: e.props.bodyColumns,
+        keys: [
+          { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+          { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+          { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+          { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
+        ],
+      })
+    }
+    const whole = await cardIn(graph)
+    // F13: the graph gives up the rows of the live card, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
+    const cardRows = (shown === null ? whole : await cardIn(live))?.rows ?? 0
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
     const header = {
@@ -599,15 +604,17 @@ export const register: Register = (on, options) => {
         { key: 'view-live', hotkey: '0', label: 'Live', press: () => update($, VIEW_TURN, () => null) },
       ],
     }
-    const rows = graphRows(e.props.scroll.bodyRows, headerOf(header, true).rows + (card?.rows ?? 0), notes)
+    const rows = graphRows(e.props.scroll.bodyRows, headerOf(header, true).rows + cardRows, notes)
     const graphShown = wantsGraph && rows >= MIN_ROWS
+    const card = whole && graphShown ? cardWithin(whole, cardRows) : whole
     drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
     return (
       <Box flexDirection="column">
         {renderHeader(table, headerOf(header, graphShown), e.props.bodyColumns)}
         {card && renderCard(table, card, e.props.bodyColumns)}
+        {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, graph, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
+          ? renderGraph(table, graph, live, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
           : renderList(table, graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
