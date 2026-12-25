@@ -9,7 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
-import { back, emptyTimeline, forward, graphAt, withSnapshot } from './model/timeline'
+import { back, emptyTimeline, forward, graphAt, isEarliestKept, turnShown, withSnapshot } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -71,7 +71,7 @@ const resetState = async ($: StateDollar) => {
 /** F13: `p` (`back`) and `n` (`forward`) write `viewTurn` alone; Claude's work keeps landing in the live graph. */
 async function step($: StateDollar, to: typeof back) {
   const timeline = await readTimeline($), turn = (await read($, TURN)) ?? 0
-  await update($, VIEW_TURN, shown => to(timeline, shown ?? null, turn))
+  await update($, VIEW_TURN, viewTurn => to(timeline, turnShown(timeline, viewTurn ?? null), turn))
 }
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
@@ -562,9 +562,10 @@ export const register: Register = (on, options) => {
     const { Box } = table
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null
-    const live = await readGraph($), shown = (await read($, VIEW_TURN)) ?? null
+    const live = await readGraph($), viewTurn = (await read($, VIEW_TURN)) ?? null
     // F13: an earlier turn's graph. The timeline and the turn are read only then: at live, a write of theirs would draw the pane again and end its pulse.
-    const graph = shown === null ? live : graphAt(await readTimeline($), shown)
+    const timeline = viewTurn === null ? emptyTimeline : await readTimeline($), shown = turnShown(timeline, viewTurn)
+    const graph = shown === null ? live : graphAt(timeline, shown)
     const turn = shown === null ? 0 : (await read($, TURN)) ?? 0
     const fill = shown === null ? await readFill($) : null // the window has no history, and today's figure beside past files would mislead
     const file = selected === null ? undefined : graph.files[selected]
@@ -582,7 +583,7 @@ export const register: Register = (on, options) => {
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
     const header = {
-      shown, turn, live, columns: e.props.bodyColumns,
+      shown, isEarliest: shown !== null && isEarliestKept(timeline, shown), turn, live, columns: e.props.bodyColumns,
       keys: [
         { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
         { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },

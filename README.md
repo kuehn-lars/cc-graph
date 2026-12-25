@@ -40,7 +40,7 @@
 | :-- | :-- |
 | <kbd>g</kbd> | <samp>graph view</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
-| <kbd>p</kbd> | <samp>step back a turn: the list, the graph and the card show the files as they were at its end</samp> |
+| <kbd>p</kbd> | <samp>step back a turn (the newest 50 are kept): the list, the graph and the card show the files as they were at its end</samp> |
 | <kbd>n</kbd> | <samp>step forward a turn, and from the last one back to live</samp> |
 | <kbd>0</kbd> | <samp>back to live</samp> |
 | <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |

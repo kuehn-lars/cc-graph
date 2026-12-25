@@ -58,6 +58,12 @@ export function withSnapshot(t: Timeline, turn: number, at: number, graph: Graph
   return { base: all.slice(0, -KEPT).reduce((g, s) => applied(g, s.diff), t.base), snapshots: all.slice(-KEPT) }
 }
 
+/** The turn the pane shows for `viewTurn` (null: live): that one, or the oldest kept once it was folded away. `p` and `n` step from it. */
+export const turnShown = (t: Timeline, viewTurn: number | null): number | null => viewTurn === null ? null : Math.max(viewTurn, t.snapshots[0]?.turn ?? 0)
+
+/** `p` stops at `turn`, and turns before it are gone: the first turn of a conversation is not "earliest kept". */
+export const isEarliestKept = (t: Timeline, turn: number): boolean => turn > 1 && t.snapshots[0]?.turn === turn
+
 /** What `p` shows after `shown` (null: live): the turn kept before it, at live the one before `turn`, the current one. */
 export const back = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.findLast(s => s.turn < (shown ?? turn))?.turn ?? shown
 

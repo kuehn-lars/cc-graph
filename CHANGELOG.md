@@ -4,7 +4,7 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 
 ## Unreleased
 
-- F13 timeline: `p` steps the pane back through the conversation one turn at a time, `n` steps forward and `0` returns to live. The list, the graph and the card show the files as they were at the end of that turn; memory, thinking and footer notes stay today's, and the window reads "window –". Every main-loop turn that ends is kept, also an aborted or failed one, with the blind spots `git` finds for it just afterwards. `/clear`, `/resume` and `/branch` empty the timeline (F13-AC1, AC4, AC5).
+- F13 timeline: `p` steps the pane back through the conversation one turn at a time, `n` steps forward and `0` returns to live. The list, the graph and the card show the files as they were at the end of that turn; memory, thinking and footer notes stay today's, and the window reads "window –". Every main-loop turn that ends is kept, also an aborted or failed one, with the blind spots `git` finds for it just afterwards. In a long conversation the newest 50 stay, and `p` stops at the oldest of them, which the header calls "earliest kept"; when that one makes room for a newer turn while it is shown, the pane moves on to the oldest still there. `/clear`, `/resume` and `/branch` empty the timeline (F13-AC1, AC2, AC4..AC6).
 - F13 the header has a second line, "live" or "turn 1 of 2", with "· compacted" beside a turn whose context was compacted in it or right after it. In the graph view "what Claude knows" moved there. The graph is one row shorter for it, and in a pane too narrow for all the keys they wrap and the graph gives up those rows too.
 
 ## 0.4.0 (2026-12-25)
