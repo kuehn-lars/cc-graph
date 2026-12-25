@@ -1,5 +1,6 @@
 import session from '../../fixtures/sessions/reference'
 import fileUnchanged from '../../fixtures/tool-results/file-unchanged'
+import notebook from '../../fixtures/tool-results/read-notebook'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import { complete, engine, replayTurns, start, turn, written, writes } from '../events/kit'
@@ -41,7 +42,36 @@ test('F13-AC5 in the graph too', async ($, on) => {
 })
 
 const MOVED = ' · live has moved on'
+/** The recorded Edit of login.ts. */
+const login = session.events.find(e => e.event === 'tool.call' && e.step === 8)! as any
 const compaction = session.events.find(e => e.event === 'session.compact')!
+
+test('F13-AC1 the list of an earlier turn has the order it had then, also of files that the cap dropped and the turn brought back', { options: { maxNodes: 20 } }, async ($, on) => {
+  const clock = mock.clock(on)
+  const answer: any = engine(on, readWhole)
+  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  await start($)
+  const pane = await mount($, 'terminal', 100, 60)
+  const files = async () => (await rowButtons(pane)).map((b: any) => b.key)
+  const inATurn = async (n: number, work: () => Promise<unknown>) => { await turn($, `t${n}`); await work(); await complete($); await clock.advance(100) }
+  // The recorded Read of login.ts, which imports password.ts and sessions.ts, for whatever path it names; and one of a notebook, which imports nothing (DERIVED).
+  const read = (path: string, result: unknown = readWhole.result) => ((answer.result = result), $.tool.call({ tool: 'Read', file_path: `/w/src/auth/${path}` }))
+  const fill = async (from: number, to: number) => { for (let i = from; i <= to; i++) await read(`n${i}.ipynb`, notebook.result) }
+  await inATurn(1, async () => { await read('first.ts'); await read('login.ts') }) // the imports come before login.ts
+  await inATurn(2, () => fill(1, 16))
+  await inATurn(3, async () => {
+    await fill(17, 20) // drops all four files of turn 1
+    answer.result = login.result.result
+    await $.tool.call({ tool: 'Edit', file_path: '/w/src/auth/login.ts', old_string: 'a', new_string: 'b' })
+    await read('login.ts') // its imports are back, of the same age as login.ts, and after it
+  })
+  const then = await files()
+  expect(then.slice(0, 3)).toEqual(['src/auth/login.ts', 'src/auth/password.ts', 'src/auth/sessions.ts'])
+  await inATurn(4, () => fill(21, 22))
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe('turn 3 of 4')
+  expect(await files()).toEqual(then)
+})
 
 /** A session in a mounted pane whose turns each read one file, `src/<its number>.ts`, with the recorded Read of login.ts (DERIVED); the last of `turns` turns stays open when `isOpen`. `goOn` adds turns that end. A compaction is answered as recorded. */
 async function turnsOf($: any, on: any, turns: number, isOpen = false) {

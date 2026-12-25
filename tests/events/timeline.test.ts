@@ -143,6 +143,9 @@ test('F13 a compaction before the queue has run hollows the files in the next tu
   await complete($); await clock.advance(100)
   expect(asOf(2).files['src/a.ts']).toMatchObject({ state: 'compacted' })
   expectExact()
+  await turn($, 't3')
+  await complete($); await clock.advance(100)
+  expectExact() // the compaction is in turn 2's snapshot, and not again in turn 3's
 })
 
 test('F13 while the git work of a turn waits, the next turn ends too: both hold the change, each by its own number, and what the second turn\'s own command did is in the second alone', async ($, on) => {
