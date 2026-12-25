@@ -63,6 +63,7 @@ for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves t
 const testsDir = join(root, 'tests')
 for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {
   const src = readFileSync(join(testsDir, f), 'utf8')
+  if (/on\('command\.register', \(_\$[^)]*\) => \(\{ value/.test(src)) problems.push(`${join(testsDir, f)}: answers command.register itself, use \`commands(on)\` (tests/events/kit.ts)`)
   if (/\b(performance|Date)\.now\(/.test(src) && !/\bexpectUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without expectUnder (tests/bench/best.ts)`)
 }
 

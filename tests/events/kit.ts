@@ -16,6 +16,9 @@ export function engine(on: On, fixture: Fixture, beforeEnd: () => Promise<unknow
   return answer
 }
 
+/** Beneath the mod: its command registers. */
+export const commands = (on: On) => on('command.register', (_$, e) => ({ value: { command: e.name } }))
+
 /** Records every `state.set` (see `written`, `writes`) and forgets what an earlier test recorded. */
 export function observe(on: On) {
   for (const k of Object.keys(written)) delete written[k]
@@ -71,7 +74,7 @@ export function seedGraph(on: On, graph: Graph) {
 export function beneath(on: On) {
   let result: any
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
-  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  commands(on)
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', () => ended)
   on('tool.call', () => result)

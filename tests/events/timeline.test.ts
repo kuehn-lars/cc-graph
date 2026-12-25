@@ -4,7 +4,7 @@ import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Graph, Timeline } from '../../types'
 import { ui } from '../ui/kit'
-import { complete, engine, replayTurns, replayed, start, turn, written } from './kit'
+import { commands, complete, engine, replayed, replayTurns, start, turn, written } from './kit'
 
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the kit).
 
@@ -40,7 +40,7 @@ const BASH = { stdout: '', stderr: '', interrupted: false }
 
 /** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. */
 function git(on: any, status = () => '') {
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('process.run', (_$: any, e: any) => {
     const [, sub, arg] = e.argv
     const [exitCode, stdout] = arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, '/w\n'] : sub === 'grep' ? [0, out['git-grep-importers-login'].stdout] : [0, status()]
@@ -276,7 +276,7 @@ test('F13 a command from before /clear doesn\'t keep git from searching for the 
 async function reads($: any, on: any) {
   const clock = mock.clock(on)
   engine(on, readWhole)
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('process.run', () => ({ value: { exitCode: 128, stdout: '', stderr: '' } }) as any) // no repository
   on('classic.SessionStart', () => ({}))
   await start($)

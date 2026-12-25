@@ -3,7 +3,7 @@ import fileUnchanged from '../../fixtures/tool-results/file-unchanged'
 import notebook from '../../fixtures/tool-results/read-notebook'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
-import { complete, engine, replayTurns, start, turn, written, writes } from '../events/kit'
+import { commands, complete, engine, replayTurns, start, turn, writes, written } from '../events/kit'
 import { cardRows, decode, height, lines, mount, node, graphOf, rowButtons, seedState, turnShown, ui } from './kit'
 
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the events kit).
@@ -49,7 +49,7 @@ const compaction = session.events.find(e => e.event === 'session.compact')!
 test('F13-AC1 the list of an earlier turn has the order it had then, also of files that the cap dropped and the turn brought back', { options: { maxNodes: 20 } }, async ($, on) => {
   const clock = mock.clock(on)
   const answer: any = engine(on, readWhole)
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   await start($)
   const pane = await mount($, 'terminal', 100, 60)
   const files = async () => (await rowButtons(pane)).map((b: any) => b.key)
@@ -78,7 +78,7 @@ async function turnsOf($: any, on: any, turns: number, isOpen = false) {
   const clock = mock.clock(on)
   const answer = engine(on, readWhole)
   on('session.compact', () => compaction.result as any)
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   await start($)
   let n = 0
   const one = async (ends: boolean) => {

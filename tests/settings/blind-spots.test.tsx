@@ -1,7 +1,7 @@
 import cat from '../../fixtures/tool-results/bash-cat'
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
-import { engine, nodeOf, replay, start, turn } from '../events/kit'
+import { commands, engine, nodeOf, replay, start, turn } from '../events/kit'
 import { mount, node, seed, start as startUi, ui } from '../ui/kit'
 
 const off = { options: { blindSpots: false } }
@@ -15,7 +15,7 @@ const runs = (on: any) => {
 test('F07-AC26 with blindSpots off, an Edit, npm pkg set and cat raise no process.run, and cat still reads', off, async ($, on) => {
   const clock = mock.clock(on)
   const seen = runs(on)
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   const answer: any = engine(on, { tool: 'Edit', tool_use_id: 'x', input: {}, result: { ...(edit.result as any).result, filePath: '/w/src/auth/login.ts' } })
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
@@ -38,7 +38,7 @@ test('F07-AC26 with blindSpots off, the list has no Blind spots section', off, a
 test('F14-AC4 with blindSpots off, a replay of the reference session raises no process.run', off, async ($, on) => {
   const clock = mock.clock(on)
   const seen = runs(on)
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('session.start', (_$: any, e: any) => ({ cwd: e.cwd }))
   await replay($, on, 13); await clock.advance(100)
   expect(seen).toEqual([])

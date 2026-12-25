@@ -2,7 +2,7 @@ import cat from '../../fixtures/tool-results/bash-cat'
 import sed from '../../fixtures/tool-results/bash-sed-n'
 import out from '../../fixtures/output/outputs'
 import { expect, mock, test } from 'claude-code/testing'
-import { engine, graphOf, nodeOf, start, toolIds, turn, writes } from './kit'
+import { commands, engine, graphOf, nodeOf, start, toolIds, turn, writes } from './kit'
 
 type Recorded = { result: any; text: string; isReadOnly: boolean }
 
@@ -12,7 +12,7 @@ function setup(on: any, f: Recorded, root = '/w') {
   answer.text = f.text
   answer.isReadOnly = f.isReadOnly
   const git: string[][] = []
-  on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+  commands(on)
   on('process.run', (_$: any, e: any) => (git.push([...e.argv]), { value: { exitCode: 0, stdout: e.argv[1] === 'rev-parse' ? `${root}\n` : '', stderr: '' } }))
   return { answer, git }
 }

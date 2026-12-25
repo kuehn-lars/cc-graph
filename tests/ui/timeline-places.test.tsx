@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { Edge, FileNode, Graph } from '../../types'
 import readWhole from '../../fixtures/tool-results/read-whole'
-import { complete, engine, replayTurns, turn, written } from '../events/kit'
+import { commands, complete, engine, replayTurns, turn, written } from '../events/kit'
 import { expectUnder } from '../bench/best'
 import { boxOf, cardRows, decode, graphOf, height, lines, mount, node, rowButtons, seedState, start, turnShown, ui } from './kit'
 
@@ -158,7 +158,7 @@ test('F13 a file that did not exist yet, its edges and a folder with none of its
 test('F13 a file the cap has dropped since is in the list of its turn, and not in the graph', { options: { maxNodes: 20, importEdges: false } }, async ($, on) => {
   const clock = mock.clock(on)
   engine(on, readWhole) // DERIVED: every Read answers with the recorded one of login.ts
-  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  commands(on)
   await start($)
   for (const files of [['dropped', 'kept'], Array.from({ length: 19 }, (_, i) => `new${i}`)]) {
     await turn($)
@@ -200,7 +200,7 @@ for (const selected of [null, 'app/c.ts'])
   test(`F13 when the turn shown is folded away, the oldest kept one is drawn in the places of the live graph, ${selected ? 'with a file selected that it brought' : 'with no file selected'}`, { options: { importEdges: false }, timeoutMs: 60_000 }, async ($, on) => {
     const clock = mock.clock(on)
     engine(on, readWhole)
-    on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
+    commands(on)
     seedState(on, { view: 'graph', selected })
     await start($)
     const pane = await mount($, 'terminal', 64, 40)
