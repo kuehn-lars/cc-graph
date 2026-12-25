@@ -158,6 +158,47 @@ test('F13 when the turn shown is folded away, the oldest kept one is shown with 
   expect(await turnShown(pane)).toBe('turn 55 of 56')
 })
 
+// Pressed faster than the state is read: no press waits for the one before it.
+for (const [keys, words] of [['p0', 'live'], ['pp0', 'live'], ['pp', 'turn 2 of 4'], ['pn', 'live'], ['ppn', 'turn 3 of 4'], ['p0p', 'turn 3 of 4']] as const)
+  test(`F13 the keys ${[...keys].join(', ')} in quick succession end at "${words}"`, async ($, on) => {
+    const { pane } = await turnsOf($, on, 4)
+    const buttons = Object.fromEntries((await pane.findAll({ type: 'Button' })).map((b: any) => [b.props.hotkey, b.key]))
+    await Promise.all([...keys].map(k => pane.press({ key: buttons[k] })))
+    expect(await turnShown(pane)).toBe(words)
+  })
+
+test('F13 a press that fails does not keep the next one from working', async ($, on) => {
+  let isBroken = false
+  on('state.get', (_$, e, next) => (isBroken && e.key === 'timeline' ? ({ value: null } as any) : next(e))) // DERIVED: a read without a value, which throws in the mod
+  const { pane } = await turnsOf($, on, 3)
+  isBroken = true
+  await press(pane, 'p').catch(() => {})
+  expect(await turnShown(pane)).toBe('live')
+  isBroken = false
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe('turn 2 of 3')
+})
+
+test('F13 a press that /clear overtakes shows no turn of the old conversation in the new one', async ($, on) => {
+  on('classic.SessionStart', () => ({}))
+  let armed = false, cleared: Promise<unknown> | undefined
+  on('state.get', async (_$, e, next) => {
+    const out = await next(e)
+    if (!armed || e.key !== 'turn') return out
+    armed = false // the press has read the old timeline and turn
+    cleared = $.classic.SessionStart({ source: 'clear' })
+    await new Promise(done => (globalThis as any).setTimeout(done, 30))
+    return out
+  })
+  const { pane } = await turnsOf($, on, 3)
+  armed = true
+  await press(pane, 'p')
+  await cleared
+  expect(armed).toBe(false)
+  expect(written.viewTurn).toBeNull()
+  expect(await turnShown(pane)).toBe('live')
+})
+
 test('F13 a press writes viewTurn and nothing else', async ($, on) => {
   const { clock, pane } = await turnsOf($, on, 3)
   writes.length = 0

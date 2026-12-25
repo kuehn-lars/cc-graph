@@ -84,12 +84,23 @@ const resetState = ($: StateDollar) => {
 // F13: the live graph as it was when the person last left it for an earlier turn. Kept here, because a press may write only `viewTurn`.
 let liveWhenLeft: Graph | null = null
 
+// The keys that move the view take effect in the order they were pressed: `0` has less to read than a `p` before it, and would be overwritten.
+const inOrder = oneAtATime()
+
 /** F13: `p` (`back`) and `n` (`forward`) write `viewTurn` alone; Claude's work keeps landing in the live graph. */
-async function step($: StateDollar, to: typeof back) {
-  const timeline = await readTimeline($), turn = (await read($, TURN)) ?? 0
-  if ((await readViewTurn($)) === null) liveWhenLeft = await readGraph($)
-  await update($, VIEW_TURN, viewTurn => to(timeline, turnShown(timeline, viewTurn ?? null), turn))
+const stepTurn = ($: StateDollar, to: typeof back) => {
+  const mine = resets
+  return inOrder(async () => {
+    const timeline = await readTimeline($), turn = (await read($, TURN)) ?? 0
+    const live = (await readViewTurn($)) === null ? await readGraph($) : liveWhenLeft
+    if (resets !== mine) return
+    liveWhenLeft = live
+    await update($, VIEW_TURN, viewTurn => (resets === mine ? to(timeline, turnShown(timeline, viewTurn ?? null), turn) : viewTurn ?? null))
+  })
 }
+
+/** `0`. */
+const goLive = ($: StateDollar) => inOrder(() => update($, VIEW_TURN, () => null))
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
 /** Why something was dropped or failed, where only a debug log shows it. */
@@ -638,9 +649,9 @@ export const register: Register = (on, options) => {
       keys: [
         { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
         { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
-        { key: 'view-back', hotkey: 'p', label: 'Back', press: () => step($, back) },
-        { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => step($, forward) },
-        { key: 'view-live', hotkey: '0', label: 'Live', press: () => update($, VIEW_TURN, () => null) },
+        { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back) },
+        { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward) },
+        { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($) },
       ],
     }
     const rows = graphRows(e.props.scroll.bodyRows, headerOf(header, true).rows + cardRows, notes)
