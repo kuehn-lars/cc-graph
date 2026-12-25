@@ -1,7 +1,7 @@
 import cat from '../../fixtures/tool-results/bash-cat'
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
-import { commands, engine, nodeOf, replay, start, turn } from '../events/kit'
+import { commands, engine, nodeOf, replay, SILENT, start, turn } from '../events/kit'
 import { mount, node, seed, start as startUi, ui } from '../ui/kit'
 
 const off = { options: { blindSpots: false } }
@@ -20,7 +20,7 @@ test('F07-AC26 with blindSpots off, an Edit, npm pkg set and cat raise no proces
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
   await $.tool.call({ tool: 'Edit', file_path: '/w/src/auth/login.ts', old_string: 'a', new_string: 'b' }); await clock.advance(50)
-  Object.assign(answer, { result: { stdout: '', stderr: '', interrupted: false } })
+  Object.assign(answer, { result: SILENT })
   await $.tool.call({ tool: 'Bash', command: 'npm pkg set description=probe' }); await clock.advance(50)
   Object.assign(answer, { result: cat.result, text: cat.text })
   await $.tool.call({ tool: 'Bash', command: 'cat src/auth/login.ts' }); await clock.advance(50)

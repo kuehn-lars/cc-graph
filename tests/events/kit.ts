@@ -16,6 +16,9 @@ export function engine(on: On, fixture: Fixture, beforeEnd: () => Promise<unknow
   return answer
 }
 
+/** What a Bash command that prints nothing gives. DERIVED from the type. */
+export const SILENT = { stdout: '', stderr: '', interrupted: false }
+
 /** Beneath the mod: its command registers. */
 export const commands = (on: On) => on('command.register', (_$, e) => ({ value: { command: e.name } }))
 

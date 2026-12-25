@@ -4,7 +4,7 @@ import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Graph, Timeline } from '../../types'
 import { ui } from '../ui/kit'
-import { commands, complete, engine, replayed, replayTurns, start, turn, written } from './kit'
+import { commands, complete, engine, replayed, replayTurns, SILENT, start, turn, written } from './kit'
 
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the kit).
 
@@ -35,9 +35,6 @@ const edit = reference.events.find(e => e.event === 'tool.call' && e.step === 8)
 const EDITED = { ...edit.result, filePath: '/w/src/auth/login.ts' }
 const editLogin = ($: any) => $.tool.call({ tool: 'Edit', file_path: '/w/src/auth/login.ts', old_string: 'a', new_string: 'b' })
 
-/** What a Bash command that prints nothing gives. DERIVED from the type. */
-const BASH = { stdout: '', stderr: '', interrupted: false }
-
 /** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. */
 function git(on: any, status = () => '') {
   commands(on)
@@ -66,7 +63,7 @@ test('F13 a blind spot git finds just after an Edit\'s turn has ended is in that
 
 test('F13 a blind spot of a shell command, whose search is queued only once git status has shown the change, is in that turn\'s snapshot too', async ($, on) => {
   const clock = mock.clock(on)
-  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH })
+  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
   let status = ''
   git(on, () => status)
   await start($); await clock.advance(50)
@@ -86,7 +83,7 @@ const LOGIN_CHANGED = ' M src/auth/login.ts\0'
 /** Turn 1 has run a `sed -i` on login.ts and ended, and the mocked clock stands still, so `git` has not been asked yet. `git status` shows the change from then on, or what `next` holds; `answer` is what the tools give next. */
 async function endedBeforeGit($: any, on: any) {
   const clock = mock.clock(on)
-  const answer: any = engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH })
+  const answer: any = engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
   let status = ''
   const next: string[] = [] // what the next calls of `git status` print, one each
   git(on, () => (status = next.shift() ?? status))
@@ -95,7 +92,7 @@ async function endedBeforeGit($: any, on: any) {
   answer.result = readWhole.result
   await $.tool.call({ tool: 'Read', file_path: '/w/src/a.ts' })
   status = LOGIN_CHANGED
-  answer.result = BASH
+  answer.result = SILENT
   await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/verify/verifyUser/' src/auth/login.ts" })
   await complete($)
   answer.result = readWhole.result
@@ -154,7 +151,7 @@ test('F13 while the git work of a turn waits, the next turn ends too: both hold 
   await $.tool.call({ tool: 'Read', file_path: '/w/src/b.ts' })
   // `git status` for turn 1's command, at the start of turn 2, and for turn 2's command.
   next.push(LOGIN_CHANGED, LOGIN_CHANGED, `${LOGIN_CHANGED} M src/c.ts\0`)
-  answer.result = BASH
+  answer.result = SILENT
   await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/a/b/' src/c.ts" })
   await complete($)
   expect(turns()).toEqual([1, 2])
@@ -171,7 +168,7 @@ test('F13 a turn whose end a hook beneath holds up has its own number, time and 
   const clock = mock.clock(on)
   let release = () => {}
   const held = new Promise<void>(done => { release = done })
-  const answer: any = engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH }, () => held)
+  const answer: any = engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT }, () => held)
   let status = ''
   git(on, () => status)
   await start($); await clock.advance(50)
@@ -213,7 +210,7 @@ const pause = (ms: number) => new Promise(done => (globalThis as any).setTimeout
 for (const [held, wrong] of [['graph', 'missed'], ['notes', 'counted twice']] as const)
   test(`F13 a change git finds at the very moment the turn ends is in its snapshot once, and not ${wrong}`, async ($, on) => {
     const clock = mock.clock(on)
-    engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH })
+    engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
     let armed = false, end: Promise<unknown> | undefined, drained: Promise<unknown> | undefined
     on('state.get', async (_$, e, next) => {
       const out = await next(e)
@@ -376,7 +373,7 @@ test('F13-AC1 an edge that turns blind, is no longer, and turns blind again repl
   })
   await inATurn('t2', () => {
     status = ''
-    answer.result = BASH
+    answer.result = SILENT
     return $.tool.call({ tool: 'Bash', command: 'git checkout -- src/auth/login.ts' })
   })
   await inATurn('t3', () => {

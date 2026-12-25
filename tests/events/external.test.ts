@@ -1,7 +1,7 @@
 import recorded from '../../fixtures/sessions/edited-text-file'
 import { expect, mock, test } from 'claude-code/testing'
 import type { FileNode, Graph } from '../../types'
-import { commands, engine, graphOf, seedGraph, writes } from './kit'
+import { commands, engine, graphOf, seedGraph, SILENT, writes } from './kit'
 
 // F07-R7. `recorded`: the attachment Claude Code 2.1.300 raised after Claude's own `printf >>` (F07-Q1). DERIVED: `text`, an older
 // wording, for the fallback that matches a known node.
@@ -49,7 +49,7 @@ test('F07-R7 a subagent\'s attachment, or one naming no node, changes nothing', 
 // F07-R7, AC43: the recorded calls, then the attachment they raised. No git: outside a repository, and the shell job adds nothing.
 async function ownEdit($: any, on: any) {
   const clock = mock.clock(on)
-  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: { stdout: '', stderr: '', interrupted: false } })
+  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
   commands(on)
   on('process.run', () => { throw new Error('spawn git ENOENT') })
   on('prompt.attachment', () => ({ text: recorded.attachment.text }))
