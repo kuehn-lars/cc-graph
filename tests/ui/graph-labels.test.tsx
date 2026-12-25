@@ -11,7 +11,7 @@ for (const [path, name] of [['src/日本.ts', '??.ts'], ['src/⚡.ts', '?.ts']] 
     viewLaidOut(on, [node(path, 1)], [], { [path]: { x: 10, y: 10 } }, [], path)
     await start($)
     const cells = await raster($)
-    expect(cells).toHaveLength(COLUMNS * (ROWS - 5)) // its card takes five rows: the frame, the path, the state and the keys
+    expect(cells).toHaveLength(COLUMNS * ROWS)
     expect(boxOf(cells, COLUMNS, name)?.rows[1]).toBe(`1 ● ${name}  `)
   })
 

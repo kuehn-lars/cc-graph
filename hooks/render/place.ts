@@ -116,9 +116,9 @@ const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where 
 
 /**
  * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
- * What does not fit becomes tags, then is left out, never the `focus`'s folder (the list still has them, NFR-A3).
+ * What does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
  */
-export function place(graph: Graph, layout: Layout, columns: number, rows: number, focus: string | null): Places {
+export function place(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null): Places {
   const files = Object.values(graph.files)
   // One group a folder; its nodes in layers of the imports inside it, then by position.
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
@@ -202,10 +202,10 @@ export function place(graph: Graph, layout: Layout, columns: number, rows: numbe
     }
     return out
   }
-  // A folder without a change before one with, as eviction keeps changed files (I5); of those the one Claude touched longest ago; never the focus's.
+  // A folder without a change before one with, as eviction keeps changed files (I5); of those the one Claude touched longest ago; never the now node's.
   const keep = (f: string) => {
     const ms = byFolder.get(f)!
-    return ms.some(m => m.node.path === focus) ? Infinity : (ms.some(m => m.node.change) ? 1e9 : 0) + Math.max(...ms.map(m => m.node.touched))
+    return ms.some(m => m.node.path === now) ? Infinity : (ms.some(m => m.node.change) ? 1e9 : 0) + Math.max(...ms.map(m => m.node.touched))
   }
   // Each folder boxed while the whole fits; else the tallest boxed folder becomes tags, one at a time; else a folder is left out, one at a time (keep).
   let framed: Frame[] | null = null

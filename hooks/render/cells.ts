@@ -1,5 +1,5 @@
 // Pure: the cells of the graph, a `Raster` of boxes joined by box-drawing lines (F09-R23..R27), the light that runs over them, and their packed form.
-import type { FileNode, Graph, Layout } from '../../types'
+import type { FileNode, Layout } from '../../types'
 import { fileName } from '../layout/seed'
 import type { View } from '../model/timeline'
 import { CHANGE_TONE, FILL, NAME, STATE_TONE, TONE, nowNode, solid } from './palette'
@@ -56,8 +56,8 @@ export function paint({ graph, plan, earlier }: View, layout: Layout, columns: n
       if (top + r < rows && text.length <= columns) [...text].forEach((c, k) => set((top + r) * columns + ((columns - text.length) >> 1) + k, c, fg))
     return scene
   }
-  const focusOf = (g: Graph) => (selected !== null && g.files[selected] ? selected : nowNode(g)?.path ?? null) // a selection that left the graph falls back to the now node
-  const focus = focusOf(graph), places = place(plan, layout, columns, rows, focusOf(plan))
+  const focus = selected !== null && graph.files[selected] ? selected : nowNode(graph)?.path ?? null // a selection that left the graph falls back to the now node
+  const places = place(plan, layout, columns, rows, nowNode(plan)?.path ?? null) // whatever is selected: that moves no box (F10-AC8)
   const { placed, frames } = graph === plan ? places : inPlaces(places, graph)
 
   // What a line goes around: the cells of boxes and tags, and less so the frames' sides (a line crosses a side, never runs along one).

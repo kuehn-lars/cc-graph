@@ -9,6 +9,8 @@ export type Key = { key: string; hotkey: string; label: string; press: () => Pro
 export const KEY_GAP = 2
 const HOTKEY_COLUMNS = 3 // a plain Button draws "x: " before its label
 
+/** A label in at most `columns`, "x: " before it included. */
+const cutLabel = (label: string, columns: number) => cutSegs([{ text: label }], columns - HOTKEY_COLUMNS).map(s => s.text).join('')
 const pill = (k: Pick<Key, 'label' | 'isOn'>) => (k.isOn ? ` ${k.label} ` : k.label)
 
 /** The keys in their order, as many to a row as `columns` hold; a label wider than the pane is cut. The first row has `taken` columns less, for what stands before its keys. */
@@ -17,7 +19,7 @@ export function keyRows(keys: Key[], columns: number, taken = 0): Key[][] {
   let room = columns - taken
   for (const k of keys) {
     const isOn = k.isOn && HOTKEY_COLUMNS + cols(pill(k)) <= columns
-    const label = cutSegs([{ text: k.label }], columns - HOTKEY_COLUMNS).map(s => s.text).join('')
+    const label = cutLabel(k.label, columns)
     const width = HOTKEY_COLUMNS + cols(isOn ? pill(k) : label), before = KEY_GAP + (k.isApart ? 1 + KEY_GAP : 0)
     const fits = rows.length > 0 && room >= before + width
     if (fits) room -= before + width
@@ -26,6 +28,9 @@ export function keyRows(keys: Key[], columns: number, taken = 0): Key[][] {
   }
   return rows
 }
+
+/** The keys with their labels cut so that at least two stand in a row of `columns`: for a place too low for the whole ones. */
+export const inPairs = (keys: Key[], columns: number) => keys.map(k => ({ ...k, label: cutLabel(k.label, (columns - KEY_GAP) >> 1) }))
 
 /** `isAwake` false: the pane doesn't have the keyboard, so no key works and all are dimmed. */
 export const buttons = ({ Button, Text }: Pick<Elements['terminal'], 'Button' | 'Text'>, row: Key[], isAwake = true) =>

@@ -3,6 +3,7 @@ import type { Elements } from 'claude-code'
 import type { Fill, Graph, Layout, MemoryNote } from '../../types'
 import { fileName } from '../layout/seed'
 import type { View } from '../model/timeline'
+import { cardOver, renderCard, type Facts } from './card'
 import { encode, paint } from './cells'
 import { KEY_GAP, buttons, keyRows, type Key } from './keys'
 import { legendLines } from './legend'
@@ -32,7 +33,7 @@ const MAX_ROWS = 256
 /** The rows the raster gets, and what is drawn under it. */
 export type Room = { rows: number; hasPicks: boolean; hasLegend: boolean }
 
-/** How the graph view shares `bodyRows`, less `above`, the rows of the header (F13) and the card (F11): in a short pane the raster comes first. Below `MIN_ROWS` the list is drawn. */
+/** How the graph view shares `bodyRows`, less `above`, the rows of the header (F13): in a short pane the raster comes first. Below `MIN_ROWS` the list is drawn. */
 export function graphRoom(bodyRows: number, above: number, notes: string[], hasFiles: boolean): Room {
   const left = bodyRows - above - METER_ROWS - NOW_ROWS - Math.min(notes.length, FOOTER_NOTES)
   const hasPicks = hasFiles && left - PICK_ROWS >= PICKS_FROM, picks = hasPicks ? PICK_ROWS : 0
@@ -73,15 +74,21 @@ function nowSegs(graph: Graph, columns: number, selected: string | null): Seg[] 
   ]
 }
 
-type Drawn = { view: View; layout: Layout; memory: MemoryNote[]; fill: Fill | null; notes: string[]; columns: number; margin: number; room: Room; selected: string | null; picks: Key[]; showBlind: boolean; isAwake: boolean }
+type Drawn = { view: View; layout: Layout; memory: MemoryNote[]; fill: Fill | null; notes: string[]; columns: number; margin: number; room: Room; selected: string | null; picks: Key[]; card: Facts | null; showBlind: boolean; isAwake: boolean }
 
 /** `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
-export function renderGraph(table: Table, { view, layout, memory, fill, notes, columns, margin, room, selected, picks, showBlind, isAwake }: Drawn) {
+export function renderGraph(table: Table, { view, layout, memory, fill, notes, columns, margin, room, selected, picks, card, showBlind, isAwake }: Drawn) {
   const { Box, Text, Raster } = table, width = graphColumns(columns + 2 * margin), { graph } = view
+  const scene = paint(view, layout, width, room.rows, selected, picks.map(k => k.key))
+  const cells = card && scene.boxes.get(card.file.path), rowOf = (cell: number) => Math.floor(cell / width)
+  const over = card && cardOver(card, cells ? { top: rowOf(cells[0]!), bottom: rowOf(cells.at(-1)!) } : null, { columns: width, rows: room.rows, margin })
   return (
     <Box flexDirection="column">
       <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>
-      <Raster key="graph" columns={width} rows={room.rows} cells={encode(paint(view, layout, width, room.rows, selected, picks.map(k => k.key)).cells)} />
+      <Box key="stage" flexDirection="column">
+        <Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} />
+        {over && renderCard(table, over.card, isAwake, over.spot)}
+      </Box>
       <Box key="below" flexDirection="column" paddingX={margin}>
         {segLine(table, 'now', nowSegs(graph, columns, selected), columns)}
         {room.hasPicks && <Box key="picks" gap={KEY_GAP}>{picks.length ? buttons(table, picks, isAwake) : <Text> </Text>}</Box>}
