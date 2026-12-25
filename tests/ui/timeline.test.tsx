@@ -1,3 +1,5 @@
+import session from '../../fixtures/sessions/reference'
+import fileUnchanged from '../../fixtures/tool-results/file-unchanged'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import { complete, engine, replayTurns, start, turn, written, writes } from '../events/kit'
@@ -38,10 +40,14 @@ test('F13-AC5 in the graph too', async ($, on) => {
   expect(await drawn()).not.toContain(' login.test.ts')
 })
 
-/** A session in a mounted pane whose turns each read one file, `src/<its number>.ts`, with the recorded Read of login.ts (DERIVED); the last of `turns` turns stays open when `isOpen`. `goOn` adds turns that end. */
+const MOVED = ' · live has moved on'
+const compaction = session.events.find(e => e.event === 'session.compact')!
+
+/** A session in a mounted pane whose turns each read one file, `src/<its number>.ts`, with the recorded Read of login.ts (DERIVED); the last of `turns` turns stays open when `isOpen`. `goOn` adds turns that end. A compaction is answered as recorded. */
 async function turnsOf($: any, on: any, turns: number, isOpen = false) {
   const clock = mock.clock(on)
-  engine(on, readWhole)
+  const answer = engine(on, readWhole)
+  on('session.compact', () => compaction.result as any)
   on('command.register', (_$: any, e: any) => ({ value: { command: e.name } }))
   await start($)
   let n = 0
@@ -54,7 +60,7 @@ async function turnsOf($: any, on: any, turns: number, isOpen = false) {
   const goOn = async (more: number) => { for (let i = 0; i < more; i++) await one(true) }
   await goOn(turns - 1)
   await one(!isOpen)
-  return { clock, goOn, pane: await mount($, 'terminal') }
+  return { answer, clock, goOn, pane: await mount($, 'terminal') }
 }
 
 test('F13-AC4 NFR-A2 0 after scrubbing back sets viewTurn to null and shows the live graph', async ($, on) => {
@@ -118,21 +124,26 @@ for (const [turns, words] of [[50, 'turn 1 of 50'], [51, 'turn 2 of 51 · earlie
   })
 
 test('F13 when the turn shown is folded away, the oldest kept one is shown with "earliest kept", and p and n step from there', { timeoutMs: 60_000 }, async ($, on) => {
-  const { goOn, pane } = await turnsOf($, on, 50)
+  const { goOn, pane } = await turnsOf($, on, 5)
+  await $.session.compact(compaction.input as any) // counts for turn 5
+  await goOn(45)
   await presses(pane, 'p', 48)
   expect(await turnShown(pane)).toBe('turn 2 of 50')
   await goOn(1) // turn 1 is folded away, and the one shown is the oldest now
-  expect(await turnShown(pane)).toBe('turn 2 of 51 · earliest kept')
+  expect(await turnShown(pane)).toBe(`turn 2 of 51 · earliest kept${MOVED}`)
   await goOn(3)
-  expect(await turnShown(pane)).toBe('turn 5 of 54 · earliest kept')
+  expect(await turnShown(pane)).toBe(`turn 5 of 54 · compacted · earliest kept${MOVED}`)
   expect(await filesRead(pane)).toEqual(upTo(5))
-  await press(pane, 'p')
-  expect(await turnShown(pane)).toBe('turn 5 of 54 · earliest kept')
+  await press(pane, 'p') // still away from live: the note counts from when the person left it
+  expect(await turnShown(pane)).toBe(`turn 5 of 54 · compacted · earliest kept${MOVED}`)
   await goOn(2)
-  expect(await turnShown(pane)).toBe('turn 7 of 56 · earliest kept')
+  expect(await turnShown(pane)).toBe(`turn 7 of 56 · earliest kept${MOVED}`)
   await press(pane, 'n')
-  expect(await turnShown(pane)).toBe('turn 8 of 56')
+  expect(await turnShown(pane)).toBe(`turn 8 of 56${MOVED}`)
   expect(await filesRead(pane)).toEqual(upTo(8))
+  await press(pane, '0')
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe('turn 55 of 56')
 })
 
 test('F13 a press writes viewTurn and nothing else', async ($, on) => {
@@ -208,3 +219,96 @@ for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as con
       expect(drawn).toEqual(['list', 'graph'])
     }
   })
+
+const read = ($: any, path: string) => $.tool.call({ tool: 'Read', file_path: `/w/${path}` })
+
+for (const view of ['l', 'g'])
+  test(`F13-AC3 while scrubbed back a tool call updates the live graph, and the ${view === 'l' ? 'list' : 'graph'} stays at its turn and says "live has moved on"`, async ($, on) => {
+    const { clock, pane } = await turnsOf($, on, 3, true)
+    await press(pane, view)
+    await press(pane, 'p')
+    expect(await turnShown(pane)).toBe('turn 2 of 3')
+    await read($, 'src/new.ts')
+    await clock.advance(100)
+    expect(Object.keys(written.graph.files)).toContain('src/new.ts')
+    expect(written.viewTurn).toBe(2)
+    expect(await turnShown(pane)).toBe(`turn 2 of 3${MOVED}`)
+    const raster = await pane.find({ type: 'Raster' })
+    const drawn = raster ? lines(decode(raster), 64).join('\n') : (await rowButtons(pane)).map((b: any) => b.key).join('\n')
+    expect(!!raster).toBe(view === 'g')
+    expect(drawn).toContain('2.ts')
+    expect(drawn).not.toContain('new.ts')
+    expect(drawn).not.toContain('3.ts')
+  })
+
+test('F13 scrubbing back in the middle of a turn that already read a file, and further back, says nothing of live: nothing is new since', async ($, on) => {
+  const { clock, pane } = await turnsOf($, on, 3, true)
+  await press(pane, 'p')
+  await press(pane, 'p')
+  await clock.advance(100)
+  expect(await turnShown(pane)).toBe('turn 1 of 3')
+})
+
+test('F13 what leaves the live graph as it is has not moved it on: a file_unchanged Read, the end of the turn and the start of the next', async ($, on) => {
+  const { answer, clock, pane } = await turnsOf($, on, 3, true)
+  await press(pane, 'p')
+  answer.result = fileUnchanged.result
+  await read($, 'src/3.ts')
+  await complete($)
+  await turn($, 't4')
+  await clock.advance(100)
+  expect(await turnShown(pane)).toBe('turn 2 of 4')
+})
+
+test('F13 a compaction alone moves live on, and the note is still there after the turn completes and further back', async ($, on) => {
+  const { clock, pane } = await turnsOf($, on, 3, true)
+  await press(pane, 'p')
+  await $.session.compact(compaction.input as any)
+  await clock.advance(100)
+  expect(await turnShown(pane)).toBe(`turn 2 of 3${MOVED}`)
+  await complete($)
+  await clock.advance(100)
+  expect(written.timeline.snapshots).toHaveLength(3)
+  expect(await turnShown(pane)).toBe(`turn 2 of 3${MOVED}`)
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe(`turn 1 of 3${MOVED}`)
+})
+
+test('F13 0 shows the new work without the note, and scrubbing back again starts afresh', async ($, on) => {
+  const { clock, pane } = await turnsOf($, on, 3, true)
+  await press(pane, 'p')
+  await read($, 'src/new.ts')
+  await clock.advance(100)
+  expect(await turnShown(pane)).toBe(`turn 2 of 3${MOVED}`)
+  await press(pane, '0')
+  expect(await turnShown(pane)).toBe('live')
+  expect((await rowButtons(pane)).map((b: any) => b.key)).toContain('src/new.ts')
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe('turn 2 of 3')
+  await read($, 'src/newer.ts')
+  await clock.advance(100)
+  expect(await turnShown(pane)).toBe(`turn 2 of 3${MOVED}`)
+  await press(pane, 'n') // the other way back to live
+  expect(await turnShown(pane)).toBe('live')
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe('turn 2 of 3')
+})
+
+// A reload puts a new copy of the module in place, which knows nothing of the press; `$.state` outlives it.
+test('F13 NFR-R6 a hot reload while scrubbed back keeps the turn shown, and the note starts afresh: it is there from the next change on', async ($, on) => {
+  const clock = mock.clock(on)
+  ui(on)
+  on('tool.call', () => ({ ref: 0, result: readWhole.result, text: '' }) as any)
+  const old = node('src/1.ts', 1)
+  // What the old copy left, each key until the new one writes it.
+  const values: Record<string, unknown> = { turn: 2, viewTurn: 1, timeline: { base: graphOf([old]), snapshots: [] }, graph: graphOf([old, node('src/2.ts', 2, { firstTurn: 2 })]) }
+  seedState(on, values)
+  on('state.set', (_$: any, e: any, next: any) => (delete values[e.key], next(e)))
+  await start($)
+  const pane = await mount($, 'terminal')
+  expect(await turnShown(pane)).toBe('turn 1 of 2')
+  await read($, 'src/new.ts')
+  await clock.advance(100)
+  expect(await turnShown(pane)).toBe(`turn 1 of 2${MOVED}`)
+  expect((await rowButtons(pane)).map((b: any) => b.key)).toEqual(['src/1.ts'])
+})

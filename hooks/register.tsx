@@ -1,5 +1,5 @@
 import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
-import type { FileNode } from '../types'
+import type { FileNode, Graph } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
@@ -9,7 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
-import { back, emptyTimeline, forward, graphAt, isEarliestKept, turnShown, withSnapshot } from './model/timeline'
+import { back, emptyTimeline, forward, graphAt, hasChanged, isEarliestKept, turnShown, withSnapshot } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -68,9 +68,13 @@ const resetState = async ($: StateDollar) => {
   searched.clear()
 }
 
+// F13: the live graph as it was when the person last left it for an earlier turn. Kept here, because a press may write only `viewTurn`.
+let liveWhenLeft: Graph | null = null
+
 /** F13: `p` (`back`) and `n` (`forward`) write `viewTurn` alone; Claude's work keeps landing in the live graph. */
 async function step($: StateDollar, to: typeof back) {
   const timeline = await readTimeline($), turn = (await read($, TURN)) ?? 0
+  if ((await readViewTurn($)) === null) liveWhenLeft = await readGraph($)
   await update($, VIEW_TURN, viewTurn => to(timeline, turnShown(timeline, viewTurn ?? null), turn))
 }
 
@@ -188,11 +192,11 @@ function queuePulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, 
       if (!size) return
       const mine = ++pulses
       const step = async (i: number): Promise<void> => {
-        if (pulses !== mine) return
-        await $.ui.blit({
-          requestId: PANE, key: 'graph', ...size,
-          cells: frame(await readGraph($), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, paths, i),
-        }).catch(() => ({}))
+        const cells = frame(await readGraph($), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, paths, i)
+        // F13: the frame shows the live graph, so it may not land on an earlier turn. Asked last: `p` may be pressed, and the pane drawn, while the frame is being made.
+        const isLive = (await readViewTurn($)) === null
+        if (!isLive || pulses !== mine) return
+        await $.ui.blit({ requestId: PANE, key: 'graph', ...size, cells }).catch(() => ({}))
         if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => step(i + 1))
       }
       await step(0)
@@ -210,6 +214,7 @@ async function refreshMemory($: Pick<CoreEngineInterface, 'state' | 'session'>) 
 const readMemory = async ($: StateDollar) => (await read($, MEMORY)) ?? []
 const readLayout = async ($: StateDollar) => (await read($, LAYOUT)) ?? {}
 const readTimeline = async ($: StateDollar) => (await read($, TIMELINE)) ?? emptyTimeline
+const readViewTurn = async ($: StateDollar) => (await read($, VIEW_TURN)) ?? null
 const readFill = async ($: StateDollar) => (await read($, FILL)) ?? null
 
 // I4: the working directory is kept here; the state contract has no key for it. A reload refills it (session.start fires again).
@@ -422,6 +427,8 @@ export const register: Register = (on, options) => {
     cwd = out.cwd
     // F11: a reload while an answer was on its way leaves `why` pending, and no press in this copy waits for it.
     if (!asking && (await read($, WHY))?.pending) await update($, WHY, now => (!asking && now?.pending ? stoppedWhy(now.path) : now ?? null))
+    // F13: a reload while an earlier turn is shown: this copy doesn't know what live was when the person left it, so it counts from here.
+    if (!liveWhenLeft && (await readViewTurn($)) !== null) liveWhenLeft = await readGraph($)
     // F05-R5: state outlives the reload that switched capture off, so what it held goes; each key written only if it holds something.
     if (!captureThinking) {
       if ((await read($, THINKING))?.length) await update($, THINKING, () => [])
@@ -583,7 +590,7 @@ export const register: Register = (on, options) => {
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
     const header = {
-      shown, isEarliest: shown !== null && isEarliestKept(timeline, shown), turn, live, columns: e.props.bodyColumns,
+      shown, turn, live, isEarliest: shown !== null && isEarliestKept(timeline, shown), hasMovedOn: shown !== null && liveWhenLeft !== null && hasChanged(liveWhenLeft, live), columns: e.props.bodyColumns,
       keys: [
         { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
         { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
