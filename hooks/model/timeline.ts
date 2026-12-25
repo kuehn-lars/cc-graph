@@ -52,11 +52,25 @@ export const graphAt = (t: Timeline, turn = Infinity): Graph => t.snapshots.filt
 
 const KEPT = 50
 
-/** `turn` is over and left `graph`: its snapshot is what changed since the one before. What is older than the newest 50 is folded into the base, oldest first, so replay stays exact. */
-export function withSnapshot(t: Timeline, turn: number, at: number, graph: Graph): Timeline {
-  const all = [...t.snapshots, { turn, at, diff: diffOf(graphAt(t), graph) }]
+/** What a turn left when it ended. */
+export type Ended = { turn: number; at: number; graph: Graph }
+
+/**
+ * The timeline with `ended`, in place of the snapshot its turn has already. The turns after it keep the graphs they left, so their diffs are taken anew.
+ * What is older than the newest 50 is folded into the base, oldest first, so replay stays exact.
+ */
+export function withSnapshot(t: Timeline, ended: Ended): Timeline {
+  const all = t.snapshots.filter(s => s.turn < ended.turn)
+  let before = graphAt({ ...t, snapshots: all })
+  for (const { turn, at, graph } of [ended, ...t.snapshots.filter(s => s.turn > ended.turn).map(s => ({ ...s, graph: graphAt(t, s.turn) }))]) {
+    all.push({ turn, at, diff: diffOf(before, graph) })
+    before = graph
+  }
   return { base: all.slice(0, -KEPT).reduce((g, s) => applied(g, s.diff), t.base), snapshots: all.slice(-KEPT) }
 }
+
+/** The timeline after what these turns left has changed. One without a snapshot yet gets it from the end of its turn. */
+export const amended = (t: Timeline, ended: Ended[]): Timeline => ended.reduce((t, e) => (t.snapshots.some(s => s.turn === e.turn) ? withSnapshot(t, e) : t), t)
 
 /** The turn the pane shows for `viewTurn` (null: live): that one, or the oldest kept once it was folded away. `p` and `n` step from it. */
 export const turnShown = (t: Timeline, viewTurn: number | null): number | null => viewTurn === null ? null : Math.max(viewTurn, t.snapshots[0]?.turn ?? 0)

@@ -10,6 +10,8 @@ import { complete, engine, replayTurns, replayed, start, turn, written } from '.
 
 const timeline = (): Timeline => written.timeline
 const turns = () => timeline().snapshots.map(s => s.turn)
+/** The graph as of the end of `turn`, what `p` shows. */
+const asOf = (turn: number) => replayed({ ...timeline(), snapshots: timeline().snapshots.filter(s => s.turn <= turn) })
 
 /** F13-AC1: the snapshots over the base give `live` exactly, the order of its files included, which `toEqual` doesn't see. */
 function expectExact(live: Graph = written.graph) {
@@ -32,6 +34,9 @@ const edit = reference.events.find(e => e.event === 'tool.call' && e.step === 8)
 /** The Edit of login.ts the reference session recorded, for the path `/w/src/auth/login.ts`. */
 const EDITED = { ...edit.result, filePath: '/w/src/auth/login.ts' }
 const editLogin = ($: any) => $.tool.call({ tool: 'Edit', file_path: '/w/src/auth/login.ts', old_string: 'a', new_string: 'b' })
+
+/** What a Bash command that prints nothing gives. DERIVED from the type. */
+const BASH = { stdout: '', stderr: '', interrupted: false }
 
 /** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. */
 function git(on: any, status = () => '') {
@@ -61,7 +66,7 @@ test('F13 a blind spot git finds just after an Edit\'s turn has ended is in that
 
 test('F13 a blind spot of a shell command, whose search is queued only once git status has shown the change, is in that turn\'s snapshot too', async ($, on) => {
   const clock = mock.clock(on)
-  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: { stdout: '', stderr: '', interrupted: false } })
+  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH })
   let status = ''
   git(on, () => status)
   await start($); await clock.advance(50)
@@ -76,6 +81,194 @@ test('F13 a blind spot of a shell command, whose search is queued only once git 
   expectExact()
 })
 
+const LOGIN_CHANGED = ' M src/auth/login.ts\0'
+
+/** Turn 1 has run a `sed -i` on login.ts and ended, and the mocked clock stands still, so `git` has not been asked yet. `git status` shows the change from then on, or what `next` holds; `answer` is what the tools give next. */
+async function endedBeforeGit($: any, on: any) {
+  const clock = mock.clock(on)
+  const answer: any = engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH })
+  let status = ''
+  const next: string[] = [] // what the next calls of `git status` print, one each
+  git(on, () => (status = next.shift() ?? status))
+  await start($); await clock.advance(50)
+  await turn($); await clock.advance(50)
+  answer.result = readWhole.result
+  await $.tool.call({ tool: 'Read', file_path: '/w/src/a.ts' })
+  status = LOGIN_CHANGED
+  answer.result = BASH
+  await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/verify/verifyUser/' src/auth/login.ts" })
+  await complete($)
+  answer.result = readWhole.result
+  return { clock, answer, next }
+}
+/** Turn 1 holds what `git` found for it, by its own number, and nothing that came after it. */
+function expectFirstTurnAlone() {
+  expect(asOf(1).files['src/auth/login.ts']).toMatchObject({ change: 'edited', firstTurn: 1, lastTurn: 1 })
+  expect(asOf(1).files['src/api/users.ts']).toMatchObject({ state: 'ghost' })
+  expect(asOf(1).files['src/a.ts']).toMatchObject({ state: 'read' })
+  expect(asOf(1).files['src/b.ts']).toBeUndefined()
+}
+
+test('F13 what the next turn reads before git has answered for a command is not in the turn that ended, and the command\'s change is', async ($, on) => {
+  const { clock } = await endedBeforeGit($, on)
+  await turn($, 't2')
+  await $.tool.call({ tool: 'Read', file_path: '/w/src/b.ts' })
+  await clock.advance(100)
+  expectFirstTurnAlone()
+  await complete($); await clock.advance(100)
+  expect(turns()).toEqual([1, 2])
+  expect(asOf(2).files['src/b.ts']).toMatchObject({ firstTurn: 2 })
+  expectExact()
+})
+
+test('F13 a file the next prompt mentions before the queue has run is not in the turn that ended', async ($, on) => {
+  on('prompt.mention', () => ({ type: 'file' })) // DERIVED: no recording, the type
+  const { clock } = await endedBeforeGit($, on)
+  await $.prompt.mention({ mention: 'src/b.ts', path: '/w/src/b.ts' })
+  await turn($, 't2'); await clock.advance(100)
+  expectFirstTurnAlone()
+  await complete($); await clock.advance(100)
+  expect(Object.keys(asOf(2).files)).toContain('src/b.ts')
+  expectExact()
+})
+
+test('F13 a compaction before the queue has run hollows the files in the next turn, not in the one that ended', async ($, on) => {
+  const compaction = reference.events.find(e => e.event === 'session.compact')!
+  on('session.compact', () => compaction.result as any)
+  const { clock } = await endedBeforeGit($, on)
+  await $.session.compact(compaction.input as any)
+  await clock.advance(100)
+  expectFirstTurnAlone()
+  await turn($, 't2')
+  await complete($); await clock.advance(100)
+  expect(asOf(2).files['src/a.ts']).toMatchObject({ state: 'compacted' })
+  expectExact()
+})
+
+test('F13 while the git work of a turn waits, the next turn ends too: both hold the change, each by its own number, and what the second turn\'s own command did is in the second alone', async ($, on) => {
+  const { clock, answer, next } = await endedBeforeGit($, on)
+  await turn($, 't2')
+  await $.tool.call({ tool: 'Read', file_path: '/w/src/b.ts' })
+  // `git status` for turn 1's command, at the start of turn 2, and for turn 2's command.
+  next.push(LOGIN_CHANGED, LOGIN_CHANGED, `${LOGIN_CHANGED} M src/c.ts\0`)
+  answer.result = BASH
+  await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/a/b/' src/c.ts" })
+  await complete($)
+  expect(turns()).toEqual([1, 2])
+  await clock.advance(100)
+  expect(turns()).toEqual([1, 2])
+  expectFirstTurnAlone()
+  expect(asOf(1).files['src/c.ts']).toBeUndefined()
+  expect(asOf(2).files['src/auth/login.ts']).toMatchObject({ change: 'edited', firstTurn: 2, lastTurn: 2 })
+  expect(asOf(2).files['src/c.ts']).toMatchObject({ change: 'edited', firstTurn: 2 })
+  expectExact()
+})
+
+test('F13 a turn whose end a hook beneath holds up has its own number, time and files, though the next turn has started and git has answered meanwhile', async ($, on) => {
+  const clock = mock.clock(on)
+  let release = () => {}
+  const held = new Promise<void>(done => { release = done })
+  const answer: any = engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH }, () => held)
+  let status = ''
+  git(on, () => status)
+  await start($); await clock.advance(50)
+  await turn($); await clock.advance(50)
+  status = LOGIN_CHANGED
+  await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/verify/verifyUser/' src/auth/login.ts" })
+  const at = clock.now()
+  const end = complete($)
+  await turn($, 't2')
+  answer.result = readWhole.result
+  await $.tool.call({ tool: 'Read', file_path: '/w/src/b.ts' })
+  await clock.advance(1000)
+  expect(written.timeline).toBeUndefined() // nothing is written before the hooks beneath are through
+  release()
+  await end
+  expect(timeline().snapshots.map(s => [s.turn, s.at])).toEqual([[1, at]])
+  expect(asOf(1).files['src/auth/login.ts']).toMatchObject({ change: 'edited', lastTurn: 1 })
+  expect(asOf(1).files['src/b.ts']).toBeUndefined()
+})
+
+for (const source of ['clear', 'resume', 'fork'] as const)
+  test(`F13 git work still queued at source ${source} changes nothing in the new conversation, neither its graph nor its first turn`, async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const { clock } = await endedBeforeGit($, on)
+    await $.classic.SessionStart({ source })
+    await turn($, 't2')
+    await $.tool.call({ tool: 'Read', file_path: '/w/src/b.ts' })
+    await complete($)
+    await clock.advance(100)
+    expect(turns()).toEqual([1])
+    expect(Object.keys(written.graph.files)).toContain('src/b.ts')
+    expect(Object.keys(written.graph.files)).not.toContain('src/auth/login.ts')
+    expectExact()
+  })
+
+const pause = (ms: number) => new Promise(done => (globalThis as any).setTimeout(done, ms)) // real time: the mocked clock doesn't wait for a job that is held up
+
+// The change lands while the turn's end reads the graph, or the turn ends right after the change was written. Each side is held up for the other, but not for long: they may wait for each other.
+for (const [held, wrong] of [['graph', 'missed'], ['notes', 'counted twice']] as const)
+  test(`F13 a change git finds at the very moment the turn ends is in its snapshot once, and not ${wrong}`, async ($, on) => {
+    const clock = mock.clock(on)
+    engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: BASH })
+    let armed = false, end: Promise<unknown> | undefined, drained: Promise<unknown> | undefined
+    on('state.get', async (_$, e, next) => {
+      const out = await next(e)
+      if (!armed || e.key !== held) return out
+      armed = false
+      // `graph`: read by the end of the turn, before the change. `notes`: read by the job, after the change.
+      if (held === 'graph') drained = clock.advance(100)
+      else end = complete($)
+      await pause(30)
+      return out
+    })
+    let status = ''
+    git(on, () => status)
+    await start($); await clock.advance(50)
+    await turn($); await clock.advance(50)
+    status = LOGIN_CHANGED
+    await $.tool.call({ tool: 'Bash', command: 'npm run fix' }) // it doesn't name the file, so the same change counted again touches it again
+    armed = true
+    if (held === 'graph') end = complete($)
+    else drained = clock.advance(100)
+    await pause(100)
+    await end; await drained
+    expect(armed).toBe(false)
+    expect(Object.keys(written.graph.files)).toContain('src/auth/login.ts')
+    expect(asOf(1)).toEqual(written.graph)
+  })
+
+test('F13 a change that is landing while /clear runs is not in the new conversation\'s graph', async ($, on) => {
+  on('classic.SessionStart', () => ({}))
+  let armed = false, cleared: Promise<unknown> | undefined
+  on('state.get', async (_$, e, next) => {
+    const out = await next(e)
+    if (!armed || e.key !== 'turn') return out
+    armed = false // the job has read the turn number, and is about to write the graph
+    cleared = $.classic.SessionStart({ source: 'clear' })
+    await pause(30)
+    return out
+  })
+  const { clock } = await endedBeforeGit($, on)
+  armed = true
+  await clock.advance(100)
+  await pause(100)
+  await cleared
+  expect(armed).toBe(false)
+  expect(written.graph.files).toEqual({})
+  expect(timeline().snapshots).toEqual([])
+})
+
+test('F13 a command from before /clear doesn\'t keep git from searching for the importers of the same file afterwards', async ($, on) => {
+  on('classic.SessionStart', () => ({}))
+  const { clock, answer } = await endedBeforeGit($, on)
+  await $.classic.SessionStart({ source: 'clear' })
+  await turn($, 't2'); await clock.advance(100)
+  answer.result = EDITED
+  await editLogin($); await clock.advance(100)
+  expect(written.graph.files['src/api/users.ts']).toMatchObject({ state: 'ghost' })
+})
+
 /** A session in /w whose every `tool.call` is answered with the recorded Read of login.ts, whatever path it names (DERIVED); `read` reads `src/<name>`. */
 async function reads($: any, on: any) {
   const clock = mock.clock(on)
@@ -87,16 +280,14 @@ async function reads($: any, on: any) {
   return { clock, read: (name: string, over: object = {}) => $.tool.call({ tool: 'Read', file_path: `/w/src/${name}`, ...over }) }
 }
 
-test('F13 a snapshot still queued when the next turn starts belongs to the turn that ended, at the time it ended', async ($, on) => {
+test('F13 a turn\'s snapshot is there as soon as the turn has ended, with the time it did', async ($, on) => {
   const { clock, read } = await reads($, on)
   await turn($)
   await read('a.ts')
   await clock.advance(1000)
-  const ended = clock.now()
   await complete($)
-  await turn($, 't2')
-  await clock.advance(1000)
-  expect(timeline().snapshots.map(s => [s.turn, s.at])).toEqual([[1, ended]])
+  expect(timeline().snapshots.map(s => [s.turn, s.at])).toEqual([[1, clock.now()]])
+  expect(asOf(1)).toEqual(written.graph)
 })
 
 test('F13 a subagent\'s turn.complete takes no snapshot; what it read is in the main loop\'s next', async ($, on) => {
@@ -182,7 +373,7 @@ test('F13-AC1 an edge that turns blind, is no longer, and turns blind again repl
   })
   await inATurn('t2', () => {
     status = ''
-    answer.result = { stdout: '', stderr: '', interrupted: false }
+    answer.result = BASH
     return $.tool.call({ tool: 'Bash', command: 'git checkout -- src/auth/login.ts' })
   })
   await inATurn('t3', () => {
@@ -197,7 +388,7 @@ test('F13-AC1 an edge that turns blind, is no longer, and turns blind again repl
 })
 
 for (const source of ['clear', 'resume', 'fork'] as const)
-  test(`F13 source ${source} empties the timeline, and a snapshot still queued does not bring the old one back`, async ($, on) => {
+  test(`F13 source ${source} empties the timeline, also of a turn that has only just ended`, async ($, on) => {
     const { clock, read } = await reads($, on)
     await turn($)
     await read('a.ts')

@@ -92,6 +92,18 @@ test('F13 in the middle of a turn, p shows the one before it', async ($, on) => 
   expect(await turnShown(pane)).toBe('live')
 })
 
+test('F13 p shows the turn that has just ended, also before the queue has run', async ($, on) => {
+  const { pane } = await turnsOf($, on, 1)
+  for (const id of ['t2', 't3']) {
+    await turn($, id)
+    await $.tool.call({ tool: 'Read', file_path: `/w/src/${id}.ts` })
+    if (id === 't2') await complete($)
+  }
+  await press(pane, 'p')
+  expect(await turnShown(pane)).toBe('turn 2 of 3')
+  expect((await rowButtons(pane)).map((b: any) => b.key)).toContain('src/t2.ts')
+})
+
 test('F13 with no earlier turn p changes nothing', async ($, on) => {
   const { pane } = await turnsOf($, on, 1)
   await press(pane, 'p')

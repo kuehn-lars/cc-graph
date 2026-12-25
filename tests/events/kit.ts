@@ -5,12 +5,12 @@ import type { FileNode, Graph, Timeline } from '../../types'
 
 export type Fixture = { tool: string; tool_use_id: string; input: any; result: any }
 
-/** The test's bottom hooks: cwd `/w`, turns echo their id, and each `tool.call` answers with `fixture.result`. */
-export function engine(on: On, fixture: Fixture) {
+/** The test's bottom hooks: cwd `/w`, turns echo their id, and each `tool.call` answers with `fixture.result`. A `turn.complete` is answered once `beforeEnd` is through. */
+export function engine(on: On, fixture: Fixture, beforeEnd: () => Promise<unknown> = async () => {}) {
   const answer = { ref: 0, result: fixture.result, text: '' }
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
-  on('turn.complete', () => ended)
+  on('turn.complete', async () => (await beforeEnd(), ended))
   on('tool.call', (_$, e) => (toolIds.push(e.tool_use_id), answer))
   observe(on)
   return answer
