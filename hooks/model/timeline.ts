@@ -54,6 +54,9 @@ export const graphAt = (t: Timeline, turn = Infinity): Graph => t.snapshots.filt
 export const withSnapshot = (t: Timeline, turn: number, at: number, graph: Graph): Timeline =>
   ({ ...t, snapshots: [...t.snapshots, { turn, at, diff: diffOf(graphAt(t), graph) }] })
 
+/** Whether the live graph changed since it was `left`. Its `seq` doesn't tell: a compaction, a new ghost and an edge that turns blind leave that as it is. */
+export const hasChanged = (left: Graph, live: Graph) => JSON.stringify(left) !== JSON.stringify(live)
+
 /** What `p` shows after `shown` (null: live): the turn kept before it, at live the one before `turn`, the current one. */
 export const back = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.findLast(s => s.turn < (shown ?? turn))?.turn ?? shown
 
