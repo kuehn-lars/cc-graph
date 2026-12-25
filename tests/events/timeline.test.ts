@@ -238,6 +238,33 @@ for (const [held, wrong] of [['graph', 'missed'], ['notes', 'counted twice']] as
     expect(asOf(1)).toEqual(written.graph)
   })
 
+test('F13 a change git finds while the snapshot is being written is in it too', async ($, on) => {
+  const clock = mock.clock(on)
+  engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: SILENT })
+  let armed = false, drained: Promise<unknown> | undefined
+  on('state.set', { key: 'timeline' }, async (_$, e, next) => {
+    if (armed) {
+      armed = false
+      drained = clock.advance(100) // the job finds the change while the write is on its way
+      await pause(30)
+    }
+    return next(e)
+  })
+  let status = ''
+  git(on, () => status)
+  await start($); await clock.advance(50)
+  await turn($); await clock.advance(50)
+  status = LOGIN_CHANGED
+  await $.tool.call({ tool: 'Bash', command: 'npm run fix' })
+  armed = true
+  await complete($)
+  await pause(100)
+  await drained
+  expect(armed).toBe(false)
+  expect(Object.keys(written.graph.files)).toContain('src/auth/login.ts')
+  expect(asOf(1)).toEqual(written.graph)
+})
+
 test('F13 a change that is landing while /clear runs is not in the new conversation\'s graph', async ($, on) => {
   on('classic.SessionStart', () => ({}))
   let armed = false, cleared: Promise<unknown> | undefined

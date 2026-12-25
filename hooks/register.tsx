@@ -197,7 +197,7 @@ const queueLayout = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>)
 
 // F13: the turns that have ended while work they queued is still waiting. What it finds belongs to them, so it goes into what they left as well.
 let waiting: (Omit<Ended, 'graph'> & { graph: Graph | null })[] = []
-// Reading what a turn leaves, landing what a job found and a reset wait for each other: a find that lands during the read would be missed, or counted twice.
+// Reading what a turn leaves, writing its snapshot, landing what a job found and a reset wait for each other: a find that lands in between would be missed, or counted twice.
 const settle = oneAtATime()
 
 /** F13: what the turn that ends now leaves. Its marker is queued before anything is awaited, so the jobs ahead of the marker are the ones of this turn and of earlier ones. */
@@ -549,7 +549,7 @@ export const register: Register = (on, options) => {
     const mine = resets, ended = await turnEnded($)
     const out = await next(e)
     // Turn 0: a reset came in the middle of the turn.
-    if (ended.turn && resets === mine) await update($, TIMELINE, t => (resets === mine ? withSnapshot(t ?? emptyTimeline, ended) : t ?? emptyTimeline))
+    if (ended.turn && resets === mine) await settle(() => update($, TIMELINE, t => (resets === mine ? withSnapshot(t ?? emptyTimeline, ended) : t ?? emptyTimeline)))
     return out
   }).catch(($, e, next) => next(e))
 
