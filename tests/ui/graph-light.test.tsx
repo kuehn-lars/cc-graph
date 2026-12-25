@@ -39,6 +39,18 @@ test('F09-R27 light runs along a line from the importer to the file it imports, 
   expect(brightest[0]! - brightest.at(-1)!).toBeGreaterThan(8) // from near its lower end to near its upper one
 })
 
+test('F09-R27 a step of the light that is exactly half way rounds up, also up a line of 97 cells', async ($, on) => {
+  const nodes = ['p/a.ts', `q/${'b'.repeat(72)}.ts`, 'r/c.ts'].map((path, i) => node(path, i + 1, { tokens: null }))
+  const { clock, seen } = await drawn($, on, nodes, [[nodes[0]!.path, nodes[1]!.path], [nodes[1]!.path, nodes[2]!.path], [nodes[2]!.path, nodes[0]!.path]], 100, 24)
+  await $.tool.call(read.input as any)
+  await clock.advance(1000)
+  const frames = seen.frames.map(cells => decode({ props: { cells } })), plain = lines(frames.at(-1)!, 100)
+  // From `c` one row up, 44 columns left, 12 rows up, 38 columns right and one row up to `a`: 96 steps.
+  expect([plain[18]![50], plain[17]![6], plain[5]![6], plain[4]![44]]).toEqual(['┼', '╰', '╭', '▲'])
+  // 35 steps from `c`, in frame 3 of 0 to 9: 1 − |35/96 − 1.3 × 3/9| / 0.22 is 5.5 eighths, so 6 of 8 parts from Claude's colour to white. Counted from `c`, floating point makes it 5.
+  expect(frames[3]![17 * 100 + 16]!.fg.toString(16)).toBe('f5ddd5')
+})
+
 test('NFR-P3 each frame of the light over 60 nodes and 120 edges is made in under 50 ms', { timeoutMs: 90_000 }, async ($, on) => {
   const nodes = Array.from({ length: 60 }, (_, i) => node(`src/d${i % 6}/f${i}.ts`, i + 1))
   const edges = Array.from({ length: 120 }, (_, i) => [nodes[i % 60]!.path, nodes[(i * 7 + 1) % 60]!.path] as [string, string])
