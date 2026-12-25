@@ -11,6 +11,7 @@ write path (inside a hook, constant work)
 off the return path (coalesced, one at a time)                         ui.render on Pane 'cc-graph'
   $.clock.after ──▶ $.process.run(git …) ──▶ parse (pure) ──▶ action ──▶ update        │
                 ──▶ layout (pure, seeded) ──────────────────────────────▶ update(layout) │
+                ──▶ the snapshot of a turn that ended (pure) ─────────▶ update(timeline) │
                                                                                    ▼
 read path (inside ui.render, reads only)                         render (pure): state + the element
   $.ui.resolve(e) ──▶ element table ──────────────────────────────▶ table from $.ui.resolve(e) ──▶ tree

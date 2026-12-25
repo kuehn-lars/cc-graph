@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { SURFACES, mount, node, rowButtons, seed, start, ui, writes } from './kit'
+import { SURFACES, height, mount, node, rowButtons, seed, start, ui, writes } from './kit'
 
 /** The file rows: Text elements that begin with a state glyph. */
 const rows = async (pane: any): Promise<string[]> =>
@@ -87,14 +87,11 @@ test('F08-AC3 at bodyColumns 40, no drawn row is wider than 40 columns, its "N: 
 })
 
 for (const bodyColumns of [20, 30, 40]) {
-  test(`F08-R6 at bodyColumns ${bodyColumns} the header (view buttons, "Files", "Nothing read yet.") is not wider than the pane`, async ($, on) => {
+  test(`F08-R6 at bodyColumns ${bodyColumns} the header (its keys, "Files", "Nothing read yet.") is not wider than the pane`, async ($, on) => {
     ui(on)
     await start($)
     const pane = await mount($, 'terminal', bodyColumns)
-    // The two view Buttons share one row, each drawing "l: " / "g: " (3 columns) before its label.
-    const buttons = (await pane.findAll({ type: 'Button' })).filter((b: any) => b.key.startsWith('view-'))
-    expect(buttons).toHaveLength(2)
-    expect(buttons.reduce((w: number, b: any) => w + cols(b.text) + 3, 0)).toBeLessThanOrEqual(bodyColumns)
+    height(await pane.find({ key: 'header' }), bodyColumns) // fails on a row of keys wider than the pane
     for (const t of await drawn(pane)) expect(cols(t)).toBeLessThanOrEqual(bodyColumns)
   })
 }

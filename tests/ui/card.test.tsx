@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { Edge, FileNode, ThinkingNote } from '../../types'
-import { cardRows, graphOf, mount, node, seedState, start, ui, writes } from './kit'
+import { cardRows, cols, graphOf, height, mount, node, seedState, start, ui, writes } from './kit'
 
 const DRAWN = ['terminal', 'desktop'] as const
 
@@ -155,20 +155,6 @@ test('F11-R1 with captureThinking off the card shows no thinking', { options: { 
   expect(rows).toEqual(['src/a.ts', 'in context · ≈100 tokens · 10 lines'])
 })
 
-/** Terminal columns of a string: 2 for CJK, fullwidth and emoji, 1 otherwise. Written apart from the code under test, which knows fewer emoji. */
-const cols = (s: string) => [...s].reduce((w, c) => w + (/[ᄀ-ᅟ⺀-꓏가-힣＀-｠]|\p{Emoji_Presentation}/u.test(c) ? 2 : 1), 0)
-/** The rows a drawn tree takes in a pane `columns` wide: a Text wraps unless it says it is cut, a row Box is as high as its highest child and may not be wider than the pane. */
-function height(el: any, columns: number): number {
-  if (typeof el === 'string') return 1
-  if (el.type === 'Raster') return el.props.rows
-  const text = (x: any): string => (typeof x === 'string' ? x : x.type === 'Button' ? `${x.props.hotkey ? `${x.props.hotkey}: ` : ''}${x.children?.map(text).join('') ?? x.props.label}` : x.children.map(text).join(''))
-  if (el.type !== 'Box') return /^truncate/.test(el.props?.wrap ?? '') ? 1 : Math.max(1, Math.ceil(cols(text(el)) / columns))
-  const rows = el.children.filter(Boolean).map((c: any) => height(c, columns))
-  if (el.props.flexDirection === 'column') return rows.reduce((a: number, b: number) => a + b, 0)
-  expect(el.children.filter(Boolean).reduce((w: number, c: any) => w + cols(text(c)), (el.props.gap ?? 0) * (rows.length - 1))).toBeLessThanOrEqual(columns)
-  return Math.max(...rows)
-}
-
 // Every part at its fullest, with paths, a command and a task longer than a narrow pane, some of them in wide characters. (No folder has one: the graph can't draw its title.)
 const FULL = 'src/some/very/deep/folder/日本語のドキュメント.ts'
 const full = () => {
@@ -188,11 +174,11 @@ for (const columns of [20, 30, 40, 64, 100])
     seedState(on, { view: 'graph', ...full() })
     await start($)
     const pane = await mount($, 'terminal', columns, 60)
-    const card = await pane.find({ key: 'card' })
-    expect((await pane.find({ type: 'Raster' })).props.rows).toBe(60 - 5 - 2 - height(card, columns)) // less the view keys, the meter, the now line, two legend lines, two notes and the card
+    const [header, card] = [await pane.find({ key: 'header' }), await pane.find({ key: 'card' })]
+    expect((await pane.find({ type: 'Raster' })).props.rows).toBe(60 - height(header, columns) - height(card, columns) - 6) // less the meter, the now line, two legend lines and two notes
   })
 
-for (const columns of [48, 64, 100]) // the graph's title row takes 48
+for (const columns of [24, 48, 64, 100])
   test(`F11-R1 at every height of a pane ${columns} columns wide, a full card with the graph fills it exactly, or the list is drawn and says why`, async ($, on) => {
     ui(on)
     seedState(on, { view: 'graph', ...full() })

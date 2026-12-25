@@ -3,7 +3,7 @@ import { replay } from '../events/kit'
 import { decode, mount, node, start, ui, viewLaidOut } from './kit'
 
 const COLUMNS = 64
-const ROWS = 25 // a 30-row pane less the view keys, the meter line, the now line and two legend lines
+const ROWS = 24 // a 30-row pane less the two header rows, the meter line, the now line and two legend lines
 const note = (path: string) => ({ path, type: 'Project', tokens: 10, reason: null })
 // The two legend lines: the Texts made of other Texts that start with a shape's mark, "rings" or "memory".
 const legend = async (pane: any): Promise<string[]> =>

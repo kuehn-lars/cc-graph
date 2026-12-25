@@ -11,8 +11,8 @@ import { cols, cutSegs, tail, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Raster'>
 
-// F09-R11: the view keys and the meter line above the graph, the now line (R18) and two legend lines (R28) under it.
-const HEADER_ROWS = 2
+// The meter line above the graph (F09-R11), the now line (R18) and two legend lines (R28) under it.
+const METER_ROWS = 1
 const NOW_ROWS = 1
 const LEGEND_ROWS = 2
 // F09-R2
@@ -22,8 +22,8 @@ export const TOO_SHORT = 'Graph needs a taller pane'
 const MAX_COLUMNS = 512
 const MAX_ROWS = 256
 
-/** The rows the raster gets of `bodyRows`, less the header, the card (F11), the now line, the legend and the footer notes; below `MIN_ROWS` the list is drawn. */
-export const graphRows = (bodyRows: number, notes: string[], cardRows: number) => Math.min(bodyRows - HEADER_ROWS - cardRows - NOW_ROWS - LEGEND_ROWS - Math.min(notes.length, FOOTER_NOTES), MAX_ROWS)
+/** The rows the raster gets of `bodyRows`, less `above`, the rows of the header (F13) and the card (F11), and the meter line, the now line, the legend and the footer notes; below `MIN_ROWS` the list is drawn. */
+export const graphRows = (bodyRows: number, above: number, notes: string[]) => Math.min(bodyRows - above - METER_ROWS - NOW_ROWS - LEGEND_ROWS - Math.min(notes.length, FOOTER_NOTES), MAX_ROWS)
 
 /** The columns the raster gets of `bodyColumns`. */
 export const graphColumns = (bodyColumns: number) => Math.min(bodyColumns, MAX_COLUMNS)

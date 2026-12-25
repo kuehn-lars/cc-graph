@@ -40,6 +40,9 @@
 | :-- | :-- |
 | <kbd>g</kbd> | <samp>graph view</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
+| <kbd>p</kbd> | <samp>step back a turn: the list, the graph and the card show the files as they were at its end</samp> |
+| <kbd>n</kbd> | <samp>step forward a turn, and from the last one back to live</samp> |
+| <kbd>0</kbd> | <samp>back to live</samp> |
 | <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |
 | <kbd>m</kbd> | <samp>put the card's file into your prompt as `@path`, without sending it</samp> |
 | <kbd>w</kbd> | <samp>with a card open, ask Claude why it touched the file: one model call, and the answer stays out of the conversation</samp> |

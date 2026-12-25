@@ -9,7 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
-import { emptyTimeline, withSnapshot } from './model/timeline'
+import { back, emptyTimeline, forward, graphAt, withSnapshot } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -26,6 +26,7 @@ import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard } from './render/card'
 import { MIN_ROWS, TOO_SHORT, frame, graphColumns, graphRows, renderGraph } from './render/graph'
+import { headerOf, renderHeader } from './render/header'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
 
@@ -65,6 +66,12 @@ const resetState = async ($: StateDollar) => {
   await update($, VIEW_TURN, () => null)
   named.clear()
   searched.clear()
+}
+
+/** F13: `p` (`back`) and `n` (`forward`) write `viewTurn` alone; Claude's work keeps landing in the live graph. */
+async function step($: StateDollar, to: typeof back) {
+  const timeline = await readTimeline($), turn = (await read($, TURN)) ?? 0
+  await update($, VIEW_TURN, shown => to(timeline, shown ?? null, turn))
 }
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
@@ -202,6 +209,7 @@ async function refreshMemory($: Pick<CoreEngineInterface, 'state' | 'session'>) 
 
 const readMemory = async ($: StateDollar) => (await read($, MEMORY)) ?? []
 const readLayout = async ($: StateDollar) => (await read($, LAYOUT)) ?? {}
+const readTimeline = async ($: StateDollar) => (await read($, TIMELINE)) ?? emptyTimeline
 const readFill = async ($: StateDollar) => (await read($, FILL)) ?? null
 
 // I4: the working directory is kept here; the state contract has no key for it. A reload refills it (session.start fires again).
@@ -551,10 +559,14 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     pulses++
     const table = $.ui.resolve(e)
-    const { Box, Button, Text } = table
+    const { Box } = table
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null
-    const graph = await readGraph($)
+    const live = await readGraph($), shown = (await read($, VIEW_TURN)) ?? null
+    // F13: an earlier turn's graph. The timeline and the turn are read only then: at live, a write of theirs would draw the pane again and end its pulse.
+    const graph = shown === null ? live : graphAt(await readTimeline($), shown)
+    const turn = shown === null ? 0 : (await read($, TURN)) ?? 0
+    const fill = shown === null ? await readFill($) : null // the window has no history, and today's figure beside past files would mislead
     const file = selected === null ? undefined : graph.files[selected]
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
@@ -568,22 +580,27 @@ export const register: Register = (on, options) => {
       ],
     })
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const rows = graphRows(e.props.scroll.bodyRows, notes, card?.rows ?? 0)
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
+    const header = {
+      shown, turn, live, columns: e.props.bodyColumns,
+      keys: [
+        { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list') },
+        { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph') },
+        { key: 'view-back', hotkey: 'p', label: 'Back', press: () => step($, back) },
+        { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => step($, forward) },
+        { key: 'view-live', hotkey: '0', label: 'Live', press: () => update($, VIEW_TURN, () => null) },
+      ],
+    }
+    const rows = graphRows(e.props.scroll.bodyRows, headerOf(header, true).rows + (card?.rows ?? 0), notes)
     const graphShown = wantsGraph && rows >= MIN_ROWS
     drawn = graphShown ? { columns: graphColumns(e.props.bodyColumns), rows } : null
     return (
       <Box flexDirection="column">
-        <Box gap={2}>
-          {graphShown && <Text bold><Text color="claude">✻</Text> CC Graph</Text>}
-          {graphShown && <Text dimColor>what Claude knows</Text>}
-          <Button plain key="view-list" hotkey="l" onPress={() => setView($, 'list')}>List</Button>
-          <Button plain key="view-graph" hotkey="g" onPress={() => setView($, 'graph')}>Graph</Button>
-        </Box>
+        {renderHeader(table, headerOf(header, graphShown), e.props.bodyColumns)}
         {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, graph, await readLayout($), await readMemory($), await readFill($), notes, e.props.bodyColumns, rows, selected)
-          : renderList(table, graph, await readFill($), await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
+          ? renderGraph(table, graph, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
+          : renderList(table, graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )
   })

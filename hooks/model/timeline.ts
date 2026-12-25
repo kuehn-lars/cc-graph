@@ -47,9 +47,15 @@ function applied(g: Graph, d: GraphDiff): Graph {
   return { seq: d.seq, files, edges: [...edges.values()], decisions: [...g.decisions, ...d.decisionsAdded], compactions: [...g.compactions, ...d.compactionsAdded] }
 }
 
-/** The graph after the newest snapshot. */
-const latest = (t: Timeline): Graph => t.snapshots.reduce((g, s) => applied(g, s.diff), t.base)
+/** The graph as of the end of `turn`; without one, after the newest snapshot. */
+export const graphAt = (t: Timeline, turn = Infinity): Graph => t.snapshots.filter(s => s.turn <= turn).reduce((g, s) => applied(g, s.diff), t.base)
 
 /** `turn` is over and left `graph`: its snapshot is what changed since the one before. */
 export const withSnapshot = (t: Timeline, turn: number, at: number, graph: Graph): Timeline =>
-  ({ ...t, snapshots: [...t.snapshots, { turn, at, diff: diffOf(latest(t), graph) }] })
+  ({ ...t, snapshots: [...t.snapshots, { turn, at, diff: diffOf(graphAt(t), graph) }] })
+
+/** What `p` shows after `shown` (null: live): the turn kept before it, at live the one before `turn`, the current one. */
+export const back = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.findLast(s => s.turn < (shown ?? turn))?.turn ?? shown
+
+/** What `n` shows after `shown`: the turn kept after it, or live once that is `turn`, the current one. */
+export const forward = (t: Timeline, shown: number | null, turn: number): number | null => t.snapshots.find(s => shown !== null && s.turn > shown && s.turn < turn)?.turn ?? null

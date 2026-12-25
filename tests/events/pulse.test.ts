@@ -2,10 +2,10 @@ import reference from '../../fixtures/sessions/reference'
 import thinking from '../../fixtures/sessions/thinking'
 import { expect, mock, test } from 'claude-code/testing'
 import { decode, mount, start, ui } from '../ui/kit'
-import { observe, written } from './kit'
+import { complete, observe, turn, written } from './kit'
 
 const COLUMNS = 64
-const ROWS = 25 // a 30-row pane less the view keys, the meter line, the now line and two legend lines
+const ROWS = 24 // a 30-row pane less the two header rows, the meter line, the now line and two legend lines
 const read = reference.events.find(c => c.event === 'tool.call' && c.process === 1 && c.step === 1)!
 
 /**
@@ -17,6 +17,8 @@ function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string
   let renders = 0
   ui(on)
   on('tool.call', () => read.result)
+  on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
   observe(on)
   on('state.get', (_$: any, e: any, next: any) => {
     if (e.key === 'view') renders++
@@ -105,6 +107,20 @@ test('F09-R27 a step\'s thinking arrives during the pulse: without a card the gr
   for await (const _ of $.turn.step(step.input)); // the mod keeps its thinking
   expect(written.thinking).toHaveLength(1)
   await clock.advance(1000)
+  expect(b.seen).toHaveLength(4)
+})
+
+test('F09-R27 a turn completes during the pulse: at live the graph shows nothing of its snapshot, so nothing is drawn again and all four blits follow', async ($, on) => {
+  const clock = mock.clock(on)
+  const b = setup(on, 'graph')
+  await start($)
+  await turn($)
+  await mount($, 'terminal', COLUMNS, 30)
+  await b.read($)
+  await clock.advance(100)
+  await complete($)
+  await clock.advance(1000)
+  expect(written.timeline.snapshots).toHaveLength(1)
   expect(b.seen).toHaveLength(4)
 })
 

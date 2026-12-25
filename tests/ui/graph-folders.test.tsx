@@ -5,7 +5,7 @@ const CLAUDE = 0xd77757, SUBTLE = 0x505050, INACTIVE = 0x999999, DELETED = 0xff6
 
 const draw = async ($: any, columns: number, rows: number) => {
   await start($)
-  return decode(await (await mount($, 'terminal', columns, rows + 5)).find({ type: 'Raster' })) // the pane gives 5 rows to the view keys, the meter line, the now line and two legend lines
+  return decode(await (await mount($, 'terminal', columns, rows + 6)).find({ type: 'Raster' })) // the pane gives 6 rows to the header's two, the meter line, the now line and two legend lines
 }
 
 /** The frame titled `title`: where it sits, and its top-left corner and title's first letter. */

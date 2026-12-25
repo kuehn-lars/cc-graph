@@ -6,7 +6,7 @@ const CLAUDE = 0xd77757, IN_CONTEXT = 0xb1b9f9, SUBTLE = 0x505050, INACTIVE = 0x
 
 const draw = async ($: any, columns: number, rows: number) => {
   await start($)
-  return decode(await (await mount($, 'terminal', columns, rows + 5)).find({ type: 'Raster' })) // the pane gives 5 rows to the view keys, the meter line, the now line and two legend lines
+  return decode(await (await mount($, 'terminal', columns, rows + 6)).find({ type: 'Raster' })) // the pane gives 6 rows to the header's two, the meter line, the now line and two legend lines
 }
 
 test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: no card, no grid, no braille', async ($, on) => {
