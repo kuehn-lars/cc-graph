@@ -10,7 +10,7 @@ const read = reference.events.find(c => c.event === 'tool.call' && c.process ===
 
 /**
  * The test's hooks beneath the mod: `view` is `view`, the recorded first Read is what a `tool.call` answers, `ui.blit` records its args and the render count at that moment (every render reads `view`) and answers `deny` when given; `selected`, when given, is the selected file.
- * Returns the Read: send it after the pane is mounted. With `late` set, the next read of its `key` answers only once `until` resolves, with the value of the moment it asked.
+ * Returns the Read: send it after the pane is mounted. `reads` are the keys of state read. With `late` set, a read of its `key`, after `skip` others, answers only once `until` resolves, with the value of the moment it asked.
  */
 function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string) {
   const seen: { args: any; renders: number }[] = []
@@ -24,14 +24,15 @@ function setup(on: any, view: 'list' | 'graph', deny?: string, selected?: string
     if (e.key === 'view') renders++
     const seeded = e.key === 'view' ? view : e.key === 'selected' ? selected : undefined
     const answer = seeded ? ({ value: { value: seeded, version: 0 } } as any) : await next(e)
-    const until = e.key === b.late?.key ? b.late!.until : null
+    b.reads.push(e.key)
+    const until = e.key === b.late?.key && !b.late!.skip-- ? b.late!.until : null
     if (until) b.late = null
     await until
     return answer
   })
   on('ui.blit', (_$: any, e: any) => (seen.push({ args: e, renders }), { value: deny ? { deny } : {} }))
   on('process.run', (_$: any, e: any) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rev-parse' ? '/w\n' : '', stderr: '' } }) as any) // a repository: no footer note takes a row
-  const b = { seen, late: null as { key: string; until: Promise<void> } | null, renders: () => renders, read: ($: any) => $.tool.call(read.input) }
+  const b = { seen, late: null as { key: string; skip: number; until: Promise<void> } | null, reads: [] as string[], renders: () => renders, read: ($: any) => $.tool.call(read.input) }
   return b
 }
 
@@ -170,14 +171,14 @@ for (const [when, ms, blits] of [['in the queue', 0, 0], ['waiting for its delay
   })
 
 // The state a frame is made from is read one key after the other; `p` can come between any two of them.
-for (const key of ['layout', 'viewTurn'])
-  test(`F13 p while a frame of the pulse is being made, its read of ${key} not answered yet: it is not drawn over the turn shown`, async ($, on) => {
+for (const [what, key, skip] of [['first read of viewTurn', 'viewTurn', 0], ['read of layout', 'layout', 0], ['last read of viewTurn', 'viewTurn', 1]] as const)
+  test(`F13 p while a frame of the pulse is being made, its ${what} not answered yet: it is not drawn over the turn shown`, async ($, on) => {
     const { b, clock, back } = await secondTurn($, on)
     await b.read($)
     await clock.advance(100)
     expect(b.seen).toHaveLength(1)
     let answer = () => {}
-    b.late = { key, until: new Promise(resolve => (answer = resolve)) }
+    b.late = { key, skip, until: new Promise(resolve => (answer = resolve)) }
     await clock.advance(100)
     expect(b.late).toBeNull() // the second frame waits for it
     await back()
@@ -189,9 +190,13 @@ for (const key of ['layout', 'viewTurn'])
 test('F13 while scrubbed back a Read draws no pulse; at live again the next one has its four frames', async ($, on) => {
   const { b, clock, back, live } = await secondTurn($, on)
   await back()
-  await b.read($)
+  b.reads.length = 0
+  await b.read($) // not a new file, so no layout pass follows
   await clock.advance(1000)
   expect(b.seen).toHaveLength(0)
+  const reads = (key: string) => b.reads.filter(k => k === key).length
+  expect(reads('viewTurn')).toBeGreaterThan(reads('view')) // the pulse has asked,
+  expect(reads('layout')).toBe(reads('view')) // and made no frame: only the renders, which read `view` once each, read the layout
   await live()
   await clock.advance(1000)
   expect(b.seen).toHaveLength(0) // the one left out is not made up for

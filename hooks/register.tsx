@@ -236,15 +236,16 @@ function queuePulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, 
       const size = drawn
       if (!size) return
       const mine = ++pulses
-      const step = async (i: number): Promise<void> => {
+      // F13: a frame shows the live graph, so it may not land on an earlier turn.
+      const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
+      const drawFrame = async (i: number): Promise<void> => {
+        if (!(await isWanted())) return
         const cells = frame(await readGraph($), await readLayout($), size.columns, size.rows, (await read($, SELECTED)) ?? null, paths, i)
-        // F13: the frame shows the live graph, so it may not land on an earlier turn. Asked last: `p` may be pressed, and the pane drawn, while the frame is being made.
-        const isLive = (await readViewTurn($)) === null
-        if (!isLive || pulses !== mine) return
+        if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, while the frame was made
         await $.ui.blit({ requestId: PANE, key: 'graph', ...size, cells }).catch(() => ({}))
-        if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => step(i + 1))
+        if (i < PULSE_MS.length - 1) $.clock.after(PULSE_MS[i + 1]!, () => drawFrame(i + 1))
       }
-      await step(0)
+      await drawFrame(0)
     })
   })
 }
