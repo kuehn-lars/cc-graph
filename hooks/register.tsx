@@ -9,7 +9,7 @@ import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
-import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended } from './model/timeline'
+import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended, type Pressed } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
 import { externalAction, reattachedAction } from './parse/attachment'
@@ -76,15 +76,15 @@ const resetState = ($: StateDollar) => {
     await update($, WHY, () => null)
     await update($, TIMELINE, () => emptyTimeline)
     await update($, VIEW_TURN, () => null)
-    liveWhenLeft = null
+    pressed = null
     named.clear()
     searched.clear()
     turnCommands.length = 0
   })
 }
 
-// F13: the live graph as it was when the person last left it for an earlier turn. Kept here, because a press may write only `viewTurn`.
-let liveWhenLeft: Graph | null = null
+// F13: what the presses leave for the render. Kept here, because a press may write only `viewTurn`.
+let pressed: Pressed | null = null
 
 // The keys that move the view take effect in the order they were pressed: `0` has less to read than a `p` before it, and would be overwritten.
 const inOrder = oneAtATime()
@@ -93,11 +93,11 @@ const inOrder = oneAtATime()
 const stepTurn = ($: StateDollar, to: typeof back) => {
   const mine = resets
   return inOrder(async () => {
-    const timeline = await readTimeline($), turn = await readTurn($)
-    const live = (await readViewTurn($)) === null ? await readGraph($) : liveWhenLeft
-    if (resets !== mine) return
-    liveWhenLeft = live
-    await update($, VIEW_TURN, viewTurn => (resets === mine ? to(timeline, viewTurn ?? null, turn) : viewTurn ?? null))
+    const before = await readViewTurn($), next = to(await readTimeline($), before, await readTurn($))
+    const live = await readGraph($), layout = await readLayout($)
+    if (resets !== mine || next === before) return // a press that leads nowhere moves no box either
+    pressed = { left: (before !== null && pressed?.left) || live, live, layout }
+    await update($, VIEW_TURN, viewTurn => (resets === mine ? next : viewTurn ?? null))
   })
 }
 
@@ -479,7 +479,10 @@ export const register: Register = (on, options) => {
     // F11: a reload while an answer was on its way leaves `why` pending, and no press in this copy waits for it.
     if (!asking && (await read($, WHY))?.pending) await update($, WHY, now => (!asking && now?.pending ? stoppedWhy(now.path) : now ?? null))
     // F13: a reload while an earlier turn is shown: this copy doesn't know what live was when the person left it, so it counts from here.
-    if (!liveWhenLeft && (await readViewTurn($)) !== null) liveWhenLeft = await readGraph($)
+    if (!pressed && (await readViewTurn($)) !== null) {
+      const live = await readGraph($)
+      pressed = { left: live, live, layout: await readLayout($) }
+    }
     // F05-R5: state outlives the reload that switched capture off, so what it held goes; each key written only if it holds something.
     if (!captureThinking) {
       if ((await read($, THINKING))?.length) await update($, THINKING, () => [])
@@ -625,7 +628,7 @@ export const register: Register = (on, options) => {
     const selected = (await read($, SELECTED)) ?? null
     const live = await readGraph($), viewTurn = await readViewTurn($)
     // F13: the timeline and the turn are read only for an earlier turn: at live, a write of theirs would draw the pane again and end its pulse.
-    const view = viewTurn === null ? liveView(live) : earlierView(await readTimeline($), viewTurn, await readTurn($), live, liveWhenLeft)
+    const view = viewTurn === null ? liveView(live) : earlierView(await readTimeline($), viewTurn, await readTurn($), live, pressed)
     const fill = view.earlier ? null : await readFill($) // the window has no history, and today's figure beside an earlier turn's files would mislead
     // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
     const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
@@ -642,8 +645,8 @@ export const register: Register = (on, options) => {
       })
     }
     const whole = await cardIn(view.graph)
-    // F13: the graph gives up the rows of the live card, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
-    const cardRows = (view.earlier ? await cardIn(live) : whole)?.rows ?? 0
+    // F13: the graph gives up the rows the card has in the plan, also to an earlier turn's, which may be another size or not there: where a box goes depends on the rows of the graph.
+    const cardRows = (view.earlier ? await cardIn(view.plan) : whole)?.rows ?? 0
     // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
     const wantsGraph = e.surface === 'terminal' && 'Raster' in table && (await read($, VIEW)) === 'graph'
     const keys = [
@@ -664,7 +667,7 @@ export const register: Register = (on, options) => {
         {card && renderCard(table, card, e.props.bodyColumns)}
         {graphShown && renderGap(table, cardRows - (card?.rows ?? 0), e.props.bodyColumns)}
         {graphShown
-          ? renderGraph(table, view, await readLayout($), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
+          ? renderGraph(table, view, view.layout ?? (await readLayout($)), await readMemory($), fill, notes, e.props.bodyColumns, rows, selected)
           : renderList(table, view.graph, fill, await readMemory($), wantsGraph ? [...notes, TOO_SHORT] : notes, e.props.bodyColumns, selected, path => select($, path), blindSpots, await readThinking())}
       </Box>
     )

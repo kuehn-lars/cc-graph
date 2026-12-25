@@ -1,7 +1,8 @@
 import { expect, mock, test } from 'claude-code/testing'
 import type { Edge, FileNode, Graph } from '../../types'
+import fileEdit from '../../fixtures/tool-results/edit-replace-all'
 import readWhole from '../../fixtures/tool-results/read-whole'
-import { commands, complete, engine, replayTurns, turn, written } from '../events/kit'
+import { commands, complete, engine, git, replayTurns, turn, written } from '../events/kit'
 import { expectUnder } from '../bench/best'
 import { boxOf, cardRows, decode, graphOf, height, lines, mount, node, rowButtons, seedState, start, turnShown, ui } from './kit'
 
@@ -197,7 +198,7 @@ test('F13-AC7 whichever file is selected, p moves neither a file of both turns n
 })
 
 for (const selected of [null, 'app/c.ts'])
-  test(`F13 when the turn shown is folded away, the oldest kept one is drawn in the places of the live graph, ${selected ? 'with a file selected that it brought' : 'with no file selected'}`, { options: { importEdges: false }, timeoutMs: 60_000 }, async ($, on) => {
+  test(`F13 when the turn shown is folded away, the oldest kept one is drawn in the places of the last press, ${selected ? 'with a file selected that it brought' : 'with no file selected'}`, { options: { importEdges: false }, timeoutMs: 60_000 }, async ($, on) => {
     const clock = mock.clock(on)
     engine(on, readWhole)
     commands(on)
@@ -215,6 +216,7 @@ for (const selected of [null, 'app/c.ts'])
     const files = Object.values(reads).flat()
     const seen = async () => ({ places: places(await picture(pane), files), above: (await rowsOf(pane, 64)).above })
     await goOn(1, 50)
+    const live = await seen()
     for (let n = 50; n > 1; n--) await pane.press({ key: 'view-back' })
     expect(await turnShown(pane)).toBe('turn 1 of 50')
     expect(Object.keys((await seen()).places)).toEqual(['src/a.ts', 'lib/b.ts'])
@@ -222,13 +224,92 @@ for (const selected of [null, 'app/c.ts'])
     expect(await turnShown(pane)).toBe('turn 2 of 51 · earliest kept · live has moved on')
     const folded = await seen()
     expect((await cardRows(pane))?.[0]).toBe(selected ?? undefined)
+    expect(folded).toEqual(live)
+    expect(Object.keys(folded.places)).toEqual(['src/a.ts', 'lib/b.ts', 'app/c.ts'])
     await pane.press({ key: 'view-live' })
-    const live = await seen()
-    const { 'app/d.ts': d, 'src/e.ts': e, ...stayed } = live.places
-    expect([d, e]).toEqual([expect.any(String), expect.any(String)])
-    expect(folded).toEqual({ places: stayed, above: live.above })
-    expect(Object.keys(stayed)).toEqual(['src/a.ts', 'lib/b.ts', 'app/c.ts'])
+    expect(Object.keys((await seen()).places)).toEqual(['src/a.ts', 'lib/b.ts', 'app/c.ts', 'app/d.ts', 'src/e.ts'])
   })
+
+const FIRST = ['src/a.ts', 'lib/b.ts'], SECOND = ['app/c.ts'], NEW = ['app/d.ts', 'src/e.ts', 'docs/f.ts', 'lib/g.ts', 'src/deep/h.ts']
+
+/** A mounted graph after two turns that read `FIRST` and `SECOND`; `read` reads files as Claude does. */
+async function working($: any, on: any, selected: string | null = null) {
+  const clock = mock.clock(on)
+  engine(on, readWhole)
+  commands(on)
+  seedState(on, { view: 'graph', selected })
+  await start($)
+  const pane = await mount($, 'terminal', 64, 40)
+  const read = async (files: string[]) => {
+    for (const f of files) await $.tool.call({ tool: 'Read', file_path: `/w/${f}` })
+    await clock.advance(100)
+  }
+  for (const [i, files] of [FIRST, SECOND].entries()) {
+    await turn($, `t${i + 1}`)
+    await read(files)
+    await complete($); await clock.advance(100)
+  }
+  return { pane, read, clock }
+}
+
+for (const selected of [null, 'src/a.ts'])
+  test(`F13-AC3 files Claude adds while an earlier turn is shown move none of its boxes; the next press takes the places of the live graph as it is then, ${selected ? 'with a file selected' : 'with no file selected'}`, { options: { importEdges: false } }, async ($, on) => {
+    const { pane, read } = await working($, on, selected)
+    await pane.press({ key: 'view-back' })
+    const before = await picture(pane)
+    expect(Object.keys(places(before, FIRST))).toEqual(FIRST)
+    await turn($, 't3')
+    await read(NEW)
+    expect(await turnShown(pane)).toBe('turn 1 of 3 · live has moved on')
+    expect(await picture(pane)).toEqual(before)
+    await pane.press({ key: 'view-back' }) // there is no turn before it, so the press moves nothing either
+    expect(await picture(pane)).toEqual(before)
+    await pane.press({ key: 'view-forward' })
+    const then = places(await picture(pane), [...FIRST, ...SECOND])
+    await pane.press({ key: 'view-live' })
+    const live = places(await picture(pane), [...FIRST, ...SECOND])
+    expect(live).not.toEqual(places(before, [...FIRST, ...SECOND])) // or the test would prove nothing
+    expect(then).toEqual(live)
+  })
+
+test('F13 a blind spot git finds for the turn shown after the press is drawn, though the press knew no place for it', async ($, on) => {
+  const clock = mock.clock(on)
+  engine(on, fileEdit)
+  git(on)
+  seedState(on, { view: 'graph' })
+  await start($); await clock.advance(50)
+  const pane = await mount($, 'terminal', 64, 40)
+  await turn($); await clock.advance(50)
+  await $.tool.call({ tool: 'Edit', file_path: '/w/src/auth/login.ts', old_string: 'a', new_string: 'b' })
+  await complete($)
+  await turn($, 't2') // the search for importers is still queued
+  await pane.press({ key: 'view-back' })
+  expect(await turnShown(pane)).toBe('turn 1 of 2')
+  expect(places(await picture(pane), ['src/api/users.ts'])).toEqual({})
+  await clock.advance(100)
+  expect(Object.keys(places(await picture(pane), ['src/api/users.ts']))).toEqual(['src/api/users.ts'])
+})
+
+test('F13 NFR-R6 after a hot reload the boxes of an earlier turn stay where the new copy first draws them', { options: { importEdges: false } }, async ($, on) => {
+  const clock = mock.clock(on)
+  ui(on)
+  on('tool.call', () => ({ ref: 0, result: readWhole.result, text: '' }) as any)
+  const a = node('src/a.ts', 1)
+  // What the old copy left, each key until the new one writes it.
+  const values: Record<string, unknown> = { view: 'graph', turn: 2, viewTurn: 1, timeline: { base: graphOf([a]), snapshots: [] }, graph: graphOf([a, node('lib/b.ts', 2)]) }
+  seedState(on, values)
+  on('state.set', (_$: any, e: any, next: any) => (delete values[e.key], next(e)))
+  await start($); await clock.advance(100) // the footer's note that git is missing takes a row
+  const pane = await mount($, 'terminal', 64, 40)
+  const before = await picture(pane)
+  await pane.unmount()
+  expect(Object.keys(places(before, ['src/a.ts']))).toEqual(['src/a.ts'])
+  for (const f of NEW) await $.tool.call({ tool: 'Read', file_path: `/w/${f}` })
+  await clock.advance(100)
+  const again = await mount($, 'terminal', 64, 40) // a seeded key's write draws nothing again in the kit
+  expect(await turnShown(again)).toBe('turn 1 of 2 · live has moved on')
+  expect(await picture(again)).toEqual(before)
+})
 
 test('F13 a card longer than the live one is cut to its rows in the graph and says so; the list has it whole', async ($, on) => {
   const files = ['a', 'b', 'c', 'd', 'e'].map((n, i) => node(`src/${n}.ts`, 9 - i)), [a, b] = files

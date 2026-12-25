@@ -1,5 +1,6 @@
 // Shared setup for event tests: the session runs in /w, tool calls answer with a recorded fixture.
 import type { On } from 'claude-code'
+import out from '../../fixtures/output/outputs'
 import reference from '../../fixtures/sessions/reference'
 import type { FileNode, Graph, Timeline } from '../../types'
 
@@ -149,4 +150,14 @@ function player($: any, on: On) {
       await $.tool.call(input)
     }
   }
+}
+
+/** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. */
+export function git(on: any, status = () => '') {
+  commands(on)
+  on('process.run', (_$: any, e: any) => {
+    const [, sub, arg] = e.argv
+    const [exitCode, stdout] = arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, '/w\n'] : sub === 'grep' ? [0, out['git-grep-importers-login'].stdout] : [0, status()]
+    return { value: { exitCode, stdout, stderr: '' } }
+  })
 }

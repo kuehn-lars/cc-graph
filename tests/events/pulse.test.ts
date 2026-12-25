@@ -196,7 +196,7 @@ test('F13 while an earlier turn is shown a Read draws no pulse; at live again th
   expect(b.seen).toHaveLength(0)
   const reads = (key: string) => b.reads.filter(k => k === key).length
   expect(reads('viewTurn')).toBeGreaterThan(reads('view')) // the pulse has asked,
-  expect(reads('layout')).toBe(reads('view')) // and made no frame: only the renders, which read `view` once each, read the layout
+  expect(reads('layout')).toBe(0) // and made no frame, which would take today's layout; the renders have the one of the press
   await live()
   await clock.advance(1000)
   expect(b.seen).toHaveLength(0) // the one left out is not made up for

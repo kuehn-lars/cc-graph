@@ -1,5 +1,5 @@
 // Pure: the timeline (F13). A snapshot holds what a turn changed in the graph; replayed over the base, they give the graph as of any turn.
-import type { Edge, Graph, GraphDiff, Timeline } from '../../types'
+import type { Edge, Graph, GraphDiff, Layout, Timeline } from '../../types'
 import { edgeKey } from './edge'
 import { emptyGraph } from '.'
 
@@ -80,21 +80,25 @@ const hasChanged = (left: Graph, live: Graph) => JSON.stringify(left) !== JSON.s
 
 /** An earlier turn that is shown, `turn` of the current one, `of`, and what the header says about it. */
 export type EarlierTurn = { turn: number; of: number; isCompacted: boolean; isEarliest: boolean; hasMovedOn: boolean }
-/** What the pane shows: `graph`, in the places of the `live` one. At live the two are the same, and `earlier` is null. */
-export type View = { graph: Graph; live: Graph; earlier: EarlierTurn | null }
+/** What the presses of `p` and `n` leave: `left`, the live graph when the person left it, and the live graph and its layout at the last press. */
+export type Pressed = { left: Graph; live: Graph; layout: Layout }
+/** What the pane shows: `graph`, each file in the place that `plan` with `layout` gives it (null: today's layout). At live the plan is the graph itself, and `earlier` is null. */
+export type View = { graph: Graph; plan: Graph; layout: Layout | null; earlier: EarlierTurn | null }
 
-export const liveView = (live: Graph): View => ({ graph: live, live, earlier: null })
+export const liveView = (live: Graph): View => ({ graph: live, plan: live, layout: null, earlier: null })
 
-/** The earlier turn `viewTurn` asks for, while `current` is under way. `left`: the live graph as the person left it, null when nobody knows. */
-export function earlierView(t: Timeline, viewTurn: number, current: number, live: Graph, left: Graph | null): View {
-  const turn = turnShown(t, viewTurn)
+/** The earlier turn `viewTurn` asks for, while `current` is under way. `pressed` is null when nobody knows. */
+export function earlierView(t: Timeline, viewTurn: number, current: number, live: Graph, pressed: Pressed | null): View {
+  const turn = turnShown(t, viewTurn), graph = graphAt(t, turn)
+  // The places of the last press, or Claude's work would move the boxes the person is looking at. Today's, once the turn has a file they lack: one that a search found late, or that came with a newer turn after a fold.
+  const places = pressed && Object.keys(graph.files).every(path => pressed.live.files[path] || !live.files[path]) ? pressed : null
   return {
-    graph: graphAt(t, turn), live,
+    graph, plan: places?.live ?? live, layout: places?.layout ?? null,
     earlier: {
       turn, of: current,
       isCompacted: live.compactions.some(c => c.turn === turn), // the live marks: a compaction that came after the turn is in the live graph alone
       isEarliest: turn > 1 && t.snapshots[0]?.turn === turn, // turns before it were folded away; nothing is before the first
-      hasMovedOn: left !== null && hasChanged(left, live),
+      hasMovedOn: pressed !== null && hasChanged(pressed.left, live),
     },
   }
 }

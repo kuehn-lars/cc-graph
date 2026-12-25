@@ -1,10 +1,9 @@
-import out from '../../fixtures/output/outputs'
 import reference from '../../fixtures/sessions/reference'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import type { Graph, Timeline } from '../../types'
 import { ui } from '../ui/kit'
-import { commands, complete, engine, replayed, replayTurns, SILENT, start, turn, written } from './kit'
+import { commands, complete, engine, git, replayed, replayTurns, SILENT, start, turn, written } from './kit'
 
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the kit).
 
@@ -35,15 +34,6 @@ const edit = reference.events.find(e => e.event === 'tool.call' && e.step === 8)
 const EDITED = { ...edit.result, filePath: '/w/src/auth/login.ts' }
 const editLogin = ($: any) => $.tool.call({ tool: 'Edit', file_path: '/w/src/auth/login.ts', old_string: 'a', new_string: 'b' })
 
-/** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. */
-function git(on: any, status = () => '') {
-  commands(on)
-  on('process.run', (_$: any, e: any) => {
-    const [, sub, arg] = e.argv
-    const [exitCode, stdout] = arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, '/w\n'] : sub === 'grep' ? [0, out['git-grep-importers-login'].stdout] : [0, status()]
-    return { value: { exitCode, stdout, stderr: '' } }
-  })
-}
 const inTurn = (n: number) => timeline().snapshots.find(s => s.turn === n)!.diff
 
 test('F13 a blind spot git finds just after an Edit\'s turn has ended is in that turn\'s snapshot', async ($, on) => {

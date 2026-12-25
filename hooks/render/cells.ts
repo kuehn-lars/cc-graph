@@ -25,9 +25,9 @@ export const encode = (cells: Cells) => (new Uint8Array(cells.buffer) as Uint8Ar
 /**
  * `columns × rows` cells on the terminal's own background (F09-R23): the folders' frames and boxes where `place` puts them (R24, R30), joined by box-drawing import edges (R26).
  * The focus, the selected node or else the now node, has a border in Claude's colour and lights its edges (R24, R26). A node of the `pulse` has its border colour (R27).
- * F13: an earlier turn's graph is drawn in the places of the live one, so that no box moves while the person steps through the turns.
+ * F13: an earlier turn's graph is drawn in the places of the live one, the `plan`, so that no box moves while the person steps through the turns.
  */
-export function paint({ graph, live }: View, layout: Layout, columns: number, rows: number, selected: string | null, pulse: Pulse | null): Cells {
+export function paint({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null, pulse: Pulse | null): Cells {
   const cells: Cells = new Uint32Array(columns * rows * 3)
   cells.set([32, DEFAULT, DEFAULT]) // a space on the terminal's own colours, copied over the rest in doubling runs
   for (let n = 3; n < cells.length; n *= 2) cells.copyWithin(n, 0, Math.min(n, cells.length - n))
@@ -35,8 +35,8 @@ export function paint({ graph, live }: View, layout: Layout, columns: number, ro
   const files = Object.values(graph.files)
   if (!files.length) return cells
   const focusOf = (g: Graph) => (selected !== null && g.files[selected] ? selected : nowNode(g)?.path ?? null) // a selection that left the graph falls back to the now node
-  const focus = focusOf(graph), places = place(live, layout, columns, rows, focusOf(live))
-  const { placed, frames } = graph === live ? places : inPlaces(places, graph)
+  const focus = focusOf(graph), places = place(plan, layout, columns, rows, focusOf(plan))
+  const { placed, frames } = graph === plan ? places : inPlaces(places, graph)
 
   // What a line goes around: the cells of boxes and tags, and less so the frames' sides (a line crosses a side, never runs along one).
   const taken = new Uint8Array(columns * rows)
