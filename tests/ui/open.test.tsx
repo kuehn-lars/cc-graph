@@ -6,7 +6,7 @@ for (const surface of SURFACES) {
     const { opened } = ui(on)
     await start($)
     const out = await run($)
-    expect(out.text).toBe('CC Graph opened.')
+    expect(out.text).toBe('CC Graph opened. Esc closes it.')
     expect(opened).toHaveLength(1)
     const pane = await mount($, surface)
     expect((await pane.find({ type: 'Text', text: 'Nothing read yet.' }))?.type).toBe('Text')
@@ -21,11 +21,11 @@ test('F08-R1 /graph is registered at session.start, immediate, with description 
   ])
 })
 
-test('F08-R2 $.ui.open gets the id, title, focus, closeOnEscape and 64 columns', async ($, on) => {
+test('F08-R2 $.ui.open gets the id, title, focus, closeOnEscape, 72 columns and 34 rows', async ($, on) => {
   const { opened } = ui(on)
   await start($)
   await run($)
-  expect(opened).toEqual([{ id: 'cc-graph', title: 'CC Graph', focus: true, closeOnEscape: true, columns: 64 }])
+  expect(opened).toEqual([{ id: 'cc-graph', title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }])
 })
 
 test('F08-AC7 isPlaced false shows the reason in a toast', async ($, on) => {

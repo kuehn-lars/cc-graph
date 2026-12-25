@@ -4,7 +4,7 @@ import notebook from '../../fixtures/tool-results/read-notebook'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { expect, mock, test } from 'claude-code/testing'
 import { commands, complete, engine, replayTurns, start, turn, writes, written } from '../events/kit'
-import { cardRows, decode, height, lines, mount, node, graphOf, rowButtons, seedState, turnShown, ui } from './kit'
+import { cardRows, decode, height, lines, listByDefault, mount, node, graphOf, rowButtons, seedState, textRows, turnShown, ui } from './kit'
 
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the events kit).
 
@@ -75,6 +75,7 @@ test('F13-AC1 the list of an earlier turn has the order it had then, also of fil
 
 /** A session in a mounted pane whose turns each read one file, `src/<its number>.ts`, with the recorded Read of login.ts (DERIVED); the last of `turns` turns stays open when `isOpen`. `goOn` adds turns that end. A compaction is answered as recorded. */
 async function turnsOf($: any, on: any, turns: number, isOpen = false) {
+  listByDefault(on)
   const clock = mock.clock(on)
   const answer = engine(on, readWhole)
   on('session.compact', () => compaction.result as any)
@@ -258,7 +259,7 @@ for (const view of ['l', 'g'])
   })
 
 for (const view of ['l', 'g'])
-  test(`F13 while an earlier turn is shown the window reads "window –", and memory, thinking and footer notes stay, in the ${view === 'l' ? 'list' : 'graph'}`, async ($, on) => {
+  test(`F13 while an earlier turn is shown nothing is said of the window, and memory, thinking and footer notes stay, in the ${view === 'l' ? 'list' : 'graph'}`, async ($, on) => {
     seedState(on, {
       fill: { tokens: 82000, window: 200000, percent: 41 }, notes: ['a footer note'],
       memory: [{ path: 'CLAUDE.md', type: 'Project', tokens: 10, reason: null }],
@@ -266,14 +267,13 @@ for (const view of ['l', 'g'])
     })
     const { pane } = await reference($, on)
     await press(pane, view)
-    const texts = async () => (await pane.findAll({ type: 'Text' })).map((t: any) => t.text)
-    const window = async () => (await texts()).find((t: string) => t.includes('41%') || t.includes('window –'))
-    const stay = view === 'l' ? ['a footer note', '■ Project  CLAUDE.md  ≈10', 'turn 2  Add the test.'] : ['a footer note', 'CLAUDE.md']
-    expect(await window()).toContain('41%')
-    expect(await texts()).toEqual(expect.arrayContaining(stay))
+    const texts = async () => textRows(await pane.drawn()).join('\n')
+    const stay = view === 'l' ? ['a footer note', '■ Project  CLAUDE.md  ≈10', 'turn 2  Add the test.'] : ['a footer note', '■ CLAUDE.md']
+    expect(await texts()).toContain('41% of 200k context')
+    for (const words of stay) expect(await texts()).toContain(words)
     await press(pane, 'p')
-    expect(await window()).toContain('window –')
-    expect(await texts()).toEqual(expect.arrayContaining(stay))
+    expect(await texts()).not.toMatch(/41%|window/)
+    for (const words of stay) expect(await texts()).toContain(words)
   })
 
 for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as const)
@@ -284,12 +284,12 @@ for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as con
     const values: Record<string, unknown> = { view: 'graph', graph, turn: 160, notes: ['one'], timeline: { base: graph, snapshots: [oldest] } }
     seedState(on, values)
     await start($)
-    for (const [viewTurn, words] of [[null, 'live  what Claude knows'], [147, 'turn 147 of 160 · compacted · earliest kept']] as const) {
+    for (const [viewTurn, words] of [[null, 'live'], [147, 'turn 147 of 160 · compacted · earliest kept']] as const) {
       values.viewTurn = viewTurn
       const drawn: string[] = []
-      for (let bodyRows = headerRows + 12; bodyRows <= headerRows + 13; bodyRows++) { // less the header, the meter, the now line, two legend lines and the note: 7 rows for the graph, one too few, then 8
+      for (let bodyRows = headerRows + 10; bodyRows <= headerRows + 11; bodyRows++) { // less the header, the meter, the now line and the note: 7 rows for the graph, one too few, then 8
         const pane = await mount($, 'terminal', columns, bodyRows)
-        expect(height(await pane.find({ key: 'header' }), columns)).toBe(headerRows)
+        expect(height(await pane.find({ key: 'header' }), columns - (columns >= 56 ? 2 : 0))).toBe(headerRows)
         const raster = await pane.find({ type: 'Raster' })
         drawn.push(raster ? 'graph' : 'list')
         if (raster) {
@@ -302,6 +302,17 @@ for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as con
       expect(drawn).toEqual(['list', 'graph'])
     }
   })
+
+test('F13 the header draws the conversation as a line with a point at the turn shown, at its end while live; it fills the row', async ($, on) => {
+  const { pane } = await turnsOf($, on, 5)
+  const track = async () => textRows(await pane.drawn()).find(t => /^[━─]*●[━─]*$/.test(t))!
+  const live = await track()
+  expect(live).toMatch(/^━+●$/)
+  expect(live.length).toBe(62 - 'live'.length - 'esc closes'.length - 4) // between the turn and the way out
+  const at: number[] = []
+  for (let i = 0; i < 4; i++) { await press(pane, 'p'); const t = await track(); at.push(t.indexOf('●') / (t.length - 1)) }
+  expect(at.map(a => Math.round(a * 4))).toEqual([3, 2, 1, 0])
+})
 
 const read = ($: any, path: string) => $.tool.call({ tool: 'Read', file_path: `/w/${path}` })
 

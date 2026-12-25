@@ -152,12 +152,12 @@ function player($: any, on: On) {
   }
 }
 
-/** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. */
+/** The test's `git` beneath the mod: the root is /w, there is no HEAD, `status()` is what `git status` prints, and `git grep` finds the captured importers of login.ts. `git ls-files` lists nothing, so imports are guessed. */
 export function git(on: any, status = () => '') {
   commands(on)
   on('process.run', (_$: any, e: any) => {
     const [, sub, arg] = e.argv
-    const [exitCode, stdout] = arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, '/w\n'] : sub === 'grep' ? [0, out['git-grep-importers-login'].stdout] : [0, status()]
+    const [exitCode, stdout] = arg === 'HEAD' ? [128, ''] : sub === 'rev-parse' ? [0, '/w\n'] : sub === 'grep' ? [0, out['git-grep-importers-login'].stdout] : sub === 'status' ? [0, status()] : [0, '']
     return { value: { exitCode, stdout, stderr: '' } }
   })
 }

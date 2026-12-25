@@ -1,37 +1,64 @@
 import { expect, test } from 'claude-code/testing'
-import { boxOf, decode, lines, mount, node, start, ui, viewLaidOut } from './kit'
+import { boxOf, decode, lines, mount, node, paneFor, start, ui, viewLaidOut } from './kit'
 
 const DEFAULT = 0x01000000 // the terminal's own colour
-const CLAUDE = 0xd77757, IN_CONTEXT = 0xb1b9f9, SUBTLE = 0x505050, INACTIVE = 0x999999, CREATED = 0x4eba65, DELETED = 0xff6b80
+const NAME = 0xffffff, IN_CONTEXT = 0xb1b9f9, SUBTLE = 0x505050, INACTIVE = 0x999999, CREATED = 0x4eba65, DELETED = 0xff6b80
+const FOCUS_FILL = 0x8a4a33, READ_FILL = 0x343a63, CREATED_FILL = 0x1f5130
 
 const draw = async ($: any, columns: number, rows: number) => {
   await start($)
-  return decode(await (await mount($, 'terminal', columns, rows + 6)).find({ type: 'Raster' })) // the pane gives 6 rows to the header's two, the meter line, the now line and two legend lines
+  return decode(await (await mount($, 'terminal', columns, paneFor(rows))).find({ type: 'Raster' }))
 }
 
-test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: no card, no grid, no braille', async ($, on) => {
+test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: only the box is filled; no grid, no braille', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/a.ts', 1)], [], { 'src/a.ts': { x: 50, y: 30 } })
   const cells = await draw($, 84, 24)
-  expect(cells.every(c => c.bg === DEFAULT)).toBe(true)
-  expect(cells.filter(c => /[⠀-⣿▀▄·]/.test(c.char))).toHaveLength(0)
+  const { left, right, top } = boxOf(cells, 84, 'a.ts')!
+  cells.forEach((c, i) => { if (Math.floor(i / 84) !== top + 1 || i % 84 < left || i % 84 > right) expect(c.bg).toBe(DEFAULT) })
+  expect(cells.filter(c => /[⠀-⣿·]/.test(c.char))).toHaveLength(0)
   expect(cells.filter(c => c.char === ' ').every(c => c.fg === DEFAULT)).toBe(true)
 })
 
-test('F09-AC29 an edited login.ts is a box holding its glyph, name and change word, its border in Claude\'s colour as the now node', async ($, on) => {
+test('F09-AC29 an edited login.ts is a box holding its key, glyph, name and change word, filled in Claude\'s colour as the now node; a created file\'s is green', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/auth/login.ts', 2, { tokens: 400, change: 'edited', added: 2 }), node('src/middleware/rateLimit.ts', 1, { change: 'created', added: 12 })], [],
     { 'src/auth/login.ts': { x: 20, y: 10 }, 'src/middleware/rateLimit.ts': { x: 80, y: 50 } })
   const cells = await draw($, 84, 24)
   const login = boxOf(cells, 84, 'login.ts')!
-  expect(login.rows).toEqual(['╭───────────────────╮', '│ ● login.ts  +2 −0 │', '╰━━━━━━━━━━━━━━━━━━━╯'])
+  expect(login.rows).toEqual(['▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▖', '1 ● login.ts  +2 −0  ', '▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘'])
   expect(login.cell(2, 1).fg).toBe(IN_CONTEXT)
-  expect([4, 11, 14, 15, 17, 18].map(x => login.cell(x, 1).fg)).toEqual([DEFAULT, DEFAULT, CREATED, CREATED, DELETED, DELETED]) // the name in the terminal's own colour, the counts as a diff colours them
-  for (const [x, y] of [[0, 0], [20, 0], [0, 2], [20, 2], [0, 1]]) expect(login.cell(x!, y!).fg).toBe(CLAUDE)
+  expect([4, 11, 14, 15, 17, 18].map(x => login.cell(x, 1).fg)).toEqual([NAME, NAME, CREATED, CREATED, DELETED, DELETED]) // the name bright on the fill, the counts as a diff colours them
+  for (const [x, y] of [[0, 0], [20, 0], [0, 2], [20, 2]]) expect(login.cell(x!, y!).fg).toBe(FOCUS_FILL)
+  for (const x of [1, 4, 20]) expect(login.cell(x, 1).bg).toBe(FOCUS_FILL)
+  expect([login.cell(0, 1).bg, login.cell(1, 2).fg]).toEqual([IN_CONTEXT, IN_CONTEXT]) // the key cap, and the size bar along the bottom
   const rate = boxOf(cells, 84, 'rateLimit.ts')!
-  expect(rate.rows[1]).toBe('│ ● rateLimit.ts  +12 new │')
+  expect(rate.rows[1]).toBe('2 ● rateLimit.ts  +12 new  ')
   expect([...'+12 new'].map((_, k) => rate.cell(18 + k, 1).fg)).toEqual(Array(7).fill(CREATED))
-  expect([[0, 0], [25, 0], [0, 2], [25, 2], [0, 1]].map(([x, y]) => rate.cell(x!, y!).fg)).toEqual(Array(5).fill(CREATED))
+  expect([[0, 0], [26, 0], [0, 2], [26, 2]].map(([x, y]) => rate.cell(x!, y!).fg)).toEqual(Array(4).fill(CREATED_FILL))
+})
+
+test('F08-R8 the keys on the boxes are those of the row under the graph and of the list: 1 for the file touched last, as many as the row names', async ($, on) => {
+  ui(on)
+  const nodes = Array.from({ length: 11 }, (_, i) => node(`src/file${String(i).padStart(2, '0')}.ts`, i + 1))
+  viewLaidOut(on, nodes, [], {})
+  await start($)
+  const pane = await mount($, 'terminal', 84, paneFor(40))
+  const named = (await pane.findAll({ type: 'Button' })).filter((b: any) => /^[1-9]$/.test(b.props.hotkey)).map((b: any) => [b.props.hotkey, b.key])
+  expect(named).toEqual([['1', 'src/file10.ts'], ['2', 'src/file09.ts'], ['3', 'src/file08.ts'], ['4', 'src/file07.ts'], ['5', 'src/file06.ts'], ['6', 'src/file05.ts']]) // 82 columns hold six of 12 and the gaps between them
+  const cells = decode(await pane.find({ type: 'Raster' }))
+  for (const [i, n] of [...nodes].reverse().entries()) expect(boxOf(cells, 84, n.path.slice(4))!.cell(0, 1).char).toBe(i < 6 ? String(i + 1) : ' ')
+  await pane.press({ key: 'src/file09.ts' })
+  expect(await pane.find({ key: 'card' })).toBeDefined()
+})
+
+test('F09-R30 NFR-A3 files without a place are counted in the last row, which says where they are', async ($, on) => {
+  ui(on)
+  viewLaidOut(on, Array.from({ length: 40 }, (_, i) => node(`src/d${i}/f.ts`, i + 1)), [], {})
+  const rows = lines(await draw($, 64, 14), 64)
+  expect(rows.at(-1)).toMatch(/ \+\d+ more in the list $/)
+  const missing = Number(/\+(\d+) more/.exec(rows.at(-1)!)![1])
+  expect(rows.join('').split(' f.ts').length - 1 + missing).toBe(40)
 })
 
 test('F09-AC30 a compacted node is a dashed box in the subtle colour, its name inactive; a ghost is a tag with no box', async ($, on) => {
@@ -41,8 +68,8 @@ test('F09-AC30 a compacted node is a dashed box in the subtle colour, its name i
   const cells = await draw($, 84, 24)
   const b = boxOf(cells, 84, 'b.ts')!
   expect(b.rows[0]).toMatch(/^╭┄+╮$/)
-  expect(b.rows[1]).toBe('┆ ○ b.ts ┆')
-  expect([b.cell(0, 0).fg, b.cell(0, 1).fg, b.cell(4, 1).fg, b.cell(2, 1).fg]).toEqual([SUBTLE, SUBTLE, INACTIVE, INACTIVE])
+  expect(b.rows[1]).toBe('2 ○ b.ts ┆')
+  expect([b.cell(0, 0).fg, b.cell(9, 1).fg, b.cell(4, 1).fg, b.cell(2, 1).fg]).toEqual([SUBTLE, SUBTLE, INACTIVE, INACTIVE])
   const c = boxOf(cells, 84, 'c.ts')!
   expect(c.boxed).toBe(false)
   expect(c.rows).toEqual(['⋯ c.ts'])
@@ -56,10 +83,10 @@ test('F09-AC31 the size bar fills the bottom side by √(tokens / largest); unkn
     { 'a.ts': { x: 10, y: 10 }, 'b.ts': { x: 50, y: 30 }, 'c.ts': { x: 90, y: 50 } })
   const cells = await draw($, 84, 24)
   const [a, b, c] = ['a.ts', 'b.ts', 'c.ts'].map(n => boxOf(cells, 84, n)!)
-  expect(a!.rows[2]).toBe('╰━━━━━━━━╯')
-  expect(b!.rows[2]).toBe('╰━━━━────╯')
-  expect(c!.rows[2]).toBe('╰────────╯')
-  expect([a!.cell(1, 2).fg, b!.cell(4, 2).fg]).toEqual([IN_CONTEXT, IN_CONTEXT])
+  const bar = (box: typeof a) => Array.from({ length: 10 }, (_, x) => box!.cell(x, 2)).filter(c => c.fg === IN_CONTEXT).length
+  expect(a!.rows[2]).toBe('▝▀▀▀▀▀▀▀▀▘')
+  expect([a, b, c].map(bar)).toEqual([8, 4, 0])
+  expect(b!.cell(5, 2).fg).toBe(READ_FILL)
 })
 
 test('F09-AC27 one node is drawn at the centre of the Raster', async ($, on) => {
@@ -117,24 +144,34 @@ test('F09-R9 a node without a position is drawn at its folder\'s seed point: two
   expect([boxOf(cells, 84, 'a.ts')?.boxed, boxOf(cells, 84, 'b.ts')?.boxed]).toEqual([true, true])
 })
 
-test('F09-AC33 an edge from a box above to one below leaves the middle of its bottom side at ┬, enters the top side at one ┴, and runs in box-drawing lines', async ($, on) => {
+test('F09-AC33 an edge leaves the middle of the importer\'s bottom side and ends in an arrow over the file it imports, in box-drawing lines', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/routes/index.ts', 1, { tokens: null }), node('src/auth/login.ts', 2, { tokens: null })], [['src/routes/index.ts', 'src/auth/login.ts']],
     { 'src/routes/index.ts': { x: 20, y: 10 }, 'src/auth/login.ts': { x: 70, y: 50 } })
-  const cells = await draw($, 84, 24)
+  const cells = await draw($, 84, 24), rows = lines(cells, 84)
   const [up, down] = [boxOf(cells, 84, 'index.ts')!, boxOf(cells, 84, 'login.ts')!]
-  const mid = (b: typeof up) => (b.right - b.left + 1) >> 1
-  expect(up.cell(mid(up), 2).char).toBe('┬')
-  expect(down.rows[0]!.split('┴')).toHaveLength(2) // where it crosses least: the folder's title is over the middle
-  const between = lines(cells, 84).slice(up.bottom + 1, down.top).join('').replace(/ /g, '')
-  expect(between.length).toBeGreaterThan(5)
-  expect(between).toMatch(/^[│─╭╮╰╯┼]+(src\/auth\/[│─╭╮╰╯┼]*)?$/) // the folders' sides, crossed at ┼, and the lower folder's title
+  expect(rows[up.bottom + 1]![up.left + ((up.right - up.left + 1) >> 1)]).toBe('┼') // over the side of its folder
+  const arrows = rows.flatMap((r, y) => [...r].flatMap((c, x) => (c === '▼' ? [[x, y]] : [])))
+  expect(arrows).toHaveLength(1)
+  const [[x, y]] = arrows as [[number, number]]
+  expect(y).toBeGreaterThanOrEqual(down.top - 2) // the folder's title may be between them
+  expect(x > down.left && x < down.right).toBe(true)
+  const between = rows.slice(up.bottom + 1, down.top).join('').replace(/ /g, '')
+  expect(between).toMatch(/^[│─╭╮╰╯┼┬┴├┤▼]+(src\/auth\/[│─╭╮╰╯┼▼]*)?$/)
 })
+
+for (const [what, b, arrows] of [['a row apart meet in one ⇅', 'src/b.ts', [0, 0, 1]], ['further apart have an arrow each, the one that closes the cycle upwards', 'lib/b.ts', [1, 1, 0]]] as const)
+  test(`F09-R26 two files that import each other and are ${what}`, async ($, on) => {
+    ui(on)
+    viewLaidOut(on, [node('src/a.ts', 1, { tokens: null }), node(b, 2, { tokens: null })], [['src/a.ts', b], [b, 'src/a.ts']], {})
+    const text = lines(await draw($, 84, 24), 84).join('')
+    expect(['▼', '▲', '⇅'].map(c => text.split(c).length - 1)).toEqual([...arrows])
+  })
 
 test('F09-R26 no edge, no lines; an edge to a missing file is not drawn', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('a.ts', 1), node('b.ts', 2)], [['a.ts', 'gone.ts']], { 'a.ts': { x: 10, y: 10 }, 'b.ts': { x: 90, y: 50 } })
   const cells = await draw($, 84, 24)
-  const outside = lines(cells, 84).join('').replace(/[╭╮╰╯│─━]|[●a-z./ ]/g, '') // boxes, names and the root folder's frame
+  const outside = lines(cells, 84).join('').replace(/[╭╮╰╯│─▗▄▖▝▀▘]|[●a-z./ 12]/g, '') // boxes, their keys, names and the root folder's frame
   expect(outside).toBe('')
 })

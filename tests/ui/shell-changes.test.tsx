@@ -8,7 +8,7 @@ test('F07-AC31 the list shows a file a command created as "created", without "+0
   ui(on); seed(on, util)
   await start($)
   const [text] = (await (await mount($, 'terminal')).findAll({ type: 'Text', text: /^[●◐◌○!⋯] / })).map((r: any) => r.text)
-  expect(text).toContain('util.ts  created  ')
+  expect(text).toMatch(/util\.ts  ≈100  created( |$)/)
   expect(text).not.toContain('+0')
 })
 
@@ -17,5 +17,5 @@ test('F07-R17 the graph shows a file a command created as "new", without "+0"', 
   viewLaidOut(on, [util], [], { 'src/util.ts': { x: 50, y: 30 } })
   await start($)
   const cells = decode(await (await mount($, 'terminal', 84, 30)).find({ type: 'Raster' }))
-  expect(boxOf(cells, 84, 'util.ts')!.rows[1]).toBe('│ ◐ util.ts  new │')
+  expect(boxOf(cells, 84, 'util.ts')!.rows[1]).toBe('1 ◐ util.ts  new  ')
 })

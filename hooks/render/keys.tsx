@@ -1,26 +1,37 @@
-// Pure: rows of keys, in the header and on the card. How many rows they take is known before they are drawn, because the graph gets what is left.
+// Pure: rows of keys, in the header, on the card and under the graph. How many rows they take is known before they are drawn, because the graph gets what is left.
 import type { Elements } from 'claude-code'
-import { fit } from './list'
-import { cols } from './width'
+import { TONE } from './palette'
+import { cols, cutSegs } from './width'
 
-/** A Button named `key`, drawn as `x: Close`. */
-export type Key = { key: string; hotkey: string; label: string; press: () => Promise<unknown> }
+/** A Button named `key`, drawn as `x: Close`. `isOn`: the one of several that is chosen, drawn as a pill. `isIdle`: it leads nowhere just now, so it is dimmed. `isApart`: the first of a group, with a line before it. */
+export type Key = { key: string; hotkey: string; label: string; press: () => Promise<unknown>; isOn?: boolean; isIdle?: boolean; isApart?: boolean }
 
 export const KEY_GAP = 2
 const HOTKEY_COLUMNS = 3 // a plain Button draws "x: " before its label
+
+const pill = (k: Pick<Key, 'label' | 'isOn'>) => (k.isOn ? ` ${k.label} ` : k.label)
 
 /** The keys in their order, as many to a row as `columns` hold; a label wider than the pane is cut. The first row has `taken` columns less, for what stands before its keys. */
 export function keyRows(keys: Key[], columns: number, taken = 0): Key[][] {
   const rows: Key[][] = taken ? [[]] : []
   let room = columns - taken
   for (const k of keys) {
-    const label = fit(k.label, columns - HOTKEY_COLUMNS), width = HOTKEY_COLUMNS + cols(label)
-    if (rows.length && room >= KEY_GAP + width) room -= KEY_GAP + width
+    const isOn = k.isOn && HOTKEY_COLUMNS + cols(pill(k)) <= columns
+    const label = cutSegs([{ text: k.label }], columns - HOTKEY_COLUMNS).map(s => s.text).join('')
+    const width = HOTKEY_COLUMNS + cols(isOn ? pill(k) : label), before = KEY_GAP + (k.isApart ? 1 + KEY_GAP : 0)
+    const fits = rows.length > 0 && room >= before + width
+    if (fits) room -= before + width
     else { rows.push([]); room = columns - width }
-    rows.at(-1)!.push({ ...k, label })
+    rows.at(-1)!.push({ ...k, label, isOn, isApart: k.isApart && fits })
   }
   return rows
 }
 
-export const buttons = ({ Button }: Pick<Elements['terminal'], 'Button'>, row: Key[]) =>
-  row.map(k => <Button plain key={k.key} hotkey={k.hotkey} onPress={k.press}>{k.label}</Button>)
+/** `isAwake` false: the pane doesn't have the keyboard, so no key works and all are dimmed. */
+export const buttons = ({ Button, Text }: Pick<Elements['terminal'], 'Button' | 'Text'>, row: Key[], isAwake = true) =>
+  row.flatMap(k => [
+    ...(k.isApart ? [<Text key={`before-${k.key}`} color={TONE.subtle.key}>│</Text>] : []),
+    <Button plain key={k.key} hotkey={k.hotkey} label={k.label} dimColor={!isAwake || k.isIdle} onPress={k.press}>
+      {k.isOn ? <Text bold color="inverseText" backgroundColor={isAwake ? 'suggestion' : 'inactive'}>{pill(k)}</Text> : k.label}
+    </Button>,
+  ])

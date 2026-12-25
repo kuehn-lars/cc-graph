@@ -117,7 +117,8 @@ for (const [reason, words] of [
       const { press } = await o.ask()
       o.calls[0]!.answer({ isAnswered: false, ...reason })
       await press
-      expect((await cardRows(o.pane))!.slice(-2)).toEqual([HEADING, `  ${words}`])
+      const rows = (await cardRows(o.pane))!
+      expect(rows.slice(rows.indexOf(HEADING) + 1).map(r => r.trim()).join(' ')).toBe(words)
     })
 
 test('F11-AC7 an answer of nothing but spaces counts as empty', async ($, on) => {

@@ -31,6 +31,10 @@ One kind of knowledge drawn on the graph: context, memory, thinking, decisions.
 **Card**:
 Everything known about the selected file, between the header and the graph or list, with the keys that act on it.
 
+**Box**:
+A file in the terminal graph: filled when it is in context, an outline when it is not.
+_Avoid_: filled card, hollow card, file card
+
 **Side answer**:
 Claude's answer to "Ask why" about the selected file. It is shown in the card and never joins the conversation.
 

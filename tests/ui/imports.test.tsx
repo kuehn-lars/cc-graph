@@ -39,8 +39,8 @@ test('NFR-A3 after step 8 every node, memory file and edge the graph draws has i
   // Every node the graph draws is a list row, and every file the list names is drawn (nodes without a layout start on one point and are moved apart, F09-R30).
   expect(list.length).toBeGreaterThan(0)
   for (const r of list) expect(boxOf(cells, 100, r.split(' ')[1]!.split('/').pop()!), r).toBeDefined()
-  expect((await pane.findAll({ type: 'Text', text: /^■ / })).length).toBe(1) // the memory file stays in the list
+  expect((await pane.findAll({ type: 'Text', text: /^■ \S/ })).length).toBe(1) // the memory file stays in the list
   const edges = list.reduce((n, r) => n + Number(/imports (\d+)$/.exec(r)?.[1] ?? 0), 0)
   expect(edges).toBe(6) // routes→login, login→password, sessions, rateLimit, sessions→redis, redis→config
-  expect(lines(cells, 100).join('')).toMatch(/[┬┴├┤]/) // a line joins a box
+  expect(lines(cells, 100).join('')).toMatch(/[▼▲]/) // a line ends at the file it leads to
 })

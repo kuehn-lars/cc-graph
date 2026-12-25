@@ -4,21 +4,32 @@ import type { FileNode, Fill, Graph, MemoryNote, ThinkingNote } from '../../type
 import { fileName } from '../layout/seed'
 import { worktreeName } from '../model/node'
 import { blindSpots } from './blind'
-import { GLYPH } from './palette'
-import { count, meterLine } from './meter'
-import { cols, cutSegs, tail } from './width'
+import { CHANGE_WORD } from './legend'
+import { pathSegs, segLine, segTexts } from './line'
+import { count, meterSegs } from './meter'
+import { CHANGE_TONE, GLYPH, STATE_TONE, TONE } from './palette'
+import { cols, cutSegs, dim, segCols, tail, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
-// F08-R8: the first nine rows carry a hotkey 1 to 9, and a plain Button draws "N: " (3 columns) before its text.
-const HOTKEY_ROWS = 9
+// F08-R8: the first nine files carry a hotkey 1 to 9, and a plain Button draws "N: " (3 columns) before its text.
+export const HOTKEY_ROWS = 9
 const LABEL_COLUMNS = 3
 // F08-R13: every row starts with a 2-column slot, "▸ " on the selected one.
 const MARK = '▸ '
 const MARK_COLUMNS = 2
+const GAP = 2
 
+/** The files in the order of the list and of the keys 1 to 9. */
+export const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
+
+/** The change of a file in words, the same in the list and on the card: `edited +3 −1`. */
 export const badge = (n: FileNode) =>
-  n.change === 'edited' ? (n.added || n.removed ? `edited +${n.added} −${n.removed}` : 'edited') : n.change === 'created' ? (n.added ? `created +${n.added}` : 'created') : n.change
+  n.change === 'edited' ? (n.added || n.removed ? `edited +${n.added} −${n.removed}` : 'edited') : n.change === 'created' ? (n.added ? `created +${n.added}` : 'created') : n.change && CHANGE_WORD[n.change]
+
+/** The badge in its colours: the word in the change's own, the counts as a diff colours them. */
+export const badgeSegs = (n: FileNode): Seg[] =>
+  n.change ? badge(n)!.split(/(?= [+−])/).map((text, i) => ({ text, color: (i === 0 ? CHANGE_TONE[n.change!] : text[1] === '+' ? TONE.created : TONE.blind).key })) : []
 
 /** F09-R10 (NFR-A3): per path, "imports 2" for a file that imports, "imported by login.ts +1" for a ghost: its most recently touched importer and the count of the others. */
 export function edgeWords(graph: Graph) {
@@ -47,11 +58,41 @@ export function fitPath(path: string, after: string[], columns: number): [path: 
   return [cols(path) <= room() ? path : `…${tail(path, room() - 1)}`, parts.join('')] // ponytail: a file name wider than the pane loses its start too
 }
 
-/** `● path  edited +3 −1  ≈414 · 49 lines` in at most `columns` columns: the badge is left out when the file has no change; what does not fit goes as `fitPath` says, the size before the badge. */
-function row(n: FileNode, columns: number, edge = '') {
-  const head = `${GLYPH[n.state]} `
-  const parts = [badge(n), n.mainLoop || !n.agents.length ? '' : 'agent', worktreeName(n) ? 'worktree' : '', `≈${n.tokens ?? '?'} · ${n.seen || 'never opened'}`, edge].filter(Boolean) // F15-R2: a ghost nobody touched is no subagent's
-  return head + fitPath(n.path, parts.map(p => `  ${p}`), columns - cols(head)).join('')
+const pad = (segs: Seg[], width: number): Seg[] => (segCols(segs) < width ? [...segs, { text: ' '.repeat(width - segCols(segs)) }] : segs)
+
+/** What a row says of a file after its path: its size, then what else, the most important first. */
+function facts(n: FileNode, edge: string | undefined) {
+  const tone = STATE_TONE[n.state].key, size: Seg = n.tokens === null ? dim('≈?') : { text: `≈${count(n.tokens)}`, color: tone }
+  const flag = (text: string): Seg[] => [{ text, color: TONE.search.key }]
+  return {
+    size,
+    flags: [...(n.change ? [badgeSegs(n)] : []), ...(n.mainLoop || !n.agents.length ? [] : [flag('agent')]), ...(worktreeName(n) ? [flag('worktree')] : [])], // F15-R2: a ghost nobody touched is no subagent's
+    more: [[dim(n.seen || 'never opened')], ...(edge ? [[dim(edge)]] : [])],
+  }
+}
+const spaced = (parts: Seg[][]): Seg[] => parts.flatMap(p => [{ text: ' '.repeat(GAP) }, ...p])
+
+/**
+ * The file rows as a table in at most `columns` columns: `● path  ≈414  edited +3 −1  49 lines  imports 2`. The paths stand under each other, and so do the sizes and what follows them; a size nobody knows is `≈?`.
+ * F08-R6: the path column leaves room for every size and every change; a longer path is cut from its start and led by "…". In a row whose file name is too long for that column, the size leaves first and the change last, until the name fits. What Claude saw and the imports follow where there is room. Without `isGrid`, as the desktop's font is proportional and nothing can be lined up by columns, every row is one of those.
+ */
+export function fileRows(files: FileNode[], edges: Map<string, string>, columns: number, isGrid: boolean): Seg[][] {
+  const widest = (widths: number[]) => Math.max(0, ...widths)
+  const cells = files.map(n => ({ n, ...facts(n, edges.get(n.path)) }))
+  const sizeWidth = widest(cells.map(c => cols(c.size.text))), room = columns - MARK_COLUMNS
+  const pathWidth = !isGrid ? 0 : Math.min(widest(files.map(n => cols(n.path))), room - GAP - sizeWidth - widest(cells.map(c => segCols(spaced(c.flags)))))
+  return cells.map(({ n, size, flags, more }) => {
+    const glyph: Seg[] = [{ text: GLYPH[n.state], color: STATE_TONE[n.state].key }, { text: ' ' }]
+    const name = Math.min(cols(n.path), 1 + cols(fileName(n.path))) // with the "…" for its folders
+    const inTable = name <= pathWidth, all = [[size], ...flags]
+    const after = inTable ? all : [all, ...flags.map((_, i) => flags.slice(0, flags.length - i))].find(a => name + segCols(spaced(a)) <= room) ?? []
+    const path = pathSegs(n.path, inTable ? pathWidth : room - segCols(spaced(after)))
+    const row = [...glyph, ...(inTable ? pad(path, pathWidth + sizeWidth - cols(size.text)) : path), ...spaced(after)]
+    if (after[0]?.[0] !== size) return row
+    let left = columns - segCols(row)
+    for (const part of more) if ((left -= GAP + segCols(part)) >= 0) row.push(...spaced([part])); else break
+    return row
+  })
 }
 
 // F08-R6: a line is cut from its end to `columns` and closed by "…"; wide characters count two columns (cutSegs).
@@ -59,50 +100,73 @@ export const fit = (line: string, columns: number) => (cols(line) <= columns ? l
 
 // F08-R5, docs/data-model.md (Limits): the footer shows the newest five notes, one line each.
 export const FOOTER_NOTES = 5
+const MAX_BLIND = 5 // F07-R10
 
-// F04-R4: `Memory  ≈150 (+1 unknown)`; a note of unknown size is counted apart, as the meter does (I1).
+// F04-R4: `≈150 (+1 unknown)`; a note of unknown size is counted apart, as the meter does (I1).
 function memoryTotal(notes: MemoryNote[]) {
   const unknown = notes.filter(n => n.tokens === null).length
-  return `Memory  ≈${count(notes.reduce((s, n) => s + (n.tokens ?? 0), 0))}${unknown ? ` (+${unknown} unknown)` : ''}`
+  return `≈${count(notes.reduce((s, n) => s + (n.tokens ?? 0), 0))}${unknown ? ` (+${unknown} unknown)` : ''}`
 }
 
-const memoryRow = (n: MemoryNote) => `■ ${[n.type, n.path, n.reason, `≈${n.tokens === null ? '?' : count(n.tokens)}`].filter(Boolean).join('  ')}`
+const memoryRow = (n: MemoryNote): Seg[] => [
+  { text: '■ ', color: 'planMode' }, dim(n.type), { text: '  ' }, ...pathSegs(n.path), dim(`${n.reason ? `  ${n.reason}` : ''}  ≈${n.tokens === null ? '?' : count(n.tokens)}`),
+]
 
 // F05-R8: the newest 3 notes, newest first: `turn 4  Check the limiter.  → login.ts, rateLimit.ts`; no arrow part without files.
 // The text gives way first, so the files stay; only when not even "…" fits beside them is the whole row cut.
 const THINKING_ROWS = 3
-function thinkingRow(n: ThinkingNote, columns: number) {
+function thinkingRow(n: ThinkingNote, columns: number): Seg[] {
   const head = `turn ${n.turn}  `, line = n.text.split('\n').find(l => l.trim()) ?? ''
   const arrow = n.files.length ? `  → ${n.files.map(fileName).join(', ')}` : ''
   const room = columns - cols(head) - cols(arrow)
-  return room < 1 ? fit(head + line + arrow, columns) : head + fit(line, room) + arrow
+  return room < 1 ? [{ text: fit(head + line + arrow, columns) }] : [dim(head), { text: fit(line, room) }, { text: arrow, color: STATE_TONE.read.key }]
 }
 
-/** `thinking` null: capture is off, and the section is left out (F05-R5). */
-export function renderList({ Box, Text, Button }: Table, graph: Graph, fill: Fill | null, memory: MemoryNote[], notes: string[], columns: number, selected: string | null, select: (path: string) => void, showBlind = true, thinking: ThinkingNote[] | null = null) {
-  const files = Object.values(graph.files).sort((a, b) => b.touched - a.touched)
-  const edges = edgeWords(graph)
-  const blind = blindSpots(graph)
+type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; thinking: ThinkingNote[] | null; warning: string | null; isAwake: boolean; isGrid: boolean }
+
+/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
+export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, thinking, warning, isAwake, isGrid }: Drawn) {
+  const { Box, Text, Button } = table
+  const files = byNewest(graph), rows = fileRows(files, edgeWords(graph), columns - MARK_COLUMNS - LABEL_COLUMNS, isGrid), blind = showBlind ? blindSpots(graph) : []
+  /** `Files ─────────`: a heading, what it counts, and a rule to the edge. */
+  const heading = (title: string, aside = '', color?: string) => {
+    const room = columns - cols(title) - (aside ? cols(aside) + 1 : 0) - 1
+    return (
+      <Box key={`heading-${title}`} gap={1}>
+        <Text bold color={color} wrap="truncate-end">{fit(title, columns)}</Text>
+        {!!aside && room >= 0 && <Text dimColor>{aside}</Text>}
+        {isGrid && room > 0 && <Text wrap="truncate-end" color={TONE.subtle.key}>{'─'.repeat(room)}</Text>}
+      </Box>
+    )
+  }
+  const none = (text: string) => <Text key={text} dimColor>{fit(text, columns)}</Text>
+  const blindSection = showBlind && [
+    heading('Blind spots', blind.length ? String(blind.length) : '', blind.length ? CHANGE_TONE.blind.key : undefined),
+    blind.length === 0 && none('No blind spots.'),
+    ...blind.slice(0, MAX_BLIND).map(({ file, reason }) => segLine(table, `blind-${file.path}`, [...pathSegs(file.path), dim(`  ${reason}`)], columns)),
+  ]
   return (
     <Box flexDirection="column">
-      <Text>{fit(meterLine(graph, fill), columns)}</Text>
-      <Text bold>Files</Text>
-      {files.length === 0 && <Text dimColor>Nothing read yet.</Text>}
+      {warning && <Text key="warning" color="warning">{fit(warning, columns)}</Text>}
+      {segLine(table, 'meter', meterSegs(graph, fill, showBlind, isGrid), columns)}
+      {blind.length > 0 && blindSection}
+      {heading('Files', files.length ? String(files.length) : '')}
+      {files.length === 0 && none('Nothing read yet.')}
+      {files.length === 0 && none('Every file Claude reads, searches or changes appears here.')}
       {files.map((n, i) => (
-        // F08-R8: the first nine rows give up the label's columns.
-        <Button plain key={n.path} hotkey={i < HOTKEY_ROWS ? String(i + 1) : undefined} onPress={() => select(n.path)}>
-          <Text>{n.path === selected ? MARK : ' '.repeat(MARK_COLUMNS)}</Text>
-          <Text>{row(n, columns - MARK_COLUMNS - (i < HOTKEY_ROWS ? LABEL_COLUMNS : 0), edges.get(n.path))}</Text>
+        // F08-R8: a row without a hotkey leaves the label's columns empty, so all rows line up.
+        <Button plain key={n.path} hotkey={i < HOTKEY_ROWS ? String(i + 1) : undefined} dimColor={!isAwake} onPress={() => select(n.path)}>
+          {isGrid && i >= HOTKEY_ROWS && <Text>{' '.repeat(LABEL_COLUMNS)}</Text>}
+          <Text color="claude" bold>{n.path === selected ? MARK : ' '.repeat(MARK_COLUMNS)}</Text>
+          <Text>{segTexts(table, rows[i]!)}</Text>
         </Button>
       ))}
-      {memory.length > 0 && <Text bold>{fit(memoryTotal(memory), columns)}</Text>}
-      {memory.map(n => <Text key={n.path}>{fit(memoryRow(n), columns)}</Text>)}
-      {thinking && <Text bold>Thinking</Text>}
-      {thinking && thinking.length === 0 && <Text dimColor>{fit('No thinking captured yet.', columns)}</Text>}
-      {thinking?.slice(-THINKING_ROWS).reverse().map(n => <Text key={`thinking-${n.turn}-${n.step}`}>{thinkingRow(n, columns)}</Text>)}
-      {showBlind && <Text bold>Blind spots</Text>}
-      {showBlind && blind.length === 0 && <Text dimColor>No blind spots.</Text>}
-      {showBlind && blind.map(b => <Text key={b}>{fit(b, columns)}</Text>)}
+      {memory.length > 0 && heading('Memory', memoryTotal(memory))}
+      {memory.map(n => segLine(table, `memory-${n.path}`, memoryRow(n), columns))}
+      {thinking && heading('Thinking')}
+      {thinking && thinking.length === 0 && none('No thinking captured yet.')}
+      {thinking?.slice(-THINKING_ROWS).reverse().map(n => segLine(table, `thinking-${n.turn}-${n.step}`, thinkingRow(n, columns), columns))}
+      {blind.length === 0 && blindSection}
       {notes.slice(-FOOTER_NOTES).map((n, i) => <Text key={`note-${i}`} dimColor>{fit(n, columns)}</Text>)}
     </Box>
   )

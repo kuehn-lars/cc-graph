@@ -1,10 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { boxOf, decode, lines, mount, node, seedState, start, ui, viewGraph, viewLaidOut } from './kit'
+import { boxOf, decode, lines, mount, node, paneFor, seedState, start, textRows, ui, viewGraph, viewLaidOut } from './kit'
 
 const COLUMNS = 100
-const CLAUDE = 0xd77757, SUBTLE = 0x505050
-const now = async (pane: any): Promise<string | undefined> => (await pane.find({ type: 'Text', text: /^(⏺ now|⏺ selected|Nothing read yet\.)/ }))?.text
+const CLAUDE = 0xd77757, WIRE = 0x6c7086, FOCUS_FILL = 0x8a4a33
+/** The now line, its mark and its text apart from the pill the mark is in. */
+const now = async (pane: any): Promise<string | undefined> => textRows(await pane.drawn()).find(r => /^( ⏺ (now|selected) |Nothing read yet\.)/.test(r))?.replace(/^ (⏺ \w+) {3}/, '$1  ')
 
 // login.test.ts touched last, importing login.ts and helpers.ts; login.ts imports password.ts.
 const chain = (selected: string | null = null) => ({
@@ -27,34 +28,36 @@ async function draw($: any, on: any, selected: string | null = null) {
   return decode(await (await mount($, 'terminal', COLUMNS, 40)).find({ type: 'Raster' }))
 }
 
-/** The colour of the line cell over the `┴` where an edge enters a box's top side. */
-const entry = (cells: ReturnType<typeof decode>, box: NonNullable<ReturnType<typeof boxOf>>) => cells[(box.top - 1) * COLUMNS + box.left + box.rows[0]!.indexOf('┴')]!.fg
+/** The arrow of the edge that enters the box's top side. */
+const entry = (cells: ReturnType<typeof decode>, box: NonNullable<ReturnType<typeof boxOf>>) =>
+  [0, 1, 2].flatMap(up => cells.slice((box.top - up) * COLUMNS + box.left, (box.top - up) * COLUMNS + box.right)).find(c => c.char === '▼')!.fg
 
-test('F09-AC34 the node touched last has its border and edges in Claude\'s colour; other edges recede', async ($, on) => {
+test('F09-AC34 the node touched last is a box in Claude\'s colour, and so are its edges; other edges recede', async ($, on) => {
   const cells = await draw($, on)
   const [top, login, password] = ['login.test.ts', 'login.ts', 'password.ts'].map(n => boxOf(cells, COLUMNS, n)!)
-  expect(top!.cell(0, 0).fg).toBe(CLAUDE)
+  expect([top!.cell(0, 0).fg, top!.cell(1, 1).bg]).toEqual([FOCUS_FILL, FOCUS_FILL])
   expect(entry(cells, login!)).toBe(CLAUDE)
-  expect(entry(cells, password!)).toBe(SUBTLE)
+  expect(entry(cells, password!)).toBe(WIRE)
 })
 
-test('F09-AC34 a selected node is the focus instead: its border is Claude\'s colour, the node touched last\'s is not', async ($, on) => {
+test('F09-AC34 a selected node is the focus instead, one that is not in context by its outline; the node touched last is not', async ($, on) => {
   const cells = await draw($, on, 'src/auth/password.ts')
   const [top, login, password] = ['login.test.ts', 'login.ts', 'password.ts'].map(n => boxOf(cells, COLUMNS, n)!)
-  expect(password!.cell(0, 0).fg).toBe(CLAUDE)
-  expect(top!.cell(0, 0).fg).not.toBe(CLAUDE)
+  expect([password!.cell(0, 0).fg, password!.cell(4, 1).fg]).toEqual([CLAUDE, CLAUDE])
+  expect(login!.cell(0, 0).fg).not.toBe(CLAUDE)
+  expect(top!.cell(0, 0).fg).not.toBe(FOCUS_FILL)
   expect(entry(cells, password!)).toBe(CLAUDE)
 })
 
 test('F09-R24 a selection that is no longer in the graph leaves the focus on the node touched last', async ($, on) => {
   const cells = await draw($, on, 'gone.ts')
-  expect(boxOf(cells, COLUMNS, 'login.test.ts')!.cell(0, 0).fg).toBe(CLAUDE)
+  expect(boxOf(cells, COLUMNS, 'login.test.ts')!.cell(0, 0).fg).toBe(FOCUS_FILL)
 })
 
 test('F09-R26 the edges of one node leave it together: login.test.ts has one exit', async ($, on) => {
   const cells = await draw($, on)
   const top = boxOf(cells, COLUMNS, 'login.test.ts')!
-  expect(lines(cells, COLUMNS)[top.bottom]!.split('┬')).toHaveLength(2)
+  expect(lines(cells, COLUMNS)[top.bottom + 1]!.replace(/[^├┤┬┼]/g, '')).toBe('├') // one line out of it, which goes on to both files
 })
 
 test('F09-AC21 after step 2 the now line reads "⏺ now  src/auth/login.ts  · 49 lines · imports 2"', async ($, on) => {
@@ -101,8 +104,8 @@ test('F09-AC4 the Raster gives up a row to the now line', async ($, on) => {
   ui(on)
   viewGraph(on, [], node('src/a.ts', 1))
   await start($)
-  const raster = await (await mount($, 'terminal', 64, 30)).find({ type: 'Raster' })
-  expect(raster?.props.rows).toBe(24) // 30 rows less the two header rows, the meter line, the now line and two legend lines
+  const raster = await (await mount($, 'terminal', 64, paneFor(24))).find({ type: 'Raster' })
+  expect(raster?.props.rows).toBe(24)
 })
 
 test('F09-AC45 the now line carries the reason and what Claude saw: "changed by `npm install left-pad` · never read"', async ($, on) => {

@@ -2,33 +2,36 @@
 import type { Elements } from 'claude-code'
 import type { Agent, Edge, FileNode, Graph, ThinkingNote, Why } from '../../types'
 import { plural } from '../parse/measure'
-import { segLine } from './graph'
 import { KEY_GAP, buttons, keyRows, type Key } from './keys'
-import { CHANGE_WORD, STATE_WORD } from './legend'
-import { badge, fit, fitPath } from './list'
+import { pathSegs, segLine } from './line'
+import { STATE_WORD } from './legend'
+import { badgeSegs, fit, fitPath } from './list'
 import { CHANGE_TONE, STATE_TONE, TONE, solid } from './palette'
 import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
-/** What the card shows: its lines and its rows of keys, each one drawn row; `rows` counts both. The graph gives up the rows of the live card, also to an earlier turn's (`cardWithin`). */
-export type Card = { lines: Seg[][]; keys: Key[][]; rows: number }
+/** What the card shows: its lines and its rows of keys, each one drawn row, and the colour of its frame, null where the pane is too narrow for one; `rows` counts them all. The graph gives up the rows of the live card, also to an earlier turn's (`cardWithin`). */
+export type Card = { lines: Seg[][]; keys: Key[][]; frame: string | null; columns: number; rows: number }
+
+const FRAME_FROM = 48 // the pane's columns below which the card has no frame: its text needs them
+const FRAME_ROWS = 2, FRAME_COLUMNS = 4 // the sides and a column of room inside each
 
 const INDENT = '  '
 const THOUGHTS = 3 // the newest thinking notes shown
 
 /** A heading and its entries, one row each; nothing without entries. */
-const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
+const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true, color: 'suggestion' }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
 
 /** What of the file is in context, a subagent's kept apart from the conversation's: `partly read · ≈100 tokens · first 10 lines`. */
 const stateSegs = (n: FileNode): Seg[] => [
-  { text: STATE_WORD[n.state], color: STATE_TONE[n.state].key },
+  { text: STATE_WORD[n.state], color: STATE_TONE[n.state].key, bold: true },
   dim(`${solid(n.state) && !n.mainLoop ? ' · subagent only' : ''} · ${n.tokens === null ? 'size unknown' : `≈${plural(n.tokens, 'token')}`}${n.seen && ` · ${n.seen}`}`),
 ]
 
 /** `edited +3 −1 · changed by …`: the change and its reason; no change, nothing. */
 const changeSegs = (n: FileNode): Seg[] => (n.change ? [
-  { text: n.change === 'external' || n.change === 'blind' ? CHANGE_WORD[n.change] : badge(n)!, color: CHANGE_TONE[n.change].key },
+  ...badgeSegs(n).map(s => ({ ...s, bold: true })),
   ...(n.reason ? [dim(` · ${n.reason}`)] : []),
 ] : [])
 
@@ -38,7 +41,7 @@ const importEntries = (graph: Graph, edges: Edge[], end: 'from' | 'to', columns:
     .sort((a, b) => Number(b.n.state === 'ghost') - Number(a.n.state === 'ghost') || b.n.touched - a.n.touched)
     .map(({ n, guessed }) => {
       const [text, marks] = fitPath(n.path, [...(n.state === 'ghost' ? [' (never opened)'] : []), ...(guessed ? [' (path guessed)'] : [])], columns)
-      return [{ text }, dim(marks)]
+      return [...pathSegs(text), dim(marks)]
     })
 
 /** `Explore: Find the callers`; an agent whose name is still on its way goes by the start of its id. */
@@ -63,11 +66,11 @@ const sideAnswer = (w: Why, columns: number): Seg[][] => [
 /** Everything the card can say; `thinking` oldest first. */
 type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; thinking: ThinkingNote[]; why: Why | null; keys: Key[]; columns: number }
 
-export function cardOf({ graph, file, agents, thinking, why, keys, columns }: Facts): Card {
+export function cardOf({ graph, file, agents, thinking, why, keys, columns: paneColumns }: Facts): Card {
+  const hasFrame = paneColumns >= FRAME_FROM, columns = paneColumns - (hasFrame ? FRAME_COLUMNS : 0)
   const edges = graph.edges.filter(e => e.kind === 'import'), room = columns - cols(INDENT)
-  const slash = file.path.lastIndexOf('/') + 1
   const lines = [
-    ...wrapSegs([dim(file.path.slice(0, slash)), { text: file.path.slice(slash), bold: true }], columns), // whole: nowhere else shows a long path to its end
+    ...wrapSegs(pathSegs(file.path), columns), // whole: nowhere else shows a long path to its end
     ...wrapSegs(stateSegs(file), columns),
     ...wrapSegs(changeSegs(file), columns),
     ...section('Imports', importEntries(graph, edges.filter(e => e.from === file.path), 'to', room)),
@@ -77,22 +80,26 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns }: Fa
     ...(why?.path === file.path ? sideAnswer(why, columns) : []),
   ]
   const rows = keyRows(keys, columns)
-  return { lines, keys: rows, rows: lines.length + rows.length }
+  const frame = hasFrame ? (file.change ? CHANGE_TONE[file.change] : STATE_TONE[file.state]).key : null
+  return { lines, keys: rows, frame, columns, rows: lines.length + rows.length + (hasFrame ? FRAME_ROWS : 0) }
 }
 
-export const renderCard = ({ Box, Text, Button }: Table, card: Card, columns: number) => (
-  <Box key="card" flexDirection="column">
-    {card.lines.map((segs, i) => segLine({ Text }, `line-${i}`, segs, columns))}
-    {card.keys.map((row, i) => (
-      <Box key={`keys-${i}`} gap={KEY_GAP}>{buttons({ Button }, row)}</Box>
-    ))}
-  </Box>
-)
+export function renderCard(table: Table, { lines, keys, frame, columns }: Card, isAwake: boolean) {
+  const { Box } = table
+  return (
+    <Box key="card" flexDirection="column" {...(frame && { borderStyle: 'round', borderColor: frame, paddingX: 1 })}>
+      {lines.map((segs, i) => segLine(table, `line-${i}`, segs, columns))}
+      {keys.map((row, i) => (
+        <Box key={`keys-${i}`} gap={KEY_GAP}>{buttons(table, row, isAwake)}</Box>
+      ))}
+    </Box>
+  )
+}
 
 /** F13: an earlier turn's card in the `rows` the live one takes, so that the graph keeps its own: the last line that fits says how many are left out. No live card, for a file dropped since, no row to put this one in. */
 export function cardWithin(card: Card, rows: number): Card | undefined {
   if (card.rows <= rows) return card
-  const room = rows - card.keys.length
+  const room = rows - card.keys.length - (card.frame ? FRAME_ROWS : 0)
   if (room < 1) return undefined
   const kept = card.lines.slice(0, room - 1)
   return { ...card, lines: [...kept, [dim(`… ${card.lines.length - kept.length} more lines in the list`)]], rows }

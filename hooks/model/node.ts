@@ -26,8 +26,9 @@ export function touch(g: Graph, path: string, turn: number, patch: (old: FileNod
     : null
   const firstTurn = old && (old.mainLoop || old.agents.length) ? old.firstTurn : turn
   const node = { ...(old ?? fresh(path, turn)), ...patch(old), ...(owner && owned(owner)), ...who, path, firstTurn, lastTurn: turn, touched: seq }
-  // F07-R4: a ghost that is opened, or changed, is no blind spot.
-  const edges = old?.state === 'ghost' && node.state !== 'ghost' && g.edges.some(e => e.from === path && e.blind) ? g.edges.map(e => (e.from === path ? { ...e, blind: false } : e)) : g.edges
+  // Once a file is opened, or changed, it is no blind spot (F07-R4), and an edge that guessed at it guessed right (F06-R6).
+  const isOpened = old?.state === 'ghost' && node.state !== 'ghost' && g.edges.some(e => (e.from === path && e.blind) || (e.to === path && e.guessed))
+  const edges = isOpened ? g.edges.map(e => (e.from === path && e.blind ? { ...e, blind: false } : e.to === path && e.guessed ? { ...e, guessed: false } : e)) : g.edges
   return { ...g, seq, edges, files: { ...g.files, [path]: node } }
 }
 

@@ -16,13 +16,14 @@ export function tail(s: string, max: number) {
   return chars.slice(i).join('')
 }
 
-/** A run of a line in one colour (a theme key, `undefined` for the text colour), dimmed or bold. */
-export type Seg = { text: string; color?: string; dim?: boolean; bold?: boolean }
+/** A run of a line in one colour (a theme key, `undefined` for the text colour), on `bg`, dimmed or bold. */
+export type Seg = { text: string; color?: string; bg?: string; dim?: boolean; bold?: boolean }
 export const dim = (text: string): Seg => ({ text, dim: true })
+export const segCols = (segs: Seg[]) => segs.reduce((w, s) => w + cols(s.text), 0)
 
 /** F09-R21: the segments of a line cut from its end to `columns` and closed by a dimmed "…"; a memory path may hold wide characters, so each counts its columns. */
 export function cutSegs(segs: Seg[], columns: number): Seg[] {
-  if (segs.reduce((w, s) => w + cols(s.text), 0) <= columns) return segs
+  if (segCols(segs) <= columns) return segs
   const out: Seg[] = []
   let room = columns - 1
   for (const s of segs) {
@@ -46,7 +47,7 @@ export function wrapSegs(segs: Seg[], columns: number): Seg[][] {
     const line: Seg[] = []
     for (const c of chars.slice(start, end)) {
       const last = line.at(-1)
-      if (last && last.color === c.color && last.dim === c.dim && last.bold === c.bold) last.text += c.text
+      if (last && last.color === c.color && last.bg === c.bg && last.dim === c.dim && last.bold === c.bold) last.text += c.text
       else line.push({ ...c })
     }
     lines.push(line)

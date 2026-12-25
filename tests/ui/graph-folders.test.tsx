@@ -1,11 +1,11 @@
 import { expect, test } from 'claude-code/testing'
-import { boxOf, decode, lines, mount, node, start, ui, viewLaidOut } from './kit'
+import { boxOf, decode, lines, mount, node, paneFor, start, textRows, ui, viewLaidOut } from './kit'
 
-const CLAUDE = 0xd77757, SUBTLE = 0x505050, INACTIVE = 0x999999, DELETED = 0xff6b80
+const NAME = 0xffffff, FOCUS_FILL = 0x8a4a33, DELETED_FILL = 0x5c2430, SUBTLE = 0x505050, ABOVE = 0x888888, INACTIVE = 0x999999, DELETED = 0xff6b80
 
 const draw = async ($: any, columns: number, rows: number) => {
   await start($)
-  return decode(await (await mount($, 'terminal', columns, rows + 6)).find({ type: 'Raster' })) // the pane gives 6 rows to the header's two, the meter line, the now line and two legend lines
+  return decode(await (await mount($, 'terminal', columns, paneFor(rows))).find({ type: 'Raster' }))
 }
 
 /** The frame titled `title`: where it sits, and its top-left corner and title's first letter. */
@@ -29,7 +29,9 @@ test('F09-AC38 each folder is a frame titled with its path around its boxes, the
   const [routes, auth] = [frameOf(cells, 100, 'src/routes/')!, frameOf(cells, 100, 'src/auth/')!]
   expect(inside(boxOf(cells, 100, 'index.ts')!, routes)).toBe(true)
   for (const name of ['login.ts', 'sessions.ts']) expect(inside(boxOf(cells, 100, name)!, auth)).toBe(true)
-  expect([routes.corner.fg, auth.corner.fg, routes.letter.fg, auth.letter.fg]).toEqual([SUBTLE, SUBTLE, INACTIVE, INACTIVE])
+  expect([routes.corner.fg, auth.corner.fg, routes.letter.fg, auth.letter.fg]).toEqual([SUBTLE, SUBTLE, ABOVE, ABOVE])
+  const own = cells[auth.top * 100 + auth.left + 3 + 'src/'.length]!
+  expect([own.char, own.fg]).toEqual(['a', 0xc8c8d0]) // the folder itself is brighter than those above it
   expect(routes.bottom).toBeLessThan(auth.top)
 })
 
@@ -51,22 +53,29 @@ test('F09-AC40 a folder with no import either way takes free room at the top rig
   expect(root.left).toBeGreaterThan(Math.max(src.right, b.right))
 })
 
-test('F09-AC41 a deleted file is a box with its border and change word in the deleted colour, its name inactive', async ($, on) => {
+test('F09-AC41 a deleted file is a box filled red, its change word in the deleted colour, its name inactive', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/a.ts', 2), node('src/db/redis.ts', 1, { change: 'deleted' })], [], {})
   const box = boxOf(await draw($, 84, 24), 84, 'redis.ts')!
-  expect(box.rows[1]).toBe('│ ● redis.ts  deleted │')
-  expect([box.cell(0, 0).fg, box.cell(4, 1).fg]).toEqual([DELETED, INACTIVE])
+  expect(box.rows[1]).toBe('2 ● redis.ts  deleted  ')
+  expect([box.cell(0, 0).fg, box.cell(1, 1).bg, box.cell(4, 1).fg]).toEqual([DELETED_FILL, DELETED_FILL, INACTIVE])
   expect([...'deleted'].map((_, k) => box.cell(14 + k, 1).fg)).toEqual(Array(7).fill(DELETED))
 })
 
-test('F09-AC42 the now node drawn as a tag has its name in Claude\'s colour', async ($, on) => {
+test('F09-AC42 the now node drawn as a tag is filled in Claude\'s colour; one that is not in context has its name in it', async ($, on) => {
   ui(on)
   const nodes = Array.from({ length: 12 }, (_, i) => node(`f${String(i).padStart(2, '0')}.ts`, i + 1))
   viewLaidOut(on, nodes, [], {})
   const tag = boxOf(await draw($, 64, 8), 64, 'f11.ts')!
   expect(tag.boxed).toBe(false)
-  expect([tag.cell(2, 0).fg, tag.cell(0, 0).fg]).toEqual([CLAUDE, 0xb1b9f9]) // the name; the glyph keeps its state's colour
+  expect([tag.cell(2, 0).fg, tag.cell(2, 0).bg, tag.cell(0, 0).fg]).toEqual([NAME, FOCUS_FILL, 0xb1b9f9]) // the name; the glyph keeps its state's colour
+})
+
+test('F09-AC42 a now node that is not in context has no fill: its name takes Claude\'s colour', async ($, on) => {
+  ui(on)
+  viewLaidOut(on, Array.from({ length: 12 }, (_, i) => node(`f${String(i).padStart(2, '0')}.ts`, i + 1, { state: 'compacted' })), [], {})
+  const tag = boxOf(await draw($, 64, 8), 64, 'f11.ts')!
+  expect([tag.boxed, tag.cell(2, 0).fg, tag.cell(2, 0).bg]).toEqual([false, 0xd77757, 0x01000000])
 })
 
 test('F09-AC43 the legend explains the size bar and names deleted files', async ($, on) => {
@@ -74,8 +83,8 @@ test('F09-AC43 the legend explains the size bar and names deleted files', async 
   viewLaidOut(on, [node('a.ts', 3), node('b.ts', 2, { change: 'edited' }), node('c.ts', 1, { change: 'deleted' })], [], {})
   await start($)
   const pane = await mount($, 'terminal', 100, 30)
-  const legend = (await pane.findAll({ type: 'Text', text: /^(●|changes)/ })).filter((t: any) => t.children.some((c: any) => typeof c !== 'string')).map((t: any) => t.text)
-  expect(legend).toEqual(['● in context  ━ size', 'changes  edited · deleted'])
-  expect((await pane.find({ type: 'Text', text: /^━$/ }))?.props.color).toBe('suggestion')
-  expect((await pane.find({ type: 'Text', text: /^deleted$/ }))?.props.color).toBe('error')
+  const rows = textRows(await pane.drawn())
+  expect(rows).toContain(' ● in context   edited   deleted  ▀▀ size')
+  expect((await pane.find({ type: 'Text', text: /^▀▀$/ }))?.props.color).toBe('#b1b9f9') // the graph's own colours, which can't follow the theme
+  expect((await pane.find({ type: 'Text', text: /^ deleted $/ }))?.props.backgroundColor).toBe('#5c2430')
 })

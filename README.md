@@ -34,20 +34,21 @@
 <br>
 <img src=".github/assets/h-the-pane.svg" alt="the pane" width="100%">
 
-<img src=".github/assets/showcase.svg" alt="The cc-graph pane in the terminal, annotated: the context window meter, partly read and compacted files, import edges, folder frames, size bars, the focus, search-only files, an edit and a new file, the now line and the legend" width="100%">
+<img src=".github/assets/showcase.svg" alt="The cc-graph pane in the terminal, annotated: the timeline, the context window meter, files in context as filled boxes with size bars, partly read and never opened files, imports as arrows, a blind spot, a new, an edited and an unseen change, the now line, the keys that open a file and the legend" width="100%">
 
 | <samp>control</samp> | <samp>what it does</samp> |
 | :-- | :-- |
-| <kbd>g</kbd> | <samp>graph view</samp> |
+| <kbd>g</kbd> | <samp>graph view, which the pane opens with</samp> |
 | <kbd>l</kbd> | <samp>list view</samp> |
 | <kbd>p</kbd> | <samp>step back a turn (the newest 50 are kept): the list, the graph and the card show the files as they were at its end</samp> |
 | <kbd>n</kbd> | <samp>step forward a turn, and from the last one back to live</samp> |
 | <kbd>0</kbd> | <samp>back to live</samp> |
-| <kbd>1</kbd> … <kbd>9</kbd> | <samp>pick a file in the list, which opens its card</samp> |
+| <kbd>1</kbd> … <kbd>9</kbd> | <samp>open the card of the file with that number, in the graph and in the list</samp> |
 | <kbd>m</kbd> | <samp>put the card's file into your prompt as `@path`, without sending it</samp> |
 | <kbd>w</kbd> | <samp>with a card open, ask Claude why it touched the file: one model call, and the answer stays out of the conversation</samp> |
 | <kbd>o</kbd> | <samp>open the card's file in your editor, at the changed line</samp> |
 | <kbd>x</kbd> | <samp>close the card</samp> |
+| <kbd>ctrl+x</kbd> <kbd>tab</kbd> | <samp>give the pane the keyboard again after you typed in the prompt; <kbd>esc</kbd> closes it</samp> |
 | `maxNodes` = `60` | <samp>most files in the graph, in /config</samp> |
 | `importEdges` = `on` | <samp>show file imports, in /config</samp> |
 | `blindSpots` = `on` | <samp>look for blind spots with git, in /config</samp> |

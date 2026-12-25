@@ -32,7 +32,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | `compacted` | Was in context before a compaction and was not kept | summary only | Hollow, dimmed | `○` |
 | `unread` | Changed outside Claude's tools and never read | no | Outline with a red ring | `!` |
 
-`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10); the terminal graph draws each state as a box holding its list glyph, solid in context and dashed otherwise, with its size as a bar along the bottom and its change as the border's colour and a word in the box (F09); a ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
+`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10). The terminal graph (F09) draws a file in context as a filled box and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
 
 ## Changes
 
@@ -43,8 +43,8 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | `edited` | Changed by `Edit`, `NotebookEdit`, or a `Write` over an existing file | amber | `edited +3 −1` |
 | `created` | Created by a `Write` whose result was `type: 'create'`, or by a shell command (`git` shows it new) | green | `created +12` |
 | `deleted` | Deleted by a shell command (`git` shows it deleted, or an untracked file gone) | red | `deleted` |
-| `external` | Changed outside Claude's tools, and Claude Code showed Claude the change | grey | `external` |
-| `blind` | Changed outside Claude's tools, and Claude was not shown it | red | `blind` |
+| `external` | Changed outside Claude's tools, and Claude Code showed Claude the change | grey | `changed` |
+| `blind` | Changed outside Claude's tools, and Claude was not shown it | red | `changed unseen` |
 
 ## Transitions
 
@@ -62,6 +62,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | Shell read: `cat`, `bat`, `nl` of a whole file | any | `read` | F07-R19 |
 | Shell read: `head`, `tail`, `sed -n`, or a persisted output | any but `read` | `partial` | F07-R19 |
 | Import found; decision names a file; `@` mention of a PDF by reference | new | `ghost` | F06, F07, F12, F01 |
+| The last import of a file nobody opened is gone, or led to another file | `ghost` | removed | F06 |
 | `/clear`, `/resume`, `/branch` | any | removed (the graph starts empty) | F03 |
 
 ## Invariants
