@@ -22,13 +22,14 @@ import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
 import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
+import { postOf } from './parse/post'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import { MIN_ROWS, TOO_SHORT, graphColumns, graphRoom, pickKeys, renderGraph } from './render/graph'
+import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, pickKeys, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
 import { renderList } from './render/list'
 import { summarize } from './render/summary'
@@ -66,6 +67,7 @@ let resets = 0
 const resetState = ($: StateDollar) => {
   resets++
   waiting = []
+  offered = null // here and not below: the first write draws the pane anew, and with it what the new conversation offers
   return settle(async () => {
     await update($, GRAPH, () => emptyGraph)
     await update($, TURN, () => 0)
@@ -237,6 +239,9 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
 let drawn: { columns: number; rows: number; picks: string[] } | null = null
 let pulses = 0
 const PULSE_MS = 60 // between two frames
+
+// F10: what the pointer layer may ask for, by the last render: the files drawn under it. Null where it isn't drawn.
+let offered: { files: Set<string> } | null = null
 
 // The files whose pulse waits, for one at a time: files touched at once flash at once.
 const touched = new Set<string>()
@@ -690,6 +695,14 @@ export const register: Register = (on, options) => {
     return { text: 'CC Graph opened. Esc closes it.' }
   }).catch(($, e, next) => next(e))
 
+  // F10: a click on the graph.
+  on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
+    const out = await next(e)
+    const post = postOf(e.data)
+    if (post && offered && (post.select === null || offered.files.has(post.select))) await select($, post.select)
+    return out
+  }).catch(($, e, next) => next(e))
+
   // NFR-R4: only this plugin's pane. Reads state, never writes.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     pulses++
@@ -728,8 +741,12 @@ export const register: Register = (on, options) => {
     const pick = (path: string) => select($, path)
     const room = graphRoom(bodyRows, header.rows, notes, Object.keys(view.plan.files).length > 0)
     const graphShown = wantsGraph && room.rows >= MIN_ROWS
+    const hasPointer = graphShown && e.viewport?.isFullscreen === true // without fullscreen there is no mouse, and the layer would hide the light
     const picks = room.hasPicks ? pickKeys(view.graph, columns, pick) : []
+    const layout = view.layout ?? (await readLayout($))
     drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows, picks: picks.map(k => k.key) } : null
+    const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected, drawn.picks)
+    offered = scene && hasPointer ? { files: new Set(scene.boxes.keys()) } : null
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     return (
       <Box flexDirection="column">
@@ -737,8 +754,8 @@ export const register: Register = (on, options) => {
           {renderHeader(table, header, columns)}
           {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
-        {graphShown
-          ? renderGraph(table, { ...shared, view, layout: view.layout ?? (await readLayout($)), margin, room, picks, card })
+        {graphShown && scene
+          ? renderGraph(table, { ...shared, graph: view.graph, scene, margin, room, picks, card, hasPointer })
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )

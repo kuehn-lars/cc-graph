@@ -17,6 +17,10 @@ export const start = ($: any) => $.session.start({ cwd: '/w', surface: null, isI
 export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows = 30) =>
   $.ui.mount({ plugin: 'cc-graph', surface, component: 'Pane', requestId: PANE_ID, props: paneProps(bodyColumns, bodyRows) })
 
+/** The same pane in a fullscreen terminal, where the pointer layer lies over the graph; `isFocused`: whether the pane has the keyboard. */
+export const mountFullscreen = ($: any, bodyColumns = 72, bodyRows = 34, isFocused = true) =>
+  $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: PANE_ID, viewport: { columns: 160, rows: 50, isFullscreen: true }, props: { ...paneProps(bodyColumns, bodyRows), isFocused } })
+
 /** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, the row of files from 10 rows on and the two legend lines from 14 on. */
 export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 10 ? 1 : 0) + (rasterRows >= 14 ? 2 : 0)
 

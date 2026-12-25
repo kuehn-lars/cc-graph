@@ -6,6 +6,7 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 
 - Every `$` call and every `on(...)` lives in `hooks/register.tsx`, which holds no logic worth testing on its own. [`claude plugin validate` refuses `$` passed across files]
 - `hooks/model`, `parse`, `layout` and `render` are pure: data in, data out, with no clock, no I/O and no unseeded randomness.
+- `hooks/render/pointer.tsx` is the one module that runs on the drawing thread, without `$`. What it posts is input: `hooks/parse/post.ts` checks its shape, and the hook acts only on what the pane draws just then.
 - Renderers take the element table from `$.ui.resolve(e)` as an argument and choose by what it holds: `Raster` on `terminal`, else `Svg`, else the list. The test kit's table has `Raster` on every surface, so `Raster` counts only where `e.surface` is `terminal`.
 - The list carries every fact a graph shows (NFR-A3).
 - A helper is declared once in `hooks/` and imported from there. [`check-calls.mjs`]
