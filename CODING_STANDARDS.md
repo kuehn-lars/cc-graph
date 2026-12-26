@@ -12,7 +12,7 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. What a script enforc
 
 ## Hooks
 
-- A hook returns the object `next(e)` resolved to, and writes state only after `await next(e)`, so a denied, failed or staged call changes nothing (ADR 0001).
+- A hook returns the object `next(e)` resolved to, and writes state only after `await next(e)`, so a denied, failed or staged call changes nothing (ADR 0001). ADR 0001 names the three that answer for themselves; of those `ui.scroll` does so only while it moves the terminal's graph.
 - Matchers are as narrow as the event allows, so the mod never runs for, or draws on, what isn't its own.
 - A hook does work bounded by its own input plus one `update`. Anything that grows with the repository is enqueued (ADR 0004).
 - State is written with `update`, never `get` then `set`, because Claude runs tools in parallel. One event is one write of `graph`. A key press writes only a UI key.
