@@ -49,6 +49,23 @@ test('F10 no line lies on another: those that pass between the same two boxes ru
   for (const [i, a] of lines.entries()) for (const b of lines.slice(i + 1)) expect(shared(a, b)).toBeLessThan(30) // a crossing is not a shared way
 })
 
+test('F10 where another box stands right above a file, its line goes into its side', () => {
+  const tag = (y: number) => ({ x: 100, y, w: 120, h: 18 }), boxes = new Map([['top', { x: 90, y: 0, w: 150, h: 52 }], ['first', tag(100)], ['second', tag(120)], ['third', tag(140)]])
+  for (const to of ['second', 'third']) {
+    const [line] = curves([imports('top', to)], boxes, [], [], 320, 200), points = sampled(line!.d), [x, y] = points.at(-1)!, r = boxes.get(to)!
+    expect(x === r.x - HEAD || x === r.x + r.w + HEAD).toBe(true)
+    expect(y > r.y && y < r.y + r.h).toBe(true)
+    for (const other of boxes.values()) expect(points.filter(p => isIn(p, other))).toEqual([])
+  }
+})
+
+test('F10 a line comes to its head from outside the box, also where a title leaves only a few pixels above it', () => {
+  const boxes = new Map([['top', { x: 0, y: 0, w: 80, h: 52 }], ['aside', { x: 300, y: 141, w: 60, h: 40 }], ['low', { x: 120, y: 144, w: 134, h: 52 }]])
+  const [line] = curves([imports('top', 'low')], boxes, [{ x: 114, y: 123, w: 60, h: 17 }], [], 420, 260), points = sampled(line!.d)
+  expect(points.at(-1)![1]).toBe(144 - HEAD)
+  expect(points.at(-2)![1]).toBeLessThan(144 - HEAD)
+})
+
 test('F10 a line goes round the title of a folder where the box under it leaves room', () => {
   const boxes = new Map([['top', { x: 20, y: 0, w: 60, h: 52 }], ['low', { x: 20, y: 90, w: 150, h: 52 }]]), title = { x: 14, y: 68, w: 90, h: 17 }
   const [line] = curves([imports('top', 'low')], boxes, [title], [], 200, 220)

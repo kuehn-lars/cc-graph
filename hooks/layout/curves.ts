@@ -25,6 +25,7 @@ const NARROW = 60 // a gap wider than this never gets crowded
 const SPREAD = 0.4 // how much of their height the turns of the lines of one side share out among them
 const SOFT = 24 // the height a turn needs to be soft
 export const HEAD = 7
+const TIGHT = 12, CORNER = 6 // the least height above or below a box in which a line gets to it, and what it takes to turn into its side instead
 const ENDS = 13 // the most between two ends on one side
 
 const n1 = (v: number) => String(Math.round(v * 10) / 10)
@@ -52,9 +53,9 @@ function walk(strips: Strip[], x0: number, x1: number): Step[] | null {
   let front: Step[] = strips[0]!.gaps.filter(g => x0 >= g.left && x0 <= g.right).map(gap => ({ gap, x: x0, cost: 0, before: null }))
   // This loop is most of a new picture's time, so it calls nothing.
   for (let i = 1; i < strips.length; i++) {
-    const next: Step[] = [], { top, foot } = strips[i - 1]!, high = foot - top, isLast = i === strips.length - 1
-    // A turn costs its width and more where the strip is so low that it would be sharp: at the foot also the one into the box.
-    const bend = high < SOFT ? BEND + (SOFT - high) * 20 : BEND, end = isLast ? BEND + Math.max(0, SOFT - strips[i]!.foot + strips[i]!.top) * 20 : BEND
+    const next: Step[] = [], { top, foot } = strips[i - 1]!, high = foot - top, below = strips.at(-1)!.foot - strips[i]!.top
+    // A turn costs its width and more where there is so little height that it would be sharp: in this strip, or for the one that is still to come in what is left below it.
+    const bend = high < SOFT ? BEND + (SOFT - high) * 20 : BEND, end = below < SOFT ? BEND + (SOFT - below) * 20 : BEND
     for (const gap of strips[i]!.gaps) {
       const { many } = gap, crowd = gap.right - gap.left >= NARROW ? 0 : many > FULL ? (many * 5 - FULL * 4) * CROWD : many * CROWD
       let from: Step | null = null, at = 0, least = Infinity, paid = 0
@@ -173,23 +174,28 @@ function turnsOf(strips: Strip[], steps: Step[], runs: Lane[], upper: End, lower
   return turns
 }
 
-/** The line from `x, top` down to `foot` through its `turns`, or with `isUpward` the same line drawn from its foot. */
-function through(turns: Turn[], x0: number, x1: number, top: number, foot: number, isUpward: boolean) {
+/** Where a line leaves or enters a box: at `x, y` going up or down, or with `edge` through a side of it, at `edge` and as high as `mid`, round a corner. */
+type Door = { x: number; y: number; edge?: number; mid?: number }
+
+/** The line down from one door to another through its `turns`, or with `isUpward` the same line drawn from its foot. */
+function through(turns: Turn[], upper: Door, lower: Door, isUpward: boolean) {
   const all = isUpward ? [...turns].reverse().map(t => ({ from: t.to, to: t.from, top: t.foot, foot: t.top, level: 1 - t.level })) : turns
-  const [y0, y1] = isUpward ? [foot, top + HEAD] : [top, foot - HEAD], end = all.at(-1)
-  let d = `M${n1(isUpward ? x1 : x0)} ${n1(y0)}`, y = y0
+  const [start, goal] = isUpward ? [lower, upper] : [upper, lower], y1 = goal.edge === undefined ? goal.y + (isUpward ? HEAD : -HEAD) : goal.y, end = all.at(-1)
+  let d = start.edge === undefined ? `M${n1(start.x)} ${n1(start.y)}` : `M${n1(start.edge)} ${n1(start.mid!)}Q${n1(start.x)} ${n1(start.mid!)} ${n1(start.x)} ${n1(start.y)}`, y = start.y
   for (const t of all) {
-    const to = t === end && Math.abs(t.foot - y1) <= HEAD ? y1 : t.foot, level = t.top + (to - t.top) * t.level
-    if (t.top !== y) d += `V${n1(t.top)}`
+    const isIntoHead = t === end && Math.abs(t.foot - y1) <= HEAD, to = isIntoHead ? y1 : t.foot, way = isUpward ? -1 : 1
+    const top = isIntoHead && (to - t.top) * way < 2 ? to - 2 * way : t.top, level = top + (to - top) * t.level // the head takes some of the last one's height
+    if (top !== y) d += `V${n1(top)}`
     d += `C${n1(t.from)} ${n1(level)} ${n1(t.to)} ${n1(level)} ${n1(t.to)} ${n1(to)}`
     y = to
   }
-  return y === y1 ? d : `${d}V${n1(y1)}`
+  if (y !== y1) d += `V${n1(y1)}`
+  return goal.edge === undefined ? d : `${d}Q${n1(goal.x)} ${n1(goal.mid!)} ${n1(goal.edge + Math.sign(goal.x - goal.edge) * HEAD)} ${n1(goal.mid!)}`
 }
 
 /**
  * The lines of the import `edges` between `boxes`, in the order of `edges`. They go round every box and round the `titles`, and keep off the sides of the `frames`.
- * One leaves the foot of the upper box and goes into the top of the lower one, whichever of the two imports the other. Between boxes beside each other it goes from side to side, or under what stands between them.
+ * One leaves the foot of the upper box and goes into the top of the lower one, whichever of the two imports the other, or a side where another box is too close. Between boxes beside each other it goes from side to side, or under what stands between them.
  */
 export function curves(edges: Edge[], boxes: Map<string, Rect>, titles: Rect[], frames: Rect[], width: number, height: number): Curve[] {
   const rects = [...boxes.values()], under = new Map<Rect, number>()
@@ -211,16 +217,29 @@ export function curves(edges: Edge[], boxes: Map<string, Rect>, titles: Rect[], 
   const middle = (r: Rect) => r.x + r.w / 2
   const topMiddle = (r: Rect) => middle(r) + (under.get(r) ?? 0) / 2
 
+  /** The side of `r` that a line towards `x` takes where another box is so close above it, or with `isFoot` below it, that no line has room there; and where beside it the line runs. Null where there is room. */
+  const besideOf = (r: Rect, isFoot: boolean, x: number) => {
+    if (!rects.some(b => b.x < r.x + r.w && b.x + b.w > r.x && (isFoot ? b.y > r.y && b.y - r.y - r.h < TIGHT : b.y < r.y && r.y - b.y - b.h < TIGHT))) return null
+    const mid = r.y + r.h / 2, gaps = strips.find(s => s.foot > mid)!.gaps, left = gaps.find(g => g.right === r.x), right = gaps.find(g => g.left === r.x + r.w)
+    const side = !left || (right && x > middle(r)) ? 'right' : 'left', gap = side === 'left' ? left : right
+    if (!gap) return null
+    const out = Math.min(ENDS, (gap.right - gap.left) / 2), edge = side === 'left' ? r.x : r.x + r.w
+    return { side, edge, mid, x: side === 'left' ? edge - out : edge + out } as const
+  }
+
   /** From the foot of one box down to the top of another. */
   const downward = (edge: Edge, upper: Rect, lower: Rect, isUpward: boolean): Draw => {
-    const top = upper.y + upper.h, foot = lower.y, [above, below] = isUpward ? [edge.to, edge.from] : [edge.from, edge.to]
-    const passed = strips.filter(s => s.top >= top && s.foot <= foot)
-    const steps = passed.length ? walk(passed, middle(upper), topMiddle(lower)) : null, runs = steps ? runsOf(passed, steps, topMiddle(lower), taken) : []
+    const [above, below] = isUpward ? [edge.to, edge.from] : [edge.from, edge.to]
+    const out = besideOf(upper, true, middle(lower)), into = besideOf(lower, false, out?.x ?? middle(upper))
+    const top = out ? out.mid + CORNER : upper.y + upper.h, foot = into ? into.mid - CORNER : lower.y, x0 = out?.x ?? middle(upper), x1 = into?.x ?? topMiddle(lower)
+    const passed = strips.filter(s => s.foot > top && s.top < foot).map(s => ({ ...s, top: Math.max(s.top, top), foot: Math.min(s.foot, foot) }))
+    const steps = passed.length ? walk(passed, x0, x1) : null, runs = steps ? runsOf(passed, steps, x1, taken) : []
     // An end aims at the first lane from it, else at the other end.
-    const lanes = runs.filter(r => !r.by), leave = endOn(above, 'foot', lanes[0]?.x ?? topMiddle(lower)), enter = endOn(below, 'top', lanes.at(-1)?.x ?? middle(upper))
+    const lanes = runs.filter(r => !r.by), leave = out ? endOn(above, out.side, foot) : endOn(above, 'foot', lanes[0]?.x ?? x1), enter = into ? endOn(below, into.side, top) : endOn(below, 'top', lanes.at(-1)?.x ?? x0)
     return () => {
-      const turns = steps ? turnsOf(passed, steps, runs, leave, enter) : [{ from: leave.at, to: enter.at, top, foot, level: 0.5 }]
-      return through(turns, leave.at, enter.at, top, foot, isUpward)
+      const [from, to] = [out ? { ...leave, at: x0 } : leave, into ? { ...enter, at: x1 } : enter]
+      const turns = steps ? turnsOf(passed, steps, runs, from, to) : [{ from: from.at, to: to.at, top, foot, level: 0.5 }]
+      return through(turns, { x: from.at, y: top, ...(out && { edge: out.edge, mid: leave.at }) }, { x: to.at, y: foot, ...(into && { edge: into.edge, mid: enter.at }) }, isUpward)
     }
   }
 
@@ -237,13 +256,14 @@ export function curves(edges: Edge[], boxes: Map<string, Rect>, titles: Rect[], 
         return `M${n1(x0)} ${n1(y0)}C${n1(x0 + bend)} ${n1(y0)} ${n1(tip - bend)} ${n1(y1)} ${n1(tip)} ${n1(y1)}`
       }
     }
-    const foot = Math.max(a.y + a.h, b.y + b.h), strip = strips.find(s => s.top >= foot - 1), room = Math.min(20, (strip ? strip.foot - strip.top : 20) - 4)
-    const others = dips.get(foot) ?? 0, depth = room - (others % 3) * 4
-    dips.set(foot, others + 1)
+    // Under all that stands between them: in the first strip that is free from one to the other.
+    const foot = Math.max(a.y + a.h, b.y + b.h), strip = strips.find(s => s.top >= foot && s.foot - s.top >= TIGHT && s.gaps.some(g => g.left <= middle(left) && g.right >= middle(right)))
+    const under = strip?.top ?? foot, others = dips.get(under) ?? 0, low = under + Math.min(20, strip ? strip.foot - strip.top : 20) - 4 - (others % 3) * 4
+    dips.set(under, others + 1)
     const start = endOn(edge.from, 'foot', middle(b)), end = endOn(edge.to, 'foot', middle(a))
     return () => {
-      const x0 = start.at, x1 = end.at, y0 = a.y + a.h, y1 = b.y + b.h, low = foot + depth, bend = Math.min(24, Math.abs(x1 - x0) / 2) * Math.sign(x1 - x0)
-      return `M${n1(x0)} ${n1(y0)}C${n1(x0)} ${n1(low)} ${n1(x0)} ${n1(low)} ${n1(x0 + bend)} ${n1(low)}L${n1(x1 - bend)} ${n1(low)}C${n1(x1)} ${n1(low)} ${n1(x1)} ${n1(low)} ${n1(x1)} ${n1(y1 + HEAD)}`
+      const x0 = start.at, x1 = end.at, bend = Math.min(24, Math.abs(x1 - x0) / 2) * Math.sign(x1 - x0)
+      return `M${n1(x0)} ${n1(a.y + a.h)}V${n1(Math.max(a.y + a.h, low - 16))}Q${n1(x0)} ${n1(low)} ${n1(x0 + bend)} ${n1(low)}H${n1(x1 - bend)}Q${n1(x1)} ${n1(low)} ${n1(x1)} ${n1(Math.max(b.y + b.h + HEAD, low - 16))}V${n1(b.y + b.h + HEAD)}`
     }
   }
 
@@ -251,12 +271,14 @@ export function curves(edges: Edge[], boxes: Map<string, Rect>, titles: Rect[], 
   // The longest first: they pass the most boxes, so they get the straightest lanes.
   for (const { edge } of drawn.map(e => ({ edge: e, reach: Math.abs(boxes.get(e.from)!.y - boxes.get(e.to)!.y) })).sort((a, b) => b.reach - a.reach)) {
     const a = boxes.get(edge.from)!, b = boxes.get(edge.to)!
-    ways.set(edge, a.y + a.h <= b.y ? downward(edge, a, b, false) : b.y + b.h <= a.y ? downward(edge, b, a, true) : sideways(edge, a, b))
+    // Barely one below the other counts as beside it, but for two in one column.
+    const least = a.x < b.x + b.w && a.x + a.w > b.x ? 0 : TIGHT
+    ways.set(edge, b.y - a.y - a.h >= least ? downward(edge, a, b, false) : a.y - b.y - b.h >= least ? downward(edge, b, a, true) : sideways(edge, a, b))
   }
   // The ends on a side in the order of where their lines go, so that none cross there.
   for (const [key, ends] of sides) {
     const at = key.indexOf(' '), side = key.slice(0, at), r = boxes.get(key.slice(at + 1))!, isAcross = side === 'top' || side === 'foot'
-    const from = isAcross ? r.x + 14 + (side === 'top' ? under.get(r) ?? 0 : 0) : r.y + 8, to = isAcross ? r.x + r.w - 14 : r.y + r.h - 8
+    const rim = Math.min(8, r.h / 4), from = isAcross ? r.x + 14 + (side === 'top' ? under.get(r) ?? 0 : 0) : r.y + rim, to = isAcross ? r.x + r.w - 14 : r.y + r.h - rim
     const step = Math.min(ENDS, Math.max(0, to - from) / Math.max(1, ends.length - 1)), first = (from + to) / 2 - ((ends.length - 1) / 2) * step
     ends.sort((a, b) => a.aim - b.aim).forEach((end, i) => { end.at = first + i * step; end.rank = ends.length > 1 ? i / (ends.length - 1) : 0.5 })
   }
