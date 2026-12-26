@@ -7,6 +7,15 @@ test('a speed test passes on its first run under the limit, whatever came before
   expect(runs).toEqual([300])
 })
 
+test('a speed test that passes only after 10 seconds of tries warns on GitHub that it is close to its limit', async () => {
+  const said: string[] = []
+  for (const runs of [[130, 101, 99], [98]]) {
+    let clock = 0 // each run takes 6 seconds
+    await expectUnder(100, () => ((clock += 6_000), runs.shift()!), 'ms for a pass', () => clock, line => said.push(line))
+  }
+  expect(said).toEqual(['::warning title=A speed test is close to its limit::ms for a pass took 99 after 18 s and 3 runs, and the limit is 100.'])
+})
+
 test('a speed test that never gets under its limit says how its runs spread', async () => {
   const runs = [105, 103, 104]
   let clock = 0 // each run takes 25 of the 60 seconds, so the third is the last
