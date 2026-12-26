@@ -1,7 +1,6 @@
 // Pure: what the graph says before Claude has touched a file (F08-R7), where the surface draws vectors: in words, and as an example drawn as the graph will be.
 import type { Elements } from 'claude-code'
 import type { FileNode, Graph } from '../../types'
-import { layout } from '../layout'
 import { liveView } from '../model/timeline'
 import { NO_FILES, WELCOME } from './cells'
 import { graphSource, pictureOf, type Pictures } from './picture'
@@ -17,12 +16,13 @@ const EXAMPLE: Graph = {
   ].map(n => [n.path, n])),
   edges: [['src/app.ts', 'src/login.ts'], ['src/login.ts', 'src/session.ts']].map(([from, to]) => ({ from: from!, to: to!, kind: 'import', blind: false, guessed: false })),
 }
+const PLACES = { 'src/app.ts': { x: 50, y: 10 }, 'src/login.ts': { x: 50, y: 30 }, 'src/session.ts': { x: 50, y: 50 } } // one under the other
 const COLUMNS = 40, ROWS = 11
 
 /** `isEarlier`: a turn that has ended without a file, about which there is nothing more to say. `canPoint`: a file in the graph hears a click. The rows are the least it takes. */
 export function renderWelcome({ Box, Text, Svg }: Pick<Elements['desktop'], 'Box' | 'Text' | 'Svg'>, { isEarlier, canPoint, rows }: { isEarlier: boolean; canPoint: boolean; rows: number }, pictures: Pictures) {
   const [title, ...words] = (isEarlier ? NO_FILES : WELCOME).map(([line]) => line).filter(line => line.length > 1)
-  const view = liveView(EXAMPLE), picture = isEarlier ? null : pictureOf(view, layout({}, EXAMPLE), COLUMNS, ROWS, pictures)
+  const view = liveView(EXAMPLE), picture = isEarlier ? null : pictureOf(view, PLACES, COLUMNS, ROWS, pictures)
   return (
     <Box key="welcome" flexDirection="column" alignItems="center" justifyContent="center" minHeight={rows} rowGap={1}>
       <Box key="words" flexDirection="column" alignItems="center">

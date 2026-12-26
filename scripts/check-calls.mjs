@@ -64,7 +64,7 @@ if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.len
 for (const w of renderWrites(sources)) problems.push(`ui.render only reads; it writes no module variable but the record of what it drew: ${w}`)
 for (const at of rawElements(sources)) problems.push(`a control character in a text costs the whole pane, so an element table goes through withDrawable: ${at}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
-for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them: ${u}`)
+for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them, and a render lays nothing out (NFR-P4): ${u}`)
 for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves this as it is, though it may hold the old conversation: ${l}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
