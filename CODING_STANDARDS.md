@@ -6,7 +6,7 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. What a script enforc
 
 - `hooks/register.tsx` holds every hook, and no logic worth testing on its own.
 - `hooks/model`, `parse`, `layout` and `render` are pure: data in, data out, with no clock, no I/O and no unseeded randomness.
-- `hooks/render/pointer.tsx` is the one module that runs on the drawing thread, without `$`, together with the pure helpers it imports. What it posts is input: `hooks/parse/post.ts` checks its shape, and the hook acts only on what the pane draws just then.
+- `hooks/render/pointer.tsx` (over the terminal's graph) and `pointerPicture.tsx` (over the desktop's pictures) are the only modules that run on the drawing thread, without `$`, together with the pure helpers they import. What they post is input: `hooks/parse/post.ts` checks its shape, and the hook acts only on what the pane draws just then.
 - Renderers take the element table from `$.ui.resolve(e)` as an argument and choose by what it holds: `Raster` on `terminal`, else `Svg`, else the list. The test kit's table has `Raster` on every surface, so `Raster` counts only where `e.surface` is `terminal`.
 - The list carries every fact a graph shows (NFR-A3).
 

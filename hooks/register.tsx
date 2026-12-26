@@ -9,7 +9,7 @@ import { asked, noted, relinked, targetOf, type ImportTarget, type Linked } from
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
-import { askedFor, layerAfter, withKeys, type PointerLayer } from './model/pointerLayer'
+import { askedFor, layerAfter, withHover, withKeys, type PointerLayer } from './model/pointerLayer'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
 import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended, type Pressed } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
@@ -253,13 +253,14 @@ const PULSE_MS = 60 // between two frames
 
 // F10: the pointer layer of the last render, null where none is drawn.
 let pointer: PointerLayer | null = null
-/** Notes who has the keyboard, the layer or the prompt, and draws the keys anew when that changed (NFR-P4). */
-function keysTo($: Pick<CoreEngineInterface, 'ui'>, hasKeys: boolean) {
-  const now = withKeys(pointer, hasKeys)
+/** Takes what the layer has become, and draws the pane anew when that changed something: none of it is in `$.state`, so no write does (NFR-P4). */
+function layerNow($: Pick<CoreEngineInterface, 'ui'>, now: PointerLayer | null) {
   if (now === pointer) return
   pointer = now
   $.ui.invalidate('ui.render')
 }
+/** Notes who has the keyboard, the layer or the prompt. */
+const keysTo = ($: Pick<CoreEngineInterface, 'ui'>, hasKeys: boolean) => layerNow($, withKeys(pointer, hasKeys))
 
 // F10: the layer has failed. The footer's note is what keeps it away until a reset empties the notes.
 const POINTER_OFF = 'Pointer selection is off'
@@ -732,7 +733,12 @@ export const register: Register = (on, options) => {
   // F10: a click on the graph, or a key pressed after one. A key does what its button in the pane does.
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
-    const act = askedFor(pointer, postOf(e.data), path => select($, path))
+    const post = postOf(e.data)
+    if (post && 'hover' in post) layerNow($, withHover(pointer, post.hover)) // a pointer at rest doesn't have the keyboard
+    const act = askedFor(pointer, post, path => {
+      pointer = withHover(pointer, path) // a hover posted just before is lost to this post, so the pointer's file is told here
+      return select($, path)
+    })
     if (act) {
       keysTo($, true)
       act().catch((err: unknown) => debug($, 'a post of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
@@ -788,12 +794,15 @@ export const register: Register = (on, options) => {
     const header = headerOf(viewKeys, view.earlier, columns)
     const room = graphRoom(bodyRows, header.rows, notes)
     const graphShown = wantsGraph && (vector !== null || room.rows >= MIN_ROWS) // a picture that is higher than the pane scrolls with it
-    const hasPointer = graphShown && !vector && e.viewport?.isFullscreen === true && !notes.includes(POINTER_OFF) // without fullscreen there is no mouse, and the layer would hide the light
+    // In a terminal without fullscreen there is no mouse, and the layer would hide the light. `vscode` and `mobile` have no `Client`.
+    const canPoint = vector ? e.surface === 'desktop' && 'Client' in table : e.viewport?.isFullscreen === true
+    const hasPointer = graphShown && canPoint && !notes.includes(POINTER_OFF)
     const layout = view.layout ?? (await readLayout($))
     drawn = graphShown && !vector ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
     const picture = graphShown && vector ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
     const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
-    pointer = scene && hasPointer ? layerAfter(pointer, { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
+    const under = scene?.boxes ?? picture?.placed
+    pointer = under && hasPointer ? layerAfter(pointer, { files: new Set(under.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
     const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     return (
@@ -803,7 +812,7 @@ export const register: Register = (on, options) => {
           {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
-          : vector && picture ? renderPicture(vector, { ...shared, view, picture, margin, card })
+          : vector && picture ? renderPicture(vector, { ...shared, view, picture, margin, card, hasPointer, hovered: pointer?.hovered ?? null })
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => select($, path), thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )

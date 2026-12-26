@@ -178,7 +178,7 @@ export async function layerDraws(pane: any) {
       }
       return y
     }
-    box.children.reduce((y: number, line: any) => write(line, {}, y) + 1, 0)
+    ;(box.children ?? []).reduce((y: number, line: any) => write(line, {}, y) + 1, 0)
     const blank = { char: ' ', bg: ground, bold: false, underline: false }
     const drawn = rows.map(r => [...r, ...(ground ? Array(w - r.length).fill(blank) : [])] as LayerCell[])
     drawn.forEach((r, y) => r.forEach((c, x) => cells.set(`${left + x},${top + y}`, c)))

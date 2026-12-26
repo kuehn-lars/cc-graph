@@ -1,0 +1,181 @@
+import { expect, mock, test } from 'claude-code/testing'
+import { cardCells, cardRows, graphOf, imports, layerDraws, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
+
+// F10: the pointer layer over the two pictures of the desktop app. A layer counts in cells and a picture in pixels, so these tests read the pixels from the picture.
+
+const GRAPH = graphOf([node('src/a.ts', 3, { change: 'edited', added: 2 }), node('src/b.ts', 2), node('lib/c.ts', 1)], [imports('src/a.ts', 'src/b.ts'), imports('src/b.ts', 'lib/c.ts')])
+
+const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
+
+async function open($: any, on: any, { columns = 89, rows = 34, state = {} as Record<string, unknown> } = {}) {
+  mock.clock(on)
+  ui(on, { isPlaced: true }, ['desktop'], null)
+  const set = writes(on)
+  seedState(on, { graph: GRAPH, ...state })
+  on('state.get', { key: 'view' } as any, async (_$: any, e: any, next: any) => {
+    const read = await next(e)
+    return read.value?.value === undefined ? { value: { ...read.value, value: 'graph' } } : read
+  })
+  await start($)
+  const pane = await $.ui.mount({ plugin: 'cc-graph', surface: 'desktop', component: 'Pane', requestId: 'cc-graph', props: paneProps(columns, rows) })
+  return { pane, set, selected: () => set.filter(w => w.key === 'selected').map(w => w.value) }
+}
+
+/** The pixels of the box of the file called `name`, from its rect in the first picture: the last one before the name. */
+async function boxOf(pane: any, name: string) {
+  const [graph] = await pictures(pane), before = graph.source.slice(0, graph.source.indexOf(`>${name}<`))
+  const [x, y, w, h] = [...before.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="10"/g)].at(-1)!.slice(1).map(Number) as [number, number, number, number]
+  return { x, y, w, h }
+}
+
+/** The lit import lines of a second picture. */
+const linesOf = (source: string) => (source.match(/stroke-width="2\.4"/g) ?? []).length
+
+/** A pointer event at the pixel `px, py` of the pictures, as the layer hears it: in its cells, with the fraction. */
+async function at(pane: any, px: number, py: number, type: 'move' | 'down' = 'move') {
+  const [graph] = await pictures(pane), { width, height } = (await pane.find({ type: 'Client' })).props
+  const fine = { x: (px / graph.width) * width, y: (py / graph.height) * height }
+  await pane.pointer({ type, x: Math.floor(fine.x), y: Math.floor(fine.y), fine, ...(type === 'down' && { button: 'left' }) })
+}
+const click = (pane: any, px: number, py: number) => at(pane, px, py, 'down')
+const onto = async (pane: any, name: string, type: 'move' | 'down' = 'move') => {
+  const b = await boxOf(pane, name)
+  await at(pane, b.x + b.w / 2, b.y + b.h / 2, type)
+}
+
+for (const columns of [64, 120])
+  test(`F10-AC13 F10-AC2 in a pane ${columns} columns wide a click in the middle of the box of src/a.ts selects it`, async ($, on) => {
+    const { pane, selected } = await open($, on, { columns })
+    await onto(pane, 'a.ts', 'down')
+    expect(selected()).toEqual(['src/a.ts'])
+  })
+
+test('F10-AC12 when the pointer moves onto the box of src/a.ts the layer frames it and shows its path, state and change, and no state is written', async ($, on) => {
+  const { pane, set } = await open($, on)
+  const before = set.length
+  await onto(pane, 'a.ts')
+  const drawn = await pane.drawn({ in: 'pointer' })
+  expect(textRows(drawn)).toEqual(['src/a.ts', '● in context · edited +2 −0'])
+  expect(drawn.children.find((c: any) => c.props.key === 'box').props).toMatchObject({ borderStyle: 'round', borderColor: 'claude' })
+  expect(set.slice(before)).toEqual([])
+})
+
+test('F10 the lines of the file under the pointer light up in the second picture, which leaves the first as it was, and go with the pointer', async ($, on) => {
+  const { pane, set } = await open($, on)
+  const [graph, plain] = await pictures(pane), before = set.length
+  await onto(pane, 'a.ts')
+  const [same, lit] = await pictures(pane)
+  expect(same.source).toBe(graph.source)
+  expect(linesOf(lit.source)).toBe(1) // a.ts imports b.ts
+  expect(lit.source).not.toContain('filter="url(#soft)"') // the halo is the selected file's alone
+  await onto(pane, 'b.ts')
+  expect(linesOf((await pictures(pane))[1].source)).toBe(2)
+  await at(pane, 1, 1)
+  expect((await pictures(pane))[1].source).toBe(plain.source)
+  expect(set.slice(before)).toEqual([])
+})
+
+test('F10-AC4 a post naming a path that is not a node, or one of another shape, changes nothing', async ($, on) => {
+  const { pane, set } = await open($, on)
+  const [, plain] = await pictures(pane), before = set.length
+  for (const post of [{ select: 'src/no.ts' }, { select: 1 }, { hover: 'src/no.ts' }, { hover: 1 }, { select: 'src/a.ts', hover: null }, { other: 'src/a.ts' }]) await pane.post(post)
+  expect(set.slice(before)).toEqual([])
+  expect((await pictures(pane))[1].source).toBe(plain.source)
+})
+
+test('F10-AC9 with src/a.ts selected a click where no file is closes the card', async ($, on) => {
+  const { pane, selected } = await open($, on)
+  await onto(pane, 'a.ts', 'down')
+  await click(pane, 1, 1)
+  expect(selected()).toEqual(['src/a.ts', null])
+  expect(await cardRows(pane)).toBeNull()
+})
+
+test('F10 a click between two boxes that are close together selects neither', async ($, on) => {
+  const { pane, selected } = await open($, on)
+  const boxes = await Promise.all(['a.ts', 'b.ts', 'c.ts'].map(name => boxOf(pane, name)))
+  for (const b of boxes) for (const [px, py] of [[b.x - 2, b.y + b.h / 2], [b.x + b.w + 2, b.y + b.h / 2], [b.x + b.w / 2, b.y - 2], [b.x + b.w / 2, b.y + b.h + 2]] as const) await click(pane, px, py)
+  expect(selected().every(path => path === null)).toBe(true)
+  for (const b of boxes) {
+    await click(pane, b.x + 2, b.y + 2)
+    await pane.key({ key: 'x' }) // the card would float over the next box
+  }
+  expect(selected().filter(Boolean)).toEqual(['src/a.ts', 'src/b.ts', 'lib/c.ts'])
+})
+
+test('F10-AC10 after a click m in the layer fills the prompt once, w asks once and x closes the card', async ($, on) => {
+  const filled: string[] = [], forked: string[] = []
+  on('prompt.fill', (_$: any, e: any) => (filled.push(e.text), { isFilled: true }))
+  on('model.fork', (_$: any, e: any) => (forked.push(e.prompt), { value: { isAnswered: true, text: 'Because.', usage: {} as any } }))
+  const { pane } = await open($, on)
+  await onto(pane, 'a.ts', 'down')
+  await pane.key({ key: 'm' })
+  await pane.key({ key: 'w' })
+  expect([filled, forked.length]).toEqual([[' @src/a.ts '], 1])
+  await pane.key({ key: 'x' })
+  expect(await cardRows(pane)).toBeNull()
+})
+
+test('F10-AC16 F10-AC17 the layer has exactly as many rows as the pictures are high, and every offset and size over the graph is a whole number of cells', async ($, on) => {
+  const { pane } = await open($, on, { state: { graph: graphOf([node('src/a.ts', 1), node('src/ghost.ts', 2, { state: 'ghost', tokens: null })]) } })
+  const [graph] = await pictures(pane), layer = (await pane.find({ type: 'Client' })).props
+  expect([layer.width, layer.height]).toEqual([89, graph.height / 20])
+  for (const name of ['a.ts', 'ghost.ts']) {
+    const [x, y] = [...graph.source.slice(0, graph.source.indexOf(`>${name}<`) + 1).matchAll(/<text x="([\d.]+)" y="([\d.]+)"/g)].at(-1)!.slice(1).map(Number) as [number, number]
+    await at(pane, x + 2, y - 3) // in the name
+    const boxes = (await pane.drawn({ in: 'pointer' })).children
+    expect(boxes.length).toBeGreaterThan(0)
+    for (const { props } of boxes) for (const n of [props.left, props.top, props.width, props.height]) expect(Number.isInteger(n)).toBe(true)
+  }
+})
+
+test('F10 a layer whose pane is resized many times in a row stays, and still hears a click at the bottom of the graph', async ($, on) => {
+  const { pane, selected } = await open($, on)
+  await onto(pane, 'a.ts')
+  for (let i = 0; i < 30; i++) await pane.redraw(paneProps(64 + (i % 5) * 14, 34))
+  await onto(pane, 'c.ts', 'down')
+  expect(selected()).toEqual(['lib/c.ts'])
+})
+
+for (const surface of ['vscode', 'mobile'] as const)
+  test(`F10 ${surface} draws the pictures without a layer`, async ($, on) => {
+    ui(on, { isPlaced: true }, [surface], null)
+    seedState(on, { graph: GRAPH, view: 'graph' })
+    await start($)
+    const pane = await $.ui.mount({ plugin: 'cc-graph', surface, component: 'Pane', requestId: 'cc-graph', props: paneProps(89, 34) })
+    expect((await pictures(pane)).length).toBe(2)
+    expect(await pane.find({ type: 'Client' })).toBeUndefined()
+  })
+
+test('F10 after a click that no move came before, the lines go out once the card is closed and the pointer is on no file', async ($, on) => {
+  const { pane } = await open($, on)
+  const [, plain] = await pictures(pane)
+  await onto(pane, 'a.ts', 'down')
+  await pane.key({ key: 'x' })
+  await at(pane, 1, 1)
+  expect((await pictures(pane))[1].source).toBe(plain.source)
+})
+
+test('F10 a click on the card selects nothing under it, and the pointer over it frames no file', async ($, on) => {
+  const { pane, selected } = await open($, on)
+  await onto(pane, 'a.ts', 'down')
+  const card = (await cardCells(pane))!, [graph] = await pictures(pane), px = (card.left + 1) * 8.8, py = card.top * 20 + 10
+  expect(py).toBeLessThan(graph.height)
+  await click(pane, px, py)
+  await at(pane, px, py)
+  expect(selected()).toEqual(['src/a.ts'])
+  expect((await pane.drawn({ in: 'pointer' })).children ?? []).toEqual([])
+})
+
+test('F10 at every width the frame and the label of each file, a tag too, stay inside the pictures and in whole cells', async ($, on) => {
+  const long = `src/${'deep/'.repeat(12)}component.tsx`
+  const { pane } = await open($, on, { state: { graph: graphOf([node('src/a.ts', 3), node(long, 2), node('lib/ghost.ts', 1, { state: 'ghost', tokens: null })]) } })
+  for (const columns of [30, 57, 89, 122]) {
+    await pane.redraw(paneProps(columns, 34))
+    const [graph] = await pictures(pane)
+    for (const [, x, y] of graph.source.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="1(?:1\.5|3)"/g)) {
+      await at(pane, Number(x) + 2, Number(y) - 3)
+      await layerDraws(pane) // refuses what is outside the layer or not placed by whole cells
+    }
+  }
+})

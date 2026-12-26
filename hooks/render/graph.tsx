@@ -29,7 +29,7 @@ const LEGEND_FROM = 14
 const MAX_COLUMNS = 512
 const MAX_ROWS = 256
 // The most characters of props a Client can have: with more, Claude Code refuses the whole pane.
-const MAX_PROPS = 100_000
+export const MAX_PROPS = 100_000
 
 /** F10: the `key` of the pointer layer, by which its posts and faults name it. */
 export const POINTER = 'pointer'

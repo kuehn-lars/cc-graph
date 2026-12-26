@@ -59,7 +59,7 @@ for (const at of refusedRuns(sources)) problems.push(`NFR-S4: ${at}: process.run
 const forks = callSites(sources, 'model', 'fork')
 if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
 const redraws = callSites(sources, 'ui', 'invalidate')
-if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.length} call sites (only a change of who has the keyboard may call it; a write of $.state draws by itself): ${redraws.join(', ')}`)
+if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.length} call sites (only a change of what the pointer layer holds may call it: who has the keyboard, which file is under the pointer; a write of $.state draws by itself): ${redraws.join(', ')}`)
 for (const w of renderWrites(sources)) problems.push(`ui.render only reads; it writes no module variable but the record of what it drew: ${w}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
 for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them: ${u}`)

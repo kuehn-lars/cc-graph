@@ -10,7 +10,8 @@ import { NO_FILES, WELCOME } from './cells'
 import { STATE_WORD } from './legend'
 import { count } from './meter'
 import { TONE, changeParts, nowNode, solid } from './palette'
-import { placeTall, type Frame, type Placed, type Places } from './place'
+import { placeTall, spotOf, type Frame, type Placed, type Places } from './place'
+import type { PictureTarget } from './pointerPicture'
 import { counts } from './summary'
 import { cols } from './width'
 
@@ -92,6 +93,12 @@ function boxOf({ left, top, w, h, boxed }: Placed) {
   const inset = boxed ? 5 : 1
   return { x: left * COLUMN_PX, y: top * ROW_PX + inset, w: w * COLUMN_PX, h: h * ROW_PX - 2 * inset, rx: boxed ? 10 : 9, top: top * ROW_PX, bottom: (top + h) * ROW_PX, inset }
 }
+
+/** F10: the files of a picture as the pointer layer over it hears them: their cells, the rows their box leaves free at the top and the foot, and what their label says. */
+export const targetsOf = ({ placed }: Picture, graph: Graph): PictureTarget[] => [...placed].map(([path, p]) => {
+  const { state, change, added, removed, mainLoop } = graph.files[path]!
+  return { path, ...spotOf(p), inset: boxOf(p).inset / ROW_PX, facts: { state, change, added, removed, mainLoop } }
+})
 
 function folder({ g, left, top }: Frame) {
   const x = left * COLUMN_PX + 3, w = g.w * COLUMN_PX - 6, y = top * ROW_PX
@@ -236,18 +243,21 @@ export function graphSource(picture: Picture, { graph, earlier }: View): string 
   return svg(picture, DEFS, frames.map(folder).join('') + wires.join('') + boxes.join('') + note)
 }
 
-/** What lies over the graph and changes without it: the halo of the selected file and its lines, lit. The lines run under the files, as in the graph. */
-export function overSource(picture: Picture, selected: string | null): string {
+/** What lies over the graph and changes without it: the lines of the selected file and of the one under the pointer, lit, and the halo of the selected one. The lines run under the files, as in the graph. */
+export function overSource(picture: Picture, selected: string | null, hovered: string | null = null): string {
   const p = selected === null ? undefined : picture.placed.get(selected)
-  if (!p) return svg(picture, '', '')
-  const { x, y, w, h, rx } = boxOf(p), inWay = boxesOf(picture.placed)
-  const lit = picture.lines.filter(l => l.from === selected || l.to === selected)
+  const lit = picture.lines.filter(l => [l.from, l.to].some(end => (p && end === selected) || end === hovered))
+  if (!p && !lit.length) return svg(picture, '', '')
+  const inWay = boxesOf(picture.placed)
   const mask = `<mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="${picture.width}" height="${picture.height}"><rect width="${picture.width}" height="${picture.height}" fill="#fff"/>${inWay.map(b => rect(b.x, b.y, b.w, b.h, b.rx, 'fill="#000"')).join('')}</mask>`
-  const glow = `<filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>`
-  return svg(picture, mask + glow,
-    `<g mask="url(#under)">${lit.map(l => wire(l, picture.placed, inWay, l.blind ? 'red' : 'claude', 2.4)).join('')}`
-    + rect(x - 5, y - 5, w + 10, h + 10, rx + 5, 'fill="none" stroke="var(--claude)" stroke-width="6" stroke-opacity=".55" filter="url(#soft)"') + '</g>'
-    + rect(x - 4, y - 4, w + 8, h + 8, rx + 4, 'fill="none" stroke="var(--claude)" stroke-width="2"'))
+  let glow = '', halo = '', ring = ''
+  if (p) {
+    const { x, y, w, h, rx } = boxOf(p)
+    glow = `<filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>`
+    halo = rect(x - 5, y - 5, w + 10, h + 10, rx + 5, 'fill="none" stroke="var(--claude)" stroke-width="6" stroke-opacity=".55" filter="url(#soft)"')
+    ring = rect(x - 4, y - 4, w + 8, h + 8, rx + 4, 'fill="none" stroke="var(--claude)" stroke-width="2"')
+  }
+  return svg(picture, mask + glow, `<g mask="url(#under)">${lit.map(l => wire(l, picture.placed, inWay, l.blind ? 'red' : 'claude', 2.4)).join('')}${halo}</g>${ring}`)
 }
 
 /** NFR-A4: `12 files: 7 read, 1 ghost; 2 created; 3 blind spots.`, zero counts left out. An empty graph says what it shows. */
