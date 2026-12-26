@@ -29,6 +29,8 @@ for hook in scripts/hooks/*.py; do run python3 "$hook" --test; done
 run python3 scripts/hooks/block_private_text.py --files
 # Claude Code writes these two for each machine and nothing here needs them. Fails on, and prints, a tracked one.
 run sh -c '! git ls-files .claude-plugin/types/claude-code-mcp .claude-plugin/types/claude-code-tools | grep .'
+# A script that opens a file for writing before it reads it leaves it empty. Recordings of empty output are meant to be.
+run sh -c '! git ls-files -- . ":!fixtures" | while IFS= read -r f; do [ -s "$f" ] || echo "empty: $f"; done | grep .'
 run node scripts/trace.mjs --test
 # CI has a workflow for this one, which knows what the pull request closes.
 [ -n "$CI" ] || run node scripts/trace.mjs --check

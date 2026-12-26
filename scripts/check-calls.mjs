@@ -10,6 +10,7 @@ import { upward } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
 import { oldestFiles, oldestVersion } from './oldest.mjs'
 import { refusedRuns } from './process-runs.mjs'
+import { rawElements } from './raw-elements.mjs'
 import { renderWrites } from './render-writes.mjs'
 import { avoided } from './wording.mjs'
 
@@ -59,19 +60,23 @@ for (const at of refusedRuns(sources)) problems.push(`NFR-S4: ${at}: process.run
 const forks = callSites(sources, 'model', 'fork')
 if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
 const redraws = callSites(sources, 'ui', 'invalidate')
-if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.length} call sites (only a change of who has the keyboard may call it; a write of $.state draws by itself): ${redraws.join(', ')}`)
+if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.length} call sites (only a change of what the pointer layer holds may call it: who has the keyboard, which file is under the pointer, how large the app's text is; a write of $.state draws by itself): ${redraws.join(', ')}`)
 for (const w of renderWrites(sources)) problems.push(`ui.render only reads; it writes no module variable but the record of what it drew: ${w}`)
+for (const at of rawElements(sources)) problems.push(`a control character in a text costs the whole pane, so an element table goes through withDrawable: ${at}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
-for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them: ${u}`)
+for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them, and a render lays nothing out (NFR-P4): ${u}`)
 for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves this as it is, though it may hold the old conversation: ${l}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
+// What nothing in the kit can see: that a record doesn't grow while no pane is drawn.
+const BESIDE_THE_KIT = ['render/motion.test.ts']
 for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {
   const src = readFileSync(join(testsDir, f), 'utf8')
   if (/on\('command\.register', \(_\$[^)]*\) => \(\{ value/.test(src)) problems.push(`${join(testsDir, f)}: answers command.register itself, use \`commands(on)\` (tests/events/kit.ts)`)
   for (const [line] of src.matchAll(/^.*\bstdout: .*\binterrupted: .*$/gm)) if (!/DERIVED/.test(line)) problems.push(`${join(testsDir, f)}: a Bash result typed by hand, use SILENT (tests/events/kit.ts) or say what it is DERIVED from: ${line.trim()}`)
   if (/^const \w+ = \(.*\bkind: 'import'/m.test(src)) problems.push(`${join(testsDir, f)}: builds import edges itself, use \`imports\` (tests/ui/kit.ts)`)
+  if (/from '(?:\.\.\/)+hooks\/(?:model|render)\//.test(src) && !BESIDE_THE_KIT.includes(f.replaceAll('\\', '/'))) problems.push(`ADR 0005: ${join(testsDir, f)} imports model or render: a test goes through the engine's kit`)
   if (/\b(performance|Date)\.now\(/.test(src) && !/\bexpectUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without expectUnder (tests/bench/best.ts)`)
 }
 

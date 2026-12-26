@@ -30,13 +30,13 @@ test('F09-AC4 the Raster is capped at 512 by 256', async ($, on) => {
   expect([raster?.props.columns, raster?.props.rows]).toEqual([512, 256])
 })
 
-test('F09-AC5 on desktop with view: graph, no Raster is drawn and the list is', async ($, on) => {
+test('F09-AC5 on desktop with view: graph, no Raster is drawn: the graph there is F10\'s picture', async ($, on) => {
   ui(on, { isPlaced: true }, ['desktop'])
   viewGraph(on)
   await start($)
   const pane = await mount($, 'desktop')
   expect(await pane.find({ type: 'Raster' })).toBeUndefined()
-  expect((await pane.find({ type: 'Text', text: 'Files' }))?.type).toBe('Text')
+  expect(await pane.find({ type: 'Svg' })).toBeDefined()
 })
 
 test('F09-AC7 with 6 rows left for the graph, the list is drawn, and its first line says "Graph needs a taller pane"', async ($, on) => {

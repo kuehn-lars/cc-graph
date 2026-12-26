@@ -148,7 +148,8 @@ def problem(t, is_beside):
     for when, spot, labelled in (('under the pointer', file, True), ('after the pointer left', (1, 1), False)):
         t.point(*spot)
         rows = look(t)[2]
-        if not any(FRAME in r for r in rows) or size(rows) < .8 * size(opened): return f'the graph is hidden {when}'
+        # In a low pane the label can lie over the frame's title, so under the pointer only how much is drawn counts.
+        if not (labelled or any(FRAME in r for r in rows)) or size(rows) < .8 * size(opened): return f'the graph is hidden {when}'
         if any(LABEL in r for r in rows) != labelled: return f'the label of the file is {"missing" if labelled else "still there"} {when}'
 
 

@@ -29,13 +29,14 @@ A ghost that imports a file Claude changed, or a file changed outside Claude's t
 One kind of knowledge drawn on the graph: context, memory, thinking, decisions.
 
 **Pointer layer**:
-What lies unseen over the graph in the fullscreen terminal, hears the pointer and the keys, and lights up the file under the pointer. It is not a Layer, which is a kind of knowledge.
+What lies unseen over the graph in the fullscreen terminal and in the desktop app, hears the pointer and the keys, and lights up the file under the pointer. It is not a Layer, which is a kind of knowledge.
 
 **Card**:
 Everything known about the selected file, with the keys that act on it. It floats over the graph or stands above the list.
+_Avoid_: popover
 
 **Box**:
-A file in the terminal graph: filled when it is in context, an outline when it is not.
+A file in the graph: filled when it is in context, an outline when it is not.
 _Avoid_: filled card, hollow card, file card
 
 **Side answer**:

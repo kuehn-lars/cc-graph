@@ -248,7 +248,7 @@ test('F10 a list has no layer, so after l in the layer the header says that the 
   expect(await keysIn(pane)).toEqual(AT_PROMPT)
 })
 
-test('F10-AC11 on the terminal without fullscreen, or where nothing says so, no layer is drawn, and the graph is; neither is one in the list or on another surface', async ($, on) => {
+test('F10-AC11 on the terminal without fullscreen, or where nothing says so, no layer is drawn, and the graph is; neither is one in the list', async ($, on) => {
   const { pane } = await open($, on)
   expect(await pane.find({ type: 'Client' })).toBeDefined()
   await pane.press({ key: 'view-list' })
@@ -263,7 +263,7 @@ test('F10-AC11 on the terminal without fullscreen, or where nothing says so, no 
   }
   expect(await drawn('terminal')).toEqual({ layer: false, graph: true })
   expect(await drawn('terminal', { columns: 160, rows: 50, isFullscreen: false })).toEqual({ layer: false, graph: true })
-  expect(await drawn('desktop', { columns: 160, rows: 50, isFullscreen: true })).toEqual({ layer: false, graph: false })
+  expect(await drawn('desktop')).toEqual({ layer: true, graph: false }) // no terminal, so no fullscreen to ask about: pointer-desktop.test.tsx
 })
 
 test('F10 the layer covers the graph cell for cell, over the picture and under the card', async ($, on) => {

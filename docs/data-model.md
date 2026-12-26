@@ -25,14 +25,14 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 
 | State | Meaning | In context | Graph | List glyph |
 | --- | --- | --- | --- | --- |
-| `ghost` | Known to the graph, never opened (an import's other end, a decision's file, a mentioned PDF) | no | Faint dashed outline | `⋯` |
-| `search` | Claude saw only search hits | the hit lines | Dotted outline | `◌` |
-| `partial` | Read with a range, cut by the token cap, or edited without a read | part | Half-strength fill | `◐` |
-| `read` | Read whole, written by Claude, mentioned by the person, or kept or re-attached by compaction | yes | Filled, size by tokens | `●` |
-| `compacted` | Was in context before a compaction and was not kept | summary only | Hollow, dimmed | `○` |
-| `unread` | Changed outside Claude's tools and never read | no | Outline with a red ring | `!` |
+| `ghost` | Known to the graph, never opened (an import's other end, a decision's file, a mentioned PDF) | no | Dashed tag with three dots | `⋯` |
+| `search` | Claude saw only search hits | the hit lines | Dotted outline, dotted ring | `◌` |
+| `partial` | Read with a range, cut by the token cap, or edited without a read | part | Half-strength fill, half disc | `◐` |
+| `read` | Read whole, written by Claude, mentioned by the person, or kept or re-attached by compaction | yes | Filled, disc | `●` |
+| `compacted` | Was in context before a compaction and was not kept | summary only | Dashed outline without fill, ring, name dimmed | `○` |
+| `unread` | Changed outside Claude's tools and never read | no | Dashed outline without fill, red ring with `!` | `!` |
 
-`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10). The terminal graph (F09) draws a file in context as a filled box and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
+`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10): its sign, a shape of its own for each state, stands before the name, under it are the state in words and the size, along the bottom the size as a bar, and the change is on a chip in the terminal's words. The terminal graph (F09) draws a file in context as a filled box and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
 
 ## Changes
 
