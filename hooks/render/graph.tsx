@@ -82,7 +82,8 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
   const { Box, Raster, Client } = table, width = scene.columns
   const files = Array.from(scene.boxes, ([path, { left, top, columns, rows }]) => ({ path, left, top, columns, rows }))
   const box = card && files.find(f => f.path === card.file.path)
-  const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns: width, rows: room.rows, margin })
+  const at = box ? { top: box.top, bottom: box.top + box.rows - 1 } : card && scene.above.has(card.file.path) ? { top: 0, bottom: 0 } : null
+  const over = card && cardOver(card, at, { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
   const legend = room.hasLegend ? legendLines(graph, memory, columns) : []
   return graphView(table, { graph, fill, notes, columns, margin, selected, showBlind }, legend, (

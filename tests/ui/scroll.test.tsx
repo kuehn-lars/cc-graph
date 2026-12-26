@@ -2,7 +2,7 @@ import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { expectUnder } from '../bench/best'
 import { upTo } from '../scenarios/kit'
-import { boxOf, cardRows, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
+import { TALL, boxOf, cardRows, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
 
 // F17: a graph with more files than the pane has room for scrolls. What it shows is read from the raster, and what lies over it from the pointer layer and the card.
 
@@ -43,13 +43,6 @@ test('F17-AC2 at 72 × 34, where all files fit, every cell is as before, and a w
   expect((await pane.find({ type: 'Raster' })).props.cells).toBe(before.cells)
   expect(seen).toEqual([3])
 })
-
-// Fourteen folders in a row of imports, one below the other, a tag in each. The eighth stands beside `lib`, which is high enough for the box of `src/a.ts` beside it to stay a box. That takes 58 rows.
-const chain = Array.from({ length: 14 }, (_, i) => `d${String(i + 1).padStart(2, '0')}/f${i + 1}.ts`)
-const TALL = graphOf(
-  [...chain.map((path, i) => node(path, i + 1)), node('src/a.ts', 15), ...['g', 'h', 'i', 'j'].map(n => node(`lib/${n}.ts`, 1, { state: 'ghost', tokens: null, seen: '' })), node('d01/f1.ts', 20)],
-  [...chain.slice(1).map((path, i) => imports(chain[i]!, path)), ...['src/a.ts', 'lib/g.ts', 'lib/h.ts', 'lib/i.ts', 'lib/j.ts'].map(to => imports('d07/f7.ts', to)), imports('src/a.ts', 'd09/f9.ts')],
-)
 
 /** `graph` in a fullscreen pane that has 11 rows for it, unless told otherwise. */
 async function open($: any, on: any, { graph = TALL, columns = 72, bodyRows = 15, isFocused = true, state = {} as Record<string, unknown> } = {}) {

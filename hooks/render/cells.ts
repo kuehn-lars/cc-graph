@@ -22,9 +22,9 @@ export type Shown = Spot & { name: { row: number; from: number; to: number } | n
 /**
  * What the raster shows of the painted graph, and what lights it up: each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports.
  * `lines` and `wires`, by cell the character of the import lines that can be seen there and a space where none is, are for the hover. `note`: the first cell of the words that close the last row.
- * F17: a graph with more rows than the raster scrolls: `first` of them are above it, and `last` is the most that can be, 0 where all of the graph is shown. Every cell counts from the first visible row, so nothing that lies over the graph has to know.
+ * F17: a graph with more rows than the raster scrolls: `first` of them are above it, and `last` is the most that can be, 0 where all of the graph is shown. Every cell counts from the first visible row, so nothing that lies over the graph has to know. `above`: the files that are above it.
  */
-export type Scene = { cells: Cells; columns: number; boxes: Map<string, Shown>; flow: Map<number, number>; lines: Line[]; wires: Uint16Array; note: number; first: number; last: number }
+export type Scene = { cells: Cells; columns: number; boxes: Map<string, Shown>; above: Set<string>; flow: Map<number, number>; lines: Line[]; wires: Uint16Array; note: number; first: number; last: number }
 /** What a graph is painted for: the raster's size, and what the person did: the file they selected and the first row they scrolled to, null for none, where the graph follows Claude. */
 export type Seen = { columns: number; rows: number; selected: string | null; first: number | null }
 /** F09-R27: `touch`: the boxes of `paths` flash and light runs down the lines of the focus. `open`: a band of light crosses the graph once. `step` counts from 0; past the last one the frame is plain. */
@@ -62,7 +62,7 @@ export function paint(view: View, layout: Layout, { columns, rows: room, selecte
     const words = view.earlier ? NO_FILES : WELCOME, top = Math.max(0, (rows - words.length) >> 1)
     for (const [r, [text, fg]] of words.entries())
       if (top + r < rows && text.length <= columns) [...text].forEach((c, k) => set((top + r) * columns + ((columns - text.length) >> 1) + k, c, fg))
-    return { cells, columns, boxes: new Map(), flow, lines: [], wires, note: columns * rows, first: 0, last: 0 }
+    return { cells, columns, boxes: new Map(), above: new Set(), flow, lines: [], wires, note: columns * rows, first: 0, last: 0 }
   }
   const { placed, frames, lines, taken, focus } = places
 
@@ -141,18 +141,19 @@ export function paint(view: View, layout: Layout, { columns, rows: room, selecte
   }
   const boxes = new Map<string, Shown>()
   for (const [path, p] of placed) boxes.set(path, { left: p.left, top: p.top, columns: p.w, rows: p.h, name: nameIn(p), ground: cells[((p.top + nameIn(p).row) * columns + p.left) * 3 + 2]! })
-  return withNote(inView({ cells, columns, boxes, flow, lines, wires, note: columns * rows, first: 0, last: rows - room }, room, first ?? places.followed), files.length - placed.size)
+  return withNote(inView({ cells, columns, boxes, above: new Set(), flow, lines, wires, note: columns * rows, first: 0, last: rows - room }, room, first ?? places.followed), files.length - placed.size)
 }
 
 /** F17: the `rows` rows of a painted graph from its row `at` on, or from the nearest one that leaves none of them empty. A box at the edge keeps the part that is in view. */
 function inView({ cells, columns, boxes, flow, lines, wires, last }: Scene, rows: number, at: number): Scene {
-  const first = Math.min(Math.max(at, 0), last), from = first * columns, to = from + rows * columns, shown: Scene['boxes'] = new Map()
+  const first = Math.min(Math.max(at, 0), last), from = first * columns, to = from + rows * columns, shown: Scene['boxes'] = new Map(), above = new Set<string>()
   for (const [path, { left, top: high, columns: wide, rows: all, name, ground }] of boxes) {
     const top = Math.max(high - first, 0), end = Math.min(high - first + all, rows), row = name ? high - first + name.row - top : -1
+    if (end <= 0) above.add(path)
     if (end > top) shown.set(path, { left, top, columns: wide, rows: end - top, name: name && row >= 0 && row < end - top ? { ...name, row } : null, ground })
   }
   return {
-    cells: cells.slice(from * 3, to * 3), columns, boxes: shown, wires: wires.slice(from, to), note: to - from, first, last,
+    cells: cells.slice(from * 3, to * 3), columns, boxes: shown, above, wires: wires.slice(from, to), note: to - from, first, last,
     flow: new Map([...flow].flatMap(([i, t]) => (i >= from && i < to ? [[i - from, t] as const] : []))),
     lines: lines.filter(l => shown.has(l.from) || shown.has(l.to)).map(l => ({ ...l, path: l.path.map(([x, y]) => [x, y - first] as Corner) })), // no other is ever lit
   }
