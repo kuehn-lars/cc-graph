@@ -5,13 +5,11 @@ import type { View } from '../model/timeline'
 import { plural } from '../parse/measure'
 import { blindSpots, isUnseenIn } from './blind'
 import { BOX_DEFS, fileSvg, insetOf, shapeOf, type Shape, type Told, type Words } from './box'
-import { NO_FILES, WELCOME } from './cells'
 import { panel, panelRect, title, titleRect } from './folder'
-import { TONE } from './palette'
 import { PAD, content, inPlaces, nowOf, placeBoxes, spotOf, type Boxes } from './place'
 import type { PictureTarget } from './pointerPicture'
 import { counts } from './summary'
-import { esc, svg, text } from './svg'
+import { svg } from './svg'
 import { placeTall } from './tall'
 import { COLUMN_PX, ROW_PX } from './width'
 import { WIRE_DEFS, wire, wireGroup, type WireInk } from './wire'
@@ -67,19 +65,13 @@ export const targetsOf = ({ placed }: Picture, graph: Graph): PictureTarget[] =>
   return { path, ...spotOf(p), inset: insetOf(p), facts: { state, change, added, removed, mainLoop } }
 })
 
-/** F08-R7: what an empty graph says, centred. */
-function words(picture: Picture, lines: [string, number][]) {
-  const top = (picture.height - lines.length * ROW_PX) / 2
-  return lines.map(([line, tone], i) => (line ? text(picture.width / 2, top + i * ROW_PX + 14, 13, tone === TONE.claude.rgb ? 'claude' : tone === TONE.inactive.rgb ? 'faint' : 'ink', esc(line), ' text-anchor="middle"') : '')).join('')
-}
-
 /** The graph, the files it had no room for, what it left out of a file, for the picture over it to write that file in full, the files it has a box or tag for, and the lines it has, for the light to run along. */
 export type Drawing = { source: string; missing: number; cut: Map<string, string>; shown: Set<string>; lines: Curve[] }
 
-/** The graph as it is drawn at rest. Every redraw asks for it, and a big one takes long to write out: the last one is kept with the places it was drawn on. `most` is how many characters its source may have. */
-export function graphSource(picture: Picture, view: View, most = MAX_SOURCE): Drawing {
-  const of = JSON.stringify([most, view.earlier !== null, view.graph.files, view.graph.edges])
-  if (picture.drawn?.of !== of) picture.drawn = { of, drawing: written(picture, view, most) }
+/** The graph as it is drawn at rest. Every redraw asks for it, and a big one takes long to write out: the last one is kept with the places it was drawn on. */
+export function graphSource(picture: Picture, view: View): Drawing {
+  const of = JSON.stringify([view.earlier !== null, view.graph.files, view.graph.edges])
+  if (picture.drawn?.of !== of) picture.drawn = { of, drawing: written(picture, view) }
   return picture.drawn.drawing
 }
 
@@ -88,9 +80,8 @@ export function graphSource(picture: Picture, view: View, most = MAX_SOURCE): Dr
  * F10: where the source would be too long, details leave one at a time until it fits, those of the file touched longest ago first: the names of files never opened, those files with their lines, then the names of unchanged files.
  * A changed file and a blind spot stay. Past what the ticket names, so that the source always fits: the other lines, the unchanged files, the folders, all but the name and change of what is left, the blind lines, then changed files, and last blind spots.
  */
-function written(picture: Picture, { graph, earlier }: View, most: number): Drawing {
+function written(picture: Picture, { graph, earlier }: View): Drawing {
   const files = Object.values(graph.files)
-  if (!files.length) return { source: svg(picture, '', words(picture, earlier ? NO_FILES : WELCOME)), missing: 0, cut: new Map(), shown: new Set(), lines: [] }
   const { placed, frames, lines } = picture, now = nowOf(graph)
   const told: Told = { now, nowWords: earlier ? 'last touched' : 'working on it', biggest: Math.max(1, ...files.map(n => n.tokens ?? 0)), blind: new Set(graph.edges.filter(e => e.blind).map(e => e.from)) }
 
@@ -126,7 +117,7 @@ function written(picture: Picture, { graph, earlier }: View, most: number): Draw
     for (const p of kept) yield remove(p)
   }
   const steps = losses()
-  while (length > most && !steps.next().done);
+  while (length > MAX_SOURCE && !steps.next().done);
   return {
     source: document(),
     missing: files.length - boxes.size, // NFR-A3: files without a place are in the list, and the footer says how many
@@ -137,11 +128,9 @@ function written(picture: Picture, { graph, earlier }: View, most: number): Draw
 /** How much of their ink the lines of a graph with `n` of them have, so that a busy graph is as quiet at rest as a small one. */
 const calm = (n: number) => Math.min(1, Math.max(0.2, 1.1 - n / 150))
 
-/** NFR-A4: `12 files: 7 read, 1 ghost; 2 created; 3 blind spots.`, zero counts left out. An empty graph says what it shows. */
-export function altText(graph: Graph, showBlind: boolean, isEarlier: boolean): string {
-  const files = Object.values(graph.files)
-  if (!files.length) return (isEarlier ? NO_FILES : WELCOME).map(([line]) => line).filter(line => line.length > 1).join(' ')
-  const blind = showBlind ? blindSpots(graph).length : 0
+/** NFR-A4: `12 files: 7 read, 1 ghost; 2 created; 3 blind spots.`, zero counts left out. */
+export function altText(graph: Graph, showBlind: boolean): string {
+  const files = Object.values(graph.files), blind = showBlind ? blindSpots(graph).length : 0
   const [states, changes] = counts(files)
   return `${plural(files.length, 'file')}: ${[states, changes, blind ? plural(blind, 'blind spot') : ''].filter(Boolean).join('; ')}.`
 }

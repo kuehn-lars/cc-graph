@@ -22,7 +22,7 @@ type Drawn = { view: View; picture: Picture; card: Facts | null; opened: Opened 
  * Neither is `isInteractive`: a frame flashes when its source changes. Both are told their pixels, as the app takes no height from the markup.
  */
 export function renderPicture(table: Table, { view, picture, card, opened: before, select, selected, hasPointer, hovered, playing, scale, showBlind, notes, margin }: Drawn) {
-  const { Box, Text, Svg, Client } = table, { columns, rows } = picture, width = Math.round(picture.width * scale), height = Math.round(picture.height * scale), { graph, earlier } = view
+  const { Box, Text, Svg, Client } = table, { columns, rows } = picture, width = Math.round(picture.width * scale), height = Math.round(picture.height * scale), { graph } = view
   const drawn = graphSource(picture, view), targets = targetsOf(picture, graph)
   const placed = card ? picture.placed.get(card.file.path) : undefined
   const popover = card && popoverOf(card)
@@ -39,7 +39,7 @@ export function renderPicture(table: Table, { view, picture, card, opened: befor
         <Box key="stage" flexDirection="column" minHeight={over ? Math.max(rows, over.spot.top + over.spot.rows) : rows}>
           {/* As wide as the pictures and not as the pane, so that the layer can tell how many of the app's cells they take. */}
           <Box key="pictures" flexDirection="column" alignSelf="flex-start">
-            <Svg key="graph" source={drawn.source} alt={altText(graph, showBlind, earlier !== null)} width={width} height={height} />
+            <Svg key="graph" source={drawn.source} alt={altText(graph, showBlind)} width={width} height={height} />
             <Box key="over-box" position="absolute" left={0} top={0} width={columns} height={rows}>
               <Svg key="over" source={overSource(picture, selected, drawn.cut.get(selected ?? ''), playing, drawn.lines, hovered)} alt={selected !== null && graph.files[selected] ? `Selected: ${selected}` : 'No file selected'} width={width} height={height} />
             </Box>
