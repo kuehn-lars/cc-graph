@@ -13,22 +13,23 @@ import { cols, cutSegs, dim, segCols, tail, type Seg } from './width'
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
 // F08-R8: the first nine files carry a hotkey 1 to 9, and a plain Button draws "N: " (3 columns) before its text.
-export const HOTKEY_ROWS = 9
+const HOTKEY_ROWS = 9
 const LABEL_COLUMNS = 3
 // F08-R13: every row starts with a 2-column slot, "▸ " on the selected one.
 const MARK = '▸ '
 const MARK_COLUMNS = 2
 const GAP = 2
 
-/** The files in the order of the list and of the keys 1 to 9. */
-export const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
+/** The files in the order of the list. */
+const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
 
-/** The change of a file in words, the same in the list and on the card: `edited +3 −1`. */
-export const badge = (n: FileNode) =>
+type Changed = Pick<FileNode, 'change' | 'added' | 'removed'>
+/** The change of a file in words, the same in the list, on the card and on the label: `edited +3 −1`. */
+export const badge = (n: Changed) =>
   n.change === 'edited' ? (n.added || n.removed ? `edited +${n.added} −${n.removed}` : 'edited') : n.change === 'created' ? (n.added ? `created +${n.added}` : 'created') : n.change && CHANGE_WORD[n.change]
 
 /** The badge in its colours: the word in the change's own, the counts as a diff colours them. */
-export const badgeSegs = (n: FileNode): Seg[] =>
+export const badgeSegs = (n: Changed): Seg[] =>
   n.change ? badge(n)!.split(/(?= [+−])/).map((text, i) => ({ text, color: (i === 0 ? CHANGE_TONE[n.change!] : text[1] === '+' ? TONE.created : TONE.blind).key })) : []
 
 /** F09-R10 (NFR-A3): per path, "imports 2" for a file that imports, "imported by login.ts +1" for a ghost: its most recently touched importer and the count of the others. */

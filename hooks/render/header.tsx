@@ -20,13 +20,13 @@ const graded = (text: string, width = text.length): Seg[] =>
 const TITLE: Seg[] = [{ text: '✻ ', color: 'claude', bold: true }, ...graded('CC Graph').map(s => ({ ...s, bold: true }))]
 
 /** The rows of keys and the timeline under them, each one drawn row. The timeline is there at live too, or every box would move when the person steps back: a box's place depends on the raster's height. */
-export type Header = { keys: Key[][]; earlier: EarlierTurn | null; isAwake: boolean; isGrid: boolean; rows: number }
+export type Header = { keys: Key[][]; earlier: EarlierTurn | null; rows: number }
 
-/** `isAwake`: whether the keys can be used now: false in a terminal pane without the keyboard. `isGrid`: whether the surface is a terminal, where the timeline is drawn in characters and a line says how to reach and leave the keys. `earlier`: the earlier turn shown, null at live. */
-export function headerOf(keys: Key[], earlier: EarlierTurn | null, columns: number, focus: Pick<Header, 'isAwake' | 'isGrid'>): Header {
+/** `earlier`: the earlier turn shown, null at live. */
+export function headerOf(keys: Key[], earlier: EarlierTurn | null, columns: number): Header {
   const inGroups = keyRows(keys, columns, segCols(TITLE))
   const rows = inGroups.length > 1 ? keyRows(keys.map(k => ({ ...k, isApart: false })), columns, segCols(TITLE)) : inGroups // the line between the groups goes before a key does
-  return { keys: rows, earlier, ...focus, rows: rows.length + 1 }
+  return { keys: rows, earlier, rows: rows.length + 1 }
 }
 
 /** `turn 11 of 60 · compacted · earliest kept · live has moved on` */
@@ -40,10 +40,13 @@ function track(earlier: EarlierTurn | null, width: number): Seg[] {
   return [...graded('━'.repeat(at), width), { text: '●', color: earlier ? 'claude' : 'success' }, ...(at < last ? [{ text: '─'.repeat(last - at), color: 'subtle' }] : [])]
 }
 
-export function renderHeader(table: Table, { keys, earlier, isAwake, isGrid }: Header, columns: number) {
+/** `isAwake`: whether the keys can be used now: false in a terminal pane without the keyboard. `isInLayer`: the pointer layer has the keyboard, so Escape gives it back to the prompt and the pane stays open (F10). `isGrid`: whether the surface is a terminal, where the timeline is drawn in characters and a line says how to reach and leave the keys. */
+export type Keyboard = { isAwake: boolean; isInLayer: boolean; isGrid: boolean }
+
+export function renderHeader(table: Table, { keys, earlier }: Header, columns: number, { isAwake, isInLayer, isGrid }: Keyboard) {
   const { Box, Text } = table
   const turn: Seg[] = [{ text: earlier ? turnWords(earlier) : 'live', color: earlier ? 'claude' : 'success', bold: true }]
-  const hint = isGrid ? [dim(isAwake ? 'esc closes' : 'ctrl+x tab for the keys')] : []
+  const hint = isGrid ? [dim(isInLayer ? 'esc for the prompt' : isAwake ? 'esc closes' : 'ctrl+x tab for the keys')] : []
   const room = columns - segCols(turn) - KEY_GAP - (isGrid ? segCols(hint) + KEY_GAP : 0)
   return (
     <Box key="header" flexDirection="column">

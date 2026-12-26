@@ -52,6 +52,7 @@ test('F13-AC1 the list of an earlier turn has the order it had then, also of fil
   commands(on)
   await start($)
   const pane = await mount($, 'terminal', 100, 60)
+  await pane.press({ key: 'view-list' })
   const files = async () => (await rowButtons(pane)).map((b: any) => b.key)
   const inATurn = async (n: number, work: () => Promise<unknown>) => { await turn($, `t${n}`); await work(); await complete($); await clock.advance(100) }
   // The recorded Read of login.ts, which imports password.ts and sessions.ts, for whatever path it names; and one of a notebook, which imports nothing (DERIVED).

@@ -3,7 +3,7 @@ import { layout } from '../../hooks/layout'
 import { CANVAS } from '../../hooks/layout/seed'
 import type { Edge, Graph, Point } from '../../types'
 import { expectUnder } from '../bench/best'
-import { node } from '../ui/kit'
+import { imports, node } from '../ui/kit'
 
 const folders = ['src', 'src/auth', 'src/db', 'test', '']
 const graphOf = (n: number, edges: Edge[] = []): Graph => ({
@@ -12,10 +12,9 @@ const graphOf = (n: number, edges: Edge[] = []): Graph => ({
     return [path, node(path, i + 1)]
   })), edges, decisions: [], compactions: [],
 })
-const importEdge = (from: string, to: string): Edge => ({ from, to, kind: 'import', blind: false, guessed: false })
 const edgesOf = (g: Graph, count: number) => {
   const paths = Object.keys(g.files)
-  return Array.from({ length: count }, (_, i) => importEdge(paths[i % paths.length]!, paths[(i * 7 + 3) % paths.length]!))
+  return Array.from({ length: count }, (_, i) => imports(paths[i % paths.length]!, paths[(i * 7 + 3) % paths.length]!))
 }
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y)
 
@@ -70,7 +69,7 @@ const graphFrom = (paths: string[], edges: Edge[]): Graph => ({
 })
 
 test('F09-AC25 in a new chain each importer ends at least 10 units above the file it imports', () => {
-  const g = graphFrom(chain, [importEdge(chain[0]!, chain[1]!), importEdge(chain[1]!, chain[2]!)])
+  const g = graphFrom(chain, [imports(chain[0]!, chain[1]!), imports(chain[1]!, chain[2]!)])
   const p = layout({}, g)
   expect(p[chain[1]!]!.y - p[chain[0]!]!.y).toBeGreaterThanOrEqual(10)
   expect(p[chain[2]!]!.y - p[chain[1]!]!.y).toBeGreaterThanOrEqual(10)
@@ -78,7 +77,7 @@ test('F09-AC25 in a new chain each importer ends at least 10 units above the fil
 
 test('F09-AC26 a new ghost importing a placed file ends within 16 units of it', () => {
   const login = 'src/auth/login.ts', users = 'src/api/users.ts'
-  const g = graphFrom([login, users], [importEdge(users, login)])
+  const g = graphFrom([login, users], [imports(users, login)])
   g.files[users] = { ...g.files[users]!, state: 'ghost', tokens: null }
   const p = layout({ [login]: { x: 50, y: 30 } }, g)
   expect(dist(p[users]!, p[login]!)).toBeLessThanOrEqual(16)

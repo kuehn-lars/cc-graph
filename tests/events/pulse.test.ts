@@ -49,7 +49,7 @@ test('F09-AC36 a Read while the graph is mounted: ten blits for graph, one every
     while (at.length < b.seen.length) at.push(ms)
   }
   expect(b.seen).toHaveLength(FRAMES)
-  expect(b.seen[0]!.args).toMatchObject({ requestId: 'cc-graph', key: 'graph', columns: COLUMNS, rows: ROWS - 1 }) // the row of files is there now
+  expect(b.seen[0]!.args).toMatchObject({ requestId: 'cc-graph', key: 'graph', columns: COLUMNS, rows: ROWS })
   expect(at[0]).toBeGreaterThanOrEqual(20) // after the queue's delay, not on the Read
   expect(at.map(t => t - at[0]!)).toEqual(Array.from({ length: FRAMES }, (_, i) => i * 60))
   // The read file's box is the only one: its top-left corner carries the colour of its fill in each frame.
@@ -134,7 +134,7 @@ test('F09-R27 a turn completes during the pulse: at live the graph shows nothing
   expect(b.seen).toHaveLength(FRAMES)
 })
 
-test('F09-R27 with a file selected the pulse carries the size of the raster its card leaves', async ($, on) => {
+test('F09-R27 the pulse runs under an open card too: it carries the size of the raster, which a card doesn\'t change', async ($, on) => {
   const clock = mock.clock(on)
   const b = setup(on, 'graph', undefined, (read.input as any).file_path)
   await start($)
@@ -142,9 +142,9 @@ test('F09-R27 with a file selected the pulse carries the size of the raster its 
   expect(await pane.find({ key: 'card' })).toBeUndefined() // not read yet
   await b.read($)
   await clock.advance(1100)
-  const { rows } = (await pane.find({ type: 'Raster' })).props
-  expect((await pane.find({ key: 'card' })).children.length + 2).toBe(ROWS - 1 + 10 - rows) // its frame takes two
-  expect(b.seen.map(s => s.args.rows)).toEqual(Array(FRAMES).fill(rows))
+  expect(await pane.find({ key: 'card' })).toBeDefined()
+  expect((await pane.find({ type: 'Raster' })).props.rows).toBe(ROWS + 10)
+  expect(b.seen.map(s => s.args.rows)).toEqual(Array(FRAMES).fill(ROWS + 10))
 })
 
 /** The graph in a mounted pane, the first turn over with one file read, the second under way, and that read's pulse done. */

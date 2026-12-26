@@ -1,11 +1,14 @@
 // Pure: the two legend lines under the graph (F09-R28): each entry looks like what it explains.
-import type { Change, Graph, MemoryNote, NodeState } from '../../types'
+import type { Change, FileNode, Graph, MemoryNote, NodeState } from '../../types'
 import { CHANGE_TONE, FILL, GLYPH, NAME, STATE_TONE, TONE, hex, solid } from './palette'
-import { cutSegs, segCols, type Seg } from './width'
+import { cutSegs, dim, segCols, type Seg } from './width'
 
 // F09-R28: the states in GLYPH's order, and what each glyph says.
 export const STATE_WORD: Record<NodeState, string> = { read: 'in context', partial: 'partly read', search: 'search hits only', compacted: 'compacted', unread: 'unread', ghost: 'never opened' }
 export const CHANGE_WORD: Record<Change, string> = { edited: 'edited', created: 'created', deleted: 'deleted', external: 'changed', blind: 'changed unseen' }
+
+/** The state of a file in words and in its colour, and whether only subagents have it. */
+export const stateSegs = (n: Pick<FileNode, 'state' | 'mainLoop'>): Seg[] => [{ text: STATE_WORD[n.state], color: STATE_TONE[n.state].key, bold: true }, ...(solid(n.state) && !n.mainLoop ? [dim(' · subagent only')] : [])]
 
 // In the colours the graph itself has, which can't follow the person's theme: a legend in others would explain nothing.
 const [name, side, grey] = [NAME, TONE.border.rgb, TONE.inactive.rgb].map(hex) as [string, string, string]

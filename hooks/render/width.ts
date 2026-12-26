@@ -16,8 +16,8 @@ export function tail(s: string, max: number) {
   return chars.slice(i).join('')
 }
 
-/** A run of a line in one colour (a theme key, `undefined` for the text colour), on `bg`, dimmed or bold. */
-export type Seg = { text: string; color?: string; bg?: string; dim?: boolean; bold?: boolean }
+/** A run of a line in one colour (a theme key, `undefined` for the text colour), on `bg`, dimmed, bold or underlined. */
+export type Seg = { text: string; color?: string; bg?: string; dim?: boolean; bold?: boolean; underline?: boolean }
 export const dim = (text: string): Seg => ({ text, dim: true })
 export const segCols = (segs: Seg[]) => segs.reduce((w, s) => w + cols(s.text), 0)
 

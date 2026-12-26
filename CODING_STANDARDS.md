@@ -6,6 +6,7 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 
 - Every `$` call and every `on(...)` lives in `hooks/register.tsx`, which holds no logic worth testing on its own. [`claude plugin validate` refuses `$` passed across files]
 - `hooks/model`, `parse`, `layout` and `render` are pure: data in, data out, with no clock, no I/O and no unseeded randomness.
+- `hooks/render/pointer.tsx` is the one module that runs on the drawing thread, without `$`, together with the pure helpers it imports. What it posts is input: `hooks/parse/post.ts` checks its shape, and the hook acts only on what the pane draws just then.
 - Renderers take the element table from `$.ui.resolve(e)` as an argument and choose by what it holds: `Raster` on `terminal`, else `Svg`, else the list. The test kit's table has `Raster` on every surface, so `Raster` counts only where `e.surface` is `terminal`.
 - The list carries every fact a graph shows (NFR-A3).
 - A helper is declared once in `hooks/` and imported from there. [`check-calls.mjs`]
@@ -19,8 +20,8 @@ What a review checks in `hooks/`, `tests/` and `fixtures/`. Rules a command alre
 - Matchers are as narrow as the event allows, so the mod never runs for, or draws on, what isn't its own.
 - A hook does work bounded by its own input plus one `update`. Anything that grows with the repository is enqueued (ADR 0004).
 - State is written with `update`, never `get` then `set`, because Claude runs tools in parallel. One event is one write of `graph`. A key press writes only a UI key.
-- `ui.render` only reads state.
-- Only the `$` methods in NFR-S1 are called. `$.model.fork` runs only on an "Ask why" press, and `$.process.run` only runs read-only `git` and the person's editor command, as an argument list. [`check-calls.mjs`]
+- `ui.render` only reads state. Of the module's variables it writes the records of what it drew, and no other. [`check-calls.mjs`]
+- Only the `$` methods in NFR-S1 are called. `$.model.fork` runs only on an "Ask why" press, also one the pointer layer posts, and `$.process.run` only runs read-only `git` and the person's editor command, as an argument list. [`check-calls.mjs`]
 
 ## Tests
 

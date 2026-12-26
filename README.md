@@ -34,7 +34,7 @@
 <br>
 <img src=".github/assets/h-the-pane.svg" alt="the pane" width="100%">
 
-<img src=".github/assets/showcase.svg" alt="The cc-graph pane in the terminal, annotated: the timeline, the context window meter, files in context as filled boxes with size bars, partly read and never opened files, imports as arrows, a blind spot, a new, an edited and an unseen change, the now line, the keys that open a file and the legend" width="100%">
+<img src=".github/assets/showcase.svg" alt="The cc-graph pane in the terminal, annotated: the timeline, the context window meter, files in context as filled boxes with size bars, partly read and never opened files, imports as arrows, a blind spot, a new, an edited and an unseen change, the now line and the legend" width="100%">
 
 | <samp>control</samp> | <samp>what it does</samp> |
 | :-- | :-- |
@@ -43,7 +43,9 @@
 | <kbd>p</kbd> | <samp>step back a turn (the newest 50 are kept): the list, the graph and the card show the files as they were at its end</samp> |
 | <kbd>n</kbd> | <samp>step forward a turn, and from the last one back to live</samp> |
 | <kbd>0</kbd> | <samp>back to live</samp> |
-| <kbd>1</kbd> … <kbd>9</kbd> | <samp>open the card of the file with that number, in the graph and in the list</samp> |
+| <samp>pointer</samp> | <samp>light up the file under it and its import lines in the graph, with its path, state and change beside it. Only in the fullscreen terminal</samp> |
+| <samp>click</samp> | <samp>open the card of the file you click in the graph; a click on empty space closes it. The keys work right after a click, and <kbd>esc</kbd> gives the keyboard back to your prompt. Only in the fullscreen terminal</samp> |
+| <kbd>1</kbd> … <kbd>9</kbd> | <samp>in the list, open the card of the file with that number</samp> |
 | <kbd>m</kbd> | <samp>put the card's file into your prompt as `@path`, without sending it</samp> |
 | <kbd>w</kbd> | <samp>with a card open, ask Claude why it touched the file: one model call, and the answer stays out of the conversation</samp> |
 | <kbd>o</kbd> | <samp>open the card's file in your editor, at the changed line</samp> |

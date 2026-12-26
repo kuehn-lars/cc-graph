@@ -17,5 +17,5 @@ test('F07-R17 the graph shows a file a command created as "new", without "+0"', 
   viewLaidOut(on, [util], [], { 'src/util.ts': { x: 50, y: 30 } })
   await start($)
   const cells = decode(await (await mount($, 'terminal', 84, 30)).find({ type: 'Raster' }))
-  expect(boxOf(cells, 84, 'util.ts')!.rows[1]).toBe('1 ◐ util.ts  new  ')
+  expect(boxOf(cells, 84, 'util.ts')!.rows[1]).toBe('  ◐ util.ts  new  ')
 })

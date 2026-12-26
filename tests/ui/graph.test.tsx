@@ -10,8 +10,8 @@ test('F09-AC4 the mounted Raster decodes to exactly columns × rows cells', asyn
   await start($)
   const raster = await (await mount($, 'terminal', 64, 30)).find({ type: 'Raster' })
   expect(raster?.key).toBe('graph')
-  expect([raster?.props.columns, raster?.props.rows]).toEqual([64, 23]) // 30 rows less the two header rows, the meter line, the now line, the row of files and two legend lines
-  expect(decode(raster)).toHaveLength(64 * 23)
+  expect([raster?.props.columns, raster?.props.rows]).toEqual([64, 24]) // 30 rows less the two header rows, the meter line, the now line and two legend lines
+  expect(decode(raster)).toHaveLength(64 * 24)
 })
 
 test('F09-AC4 the Raster gives up a row to each footer note', async ($, on) => {
@@ -57,7 +57,7 @@ test('F09-AC4 after the reference session\'s step 3 the graph holds boxes with t
   await replay($, on, 3)
   const cells = decode(await (await mount($, 'terminal')).find({ type: 'Raster' }))
   const text = lines(cells, 64).join('\n')
-  expect(text).toMatch(/\d ● login\.ts  \n?/)
+  expect(text).toMatch(/  ● login\.ts  \n?/)
   expect(text).toMatch(/[╭╮╰╯]/)
   expect(text).toMatch(/▗▄+▖/)
   expect(cells.filter(c => /[\u2800-\u28ff]/.test(c.char))).toHaveLength(0)
@@ -80,14 +80,13 @@ test('F09-AC4 more files than cells still draw columns × rows cells', async ($,
   expect(decode(raster)).toHaveLength(8)
 })
 
-for (const [bodyRows, raster, hasPicks, hasLegend] of [[12, 8, false, false], [14, 10, false, false], [15, 10, true, false], [20, 15, true, false], [21, 14, true, true], [30, 23, true, true]] as const)
-  test(`F09-R2 a pane ${bodyRows} rows high: ${raster} rows of graph, ${hasPicks ? 'with' : 'without'} the row of files and ${hasLegend ? 'with' : 'without'} the legend, and it is full`, async ($, on) => {
+for (const [bodyRows, raster, hasLegend] of [[12, 8, false], [14, 10, false], [19, 15, false], [20, 14, true], [30, 24, true]] as const)
+  test(`F09-R2 a pane ${bodyRows} rows high: ${raster} rows of graph, ${hasLegend ? 'with' : 'without'} the legend, and it is full`, async ($, on) => {
     ui(on)
     viewGraph(on, [], node('src/a.ts', 1))
     await start($)
     const pane = await mount($, 'terminal', 80, bodyRows)
     expect((await pane.find({ type: 'Raster' }))?.props.rows).toBe(raster)
-    expect(!!(await pane.find({ key: 'src/a.ts' }))).toBe(hasPicks)
     expect(textRows(await pane.drawn()).some(t => t.includes('in context') && !t.includes('%'))).toBe(hasLegend)
     expect(height(await pane.drawn(), 80)).toBe(bodyRows)
   })

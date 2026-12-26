@@ -413,7 +413,7 @@ for (const surface of DRAWN)
   })
 
 for (const columns of [24, 40, 64])
-  test(`F11-R4 in a pane ${columns} columns wide a long answer is whole over several rows, and the graph gives up as many`, async ($, on) => {
+  test(`F11-R4 in a pane ${columns} columns wide a long answer is whole over several rows, and the graph keeps its own`, async ($, on) => {
     const answer = 'The limiter reads its window from this file, so I changed the default there and left the route alone. 设计文档也提到了这个文件。'
     ui(on)
     const values: Record<string, unknown> = { view: 'graph', graph: graphOf([node('src/a.ts', 1)]), selected: 'src/a.ts' }
@@ -430,7 +430,7 @@ for (const columns of [24, 40, 64])
     const [after, withAnswer] = await rows()
     const added = withAnswer!.slice(without!.length)
     expect(added.join('').replace(/ /g, '')).toBe((HEADING + answer).replace(/ /g, ''))
-    expect(before - after).toBe(added.length)
+    expect(after).toBe(before)
   })
 
 // Two columns each on a terminal: an emoji, one made of a text character and the emoji selector, a flag of two letters, a keycap. The answer has 22 columns.

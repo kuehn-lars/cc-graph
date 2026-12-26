@@ -15,9 +15,22 @@ const tone = (key: string, rgb: number): Tone => ({ key, rgb })
 export const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`
 export const TONE = {
   claude: tone('claude', 0xd77757), inContext: tone('suggestion', 0xb1b9f9), search: tone('planMode', 0x48968c),
-  inactive: tone('inactive', 0x999999), border: tone('promptBorder', 0x888888), subtle: tone('subtle', 0x505050), wire: tone('subtle', 0x6c7086), title: tone('text', 0xc8c8d0), ink: tone('inverseText', 0x1e1e2e), text: tone('text', 0xffffff),
+  inactive: tone('inactive', 0x999999), border: tone('promptBorder', 0x888888), subtle: tone('subtle', 0x505050), wire: tone('subtle', 0x6c7086), title: tone('text', 0xc8c8d0), text: tone('text', 0xffffff),
   edited: tone('warning', 0xffc107), created: tone('success', 0x4eba65), blind: tone('error', 0xff6b80),
 }
+
+/** `0x01000000`: a Raster's word for the terminal's own color. */
+export const DEFAULT = 0x01000000
+
+/** `a` with `part` (0 to 1) of `b`, in 8 steps: a Raster paints 1,024 pairs of colours at once. */
+export function mix(a: number, b: number, part: number) {
+  const k = Math.round(Math.min(1, Math.max(0, part)) * 8) / 8
+  const channel = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s
+  return channel(16) | channel(8) | channel(0)
+}
+
+/** A ground in its own hue, brighter: the box under the pointer (F10). */
+export const brighter = (c: number) => [16, 8, 0].reduce((out, s) => out | (Math.min(255, Math.round(((c >> s) & 255) * 1.4)) << s), 0)
 
 /** F09-R24: the name of a file that is in context: bright on the fill of its box, in a light terminal as in a dark one. */
 export const NAME = 0xffffff

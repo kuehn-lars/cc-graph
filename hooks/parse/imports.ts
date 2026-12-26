@@ -6,8 +6,8 @@ type Language = {
   extensions: string[]
   /** Every module specifier the text names, in order, bare ones included. */
   specifiers: (text: string) => string[]
-  /** What one specifier can mean, as node paths (I4), in the order the language tries them; null for a specifier it does not link. */
-  targetFor: (specifier: string, importer: string, workingDir: string) => ImportTarget | null
+  /** What one specifier can mean, as node paths (I4), in the order the language tries them; null for a specifier it does not link. `from` is the file that names it. */
+  targetFor: (specifier: string, from: Importer) => ImportTarget | null
   /** True for a specifier that may only link to a file something vouches for: an opened node, or git (F06-R3, R4, R5). */
   existingOnly: (specifier: string) => boolean
 }
@@ -23,6 +23,20 @@ const dirOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 /** The `folders` with `below` under each (`../ui/`), as node paths (I4): relative inside the working directory, absolute outside. */
 const under = (folders: string[], below: string, workingDir: string) =>
   folders.map(f => (/(^|\/)\.\.?\//.test(below) || isAbs(f) ? normalize(`${isAbs(f) ? '' : workingDir + '/'}${f}${below}x`, workingDir).slice(0, -1) : f + below))
+/** The file whose imports are read: the `folders` with `below` under them, its own `beside` it or its `roots`. Each list is worked out once, because a file names many imports of one folder and the hook waits for all of them (NFR-P1). */
+type Importer = { path: string; beside: (below: string) => string[]; roots: (below: string) => string[] }
+function importerOf(path: string, workingDir: string): Importer {
+  const once = (starts: () => string[]) => {
+    const known = new Map<string, string[]>()
+    let folders: string[] | undefined
+    return (below: string) => {
+      const found = known.get(below) ?? under(folders ??= starts(), below, workingDir)
+      known.set(below, found)
+      return found
+    }
+  }
+  return { path, beside: once(() => [dirOf(path)]), roots: once(() => rootsOf(path)) }
+}
 /** `../ui/button` in its two parts, `../ui/` and `button`; a path that names a folder (`..`, `x/`) has no second. */
 const split = (path: string) => { const p = /(^|\/)\.\.?$/.test(path) ? `${path}/` : path; return [dirOf(p), p.slice(dirOf(p).length)] as const }
 
@@ -53,22 +67,27 @@ const unaliased = (spec: string) => /^(?:~~|[@~#$])?\/?((?:[^/]+\/)+[^/]+|(?<=\/
 /** `./logo.svg?react` names `./logo.svg` (Vite). */
 const bare = (spec: string) => spec.replace(/\?.*$/, '')
 
+/** The endings to try, for a TypeScript importer and for a JavaScript one: of a name, and of a folder's index. */
+const endings = (exts: string[]) => ({ files: exts, all: [...exts, ...exts.map(x => `/index${x}`)] })
+const TS_ENDINGS = endings([...CODE, '.d.ts']), JS_ENDINGS = endings([...JS_FAMILY, ...TS_FAMILY, '.d.ts'])
+
 /** The files a name may stand for beside each other, in the order TypeScript, or for a JavaScript importer Node, tries them; no name is the folder itself. */
 function moduleFiles(name: string, ts: boolean): string[] {
-  const written = extOf(name)
+  const written = extOf(name), { files, all } = ts ? TS_ENDINGS : JS_ENDINGS
   if (CODE.includes(written)) return [...(ts ? TWINS[written] ?? [] : []).map(t => name.slice(0, -written.length) + t), name]
-  const exts = [...(ts ? CODE : [...JS_FAMILY, ...TS_FAMILY]), '.d.ts']
-  return name ? [...(written ? [name] : []), ...exts.map(x => name + x), ...exts.map(x => `${name}/index${x}`)] : exts.map(x => `index${x}`)
+  if (!name) return files.map(x => `index${x}`)
+  const tried = all.map(x => name + x)
+  return written ? [name, ...tried] : tried
 }
 
 const typescript: Language = {
   extensions: CODE,
   specifiers: text => [...text.matchAll(TS_TOKENS)].flatMap(m => m[2] ?? m[4] ?? m[6] ?? []).filter(s => !s.includes('${')),
-  targetFor(spec, importer, workingDir) {
+  targetFor(spec, from) {
     const path = bare(spec), isRelative = RELATIVE.test(path), rest = isRelative ? path : unaliased(path)
     if (rest === null || path.includes(':')) return null // F06-R5: packages, `node:`
     const [below, name] = split(rest)
-    return { folders: under(isRelative ? [dirOf(importer)] : rootsOf(importer), below, workingDir), names: moduleFiles(name, TS_FAMILY.includes(extOf(importer))) }
+    return { folders: isRelative ? from.beside(below) : from.roots(below), names: moduleFiles(name, TS_FAMILY.includes(extOf(from.path))) }
   },
   // `./styles.css` may be a stylesheet and `./user.service` may be `user.service.ts`: only a file that exists tells them apart.
   existingOnly: spec => !RELATIVE.test(spec) || (extOf(bare(spec)) !== '' && !CODE.includes(extOf(bare(spec)))),
@@ -96,12 +115,12 @@ const python: Language = {
     const names = pyNames(m[2] ?? m[3] ?? '')
     return /^\.+$/.test(m[1]) ? names.map(n => m[1] + n) : [m[1], ...names.map(n => `${m[1]}:${n}`)]
   }),
-  targetFor(spec, importer, workingDir) {
+  targetFor(spec, from) {
     const dots = /^\.*/.exec(spec)![0].length
     const [below, name] = split(spec.slice(dots).replace(/[.:]/g, '/'))
     // F06-R4: an absolute module starts at the working directory or a package root above the importer. One word is looked for at the top alone: `import logging` beside a `logging.py` means Python's own.
-    const roots = dots ? [dirOf(importer)] : below ? rootsOf(importer) : ['', 'src/']
-    return { folders: under(roots, (dots ? '../'.repeat(dots - 1) : '') + below, workingDir), names: [`${name}.py`, `${name}/__init__.py`] }
+    const folders = dots ? from.beside('../'.repeat(dots - 1) + below) : below ? from.roots(below) : ['', 'src/']
+    return { folders, names: [`${name}.py`, `${name}/__init__.py`] }
   },
   existingOnly: spec => !spec.startsWith('.') || spec.includes(':'),
 }
@@ -119,8 +138,9 @@ export const importsIn = (text: string, path: string): string[] =>
 export function importCandidates(text: string, importer: string, workingDir: string): ImportTarget[] | undefined {
   const lang = languageOf(importer)
   if (!lang || text.length > MAX_CHARS) return undefined
+  const from = importerOf(importer, workingDir)
   return [...new Set(importsIn(text, importer))].flatMap(s => {
-    const target = lang.targetFor(s, importer, workingDir)
+    const target = lang.targetFor(s, from)
     return target ? [{ ...target, ...(lang.existingOnly(s) && { existing: true }) }] : []
   })
 }

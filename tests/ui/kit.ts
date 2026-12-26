@@ -17,8 +17,12 @@ export const start = ($: any) => $.session.start({ cwd: '/w', surface: null, isI
 export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows = 30) =>
   $.ui.mount({ plugin: 'cc-graph', surface, component: 'Pane', requestId: PANE_ID, props: paneProps(bodyColumns, bodyRows) })
 
-/** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, the row of files from 10 rows on and the two legend lines from 14 on. */
-export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 10 ? 1 : 0) + (rasterRows >= 14 ? 2 : 0)
+/** The same pane in a fullscreen terminal, where the pointer layer lies over the graph; `isFocused`: whether the pane has the keyboard. */
+export const mountFullscreen = ($: any, bodyColumns = 72, bodyRows = 34, isFocused = true) =>
+  $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: PANE_ID, viewport: { columns: 160, rows: 50, isFullscreen: true }, props: { ...paneProps(bodyColumns, bodyRows), isFocused } })
+
+/** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, and the two legend lines from 14 rows on. */
+export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 14 ? 2 : 0)
 
 /** The person typing `/graph` (or `/graph <args>`) in the composer of a 160-column fullscreen terminal. */
 export const run = ($: any, args = '') =>
@@ -50,6 +54,9 @@ export const node = (path: string, touched: number, over: Partial<FileNode> = {}
   readId: null, agents: [], mainLoop: true, firstTurn: 1, lastTurn: 1, touched, ...over,
 })
 
+/** The import of the file `to` in the file `from`. */
+export const imports = (from: string, to: string, over: Partial<Edge> = {}): Edge => ({ from, to, kind: 'import', blind: false, guessed: false, ...over })
+
 /** The graph that holds these nodes and edges. */
 export const graphOf = (nodes: FileNode[], edges: Edge[] = []): Graph =>
   ({ seq: Math.max(0, ...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges, decisions: [], compactions: [] })
@@ -72,6 +79,11 @@ export function writes(on: On) {
 /** The file row Buttons, in drawn order: the ones keyed neither `view-*` nor `card-*`. */
 export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Button' })).filter((b: any) => !/^(view|card)-/.test(b.key))
 
+/** Picks a file as a person without a mouse does while the graph is shown: in the list, and back. */
+export async function pickInList(pane: any, path: string) {
+  for (const key of ['view-list', path, 'view-graph']) await pane.press({ key })
+}
+
 const text = (el: any): string => (typeof el === 'string' ? el : el.children.map(text).join(''))
 
 /** What the header says of the turn shown: "live", or "turn 1 of 2 · compacted". */
@@ -81,6 +93,18 @@ export const turnShown = async (pane: any): Promise<string> => text((await pane.
 export async function cardRows(pane: any): Promise<string[] | null> {
   const card = await pane.find({ key: 'card' })
   return card ? card.children.filter((c: any) => c.type === 'Text').map(text) : null
+}
+
+/** The rows and columns of the graph the card covers, the last ones included; null where no card floats over it. */
+export async function cardCells(pane: any) {
+  const props = (await pane.find({ key: 'card' }))?.props
+  return props?.position === 'absolute' ? { left: props.left, top: props.top, right: props.left + props.width - 1, bottom: props.top + props.height - 1 } : null
+}
+
+/** Whether the card over the graph covers a cell of the box or tag of the file called `name`; false for one without a place there. */
+export async function cardCovers(pane: any, name: string) {
+  const raster = await pane.find({ type: 'Raster' }), box = boxOf(decode(raster), raster.props.columns, name), card = await cardCells(pane)
+  return !!box && !!card && card.top <= box.bottom && card.bottom >= box.top && card.left <= box.right && card.right >= box.left
 }
 
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, `notes` are seeded, and with `nodes` so is the graph; every other read passes on. */
@@ -98,7 +122,7 @@ export function decode(raster: any): { char: string; fg: number; bg: number }[] 
 
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, and `graph`, `layout` and (when given) `memory` hold these. */
 export function viewLaidOut(on: On, nodes: FileNode[], edges: [string, string][], layout: Record<string, { x: number; y: number }>, memory: MemoryNote[] = [], selected: string | null = null) {
-  const graph = graphOf(nodes, edges.map(([from, to]) => ({ from, to, kind: 'import', blind: false, guessed: false })))
+  const graph = graphOf(nodes, edges.map(([from, to]) => imports(from, to)))
   const values: Record<string, unknown> = { view: 'graph', graph, layout, ...(memory.length ? { memory } : {}), ...(selected ? { selected } : {}) }
   seedState(on, values)
 }
@@ -129,6 +153,40 @@ export function boxOf(cells: Decoded[], columns: number, name: string) {
   }
 }
 
+/** A cell the pointer layer draws; `char` is a space where it draws only the ground. */
+type LayerCell = { char: string; color?: string; bg?: string; bold: boolean; underline: boolean }
+
+/**
+ * What the pointer layer draws over the graph: its cells by `x,y`, the last one drawn where two are, so that a cell not in it shows the graph; and of its label the rows of text and where it lies, null without one.
+ * Refuses a Box that isn't placed by whole cells, one or a text outside the layer, and a text wider or longer than its Box.
+ */
+export async function layerDraws(pane: any) {
+  const { width, height } = (await pane.find({ type: 'Client' })).props, cells = new Map<string, LayerCell>()
+  let label: string[] | null = null, spot: { left: number; top: number; right: number; bottom: number } | null = null
+  for (const box of (await pane.drawn({ in: 'pointer' })).children ?? []) {
+    const { left, top, width: w, height: h, backgroundColor: ground } = box.props
+    for (const n of [left, top, w, h]) if (!Number.isInteger(n)) throw new Error(`not placed by whole cells: ${JSON.stringify(box.props)}`)
+    if (left < 0 || top < 0 || left + w > width || top + h > height) throw new Error(`outside ${width} × ${height}: ${JSON.stringify(box.props)}`)
+    const rows: LayerCell[][] = Array.from({ length: h }, () => [])
+    const write = (el: any, style: any, y: number): number => {
+      if (typeof el !== 'string') return el.children.reduce((at: number, c: any) => write(c, { ...style, ...el.props }, at), y)
+      for (const char of el) {
+        if (char === '\n') { y++; continue }
+        if (y >= h || rows[y]!.length + cols(char) > w) throw new Error(`${JSON.stringify(el)} is too long for ${JSON.stringify(box.props)}`)
+        const cell = { char, color: style.color, bg: style.backgroundColor ?? ground, bold: !!style.bold, underline: !!style.underline }
+        rows[y]!.push(cell, ...(cols(char) > 1 ? [{ ...cell, char: '' }] : []))
+      }
+      return y
+    }
+    box.children.reduce((y: number, line: any) => write(line, {}, y) + 1, 0)
+    const blank = { char: ' ', bg: ground, bold: false, underline: false }
+    const drawn = rows.map(r => [...r, ...(ground ? Array(w - r.length).fill(blank) : [])] as LayerCell[])
+    drawn.forEach((r, y) => r.forEach((c, x) => cells.set(`${left + x},${top + y}`, c)))
+    if (box.props.key === 'label') { label = drawn.map(r => r.map(c => c.char).join('')); spot = { left, top, right: left + w - 1, bottom: top + h - 1 } }
+  }
+  return { cells, size: cells.size, label, spot }
+}
+
 /** The rows of text drawn in `el`, top to bottom: every Text that is in no other. */
 export function textRows(el: any): string[] {
   if (!el || typeof el === 'string') return []
@@ -137,14 +195,14 @@ export function textRows(el: any): string[] {
 
 /** Terminal columns of a string: 2 for CJK, fullwidth and emoji, 1 otherwise. Written apart from the code under test, which knows fewer emoji. */
 export const cols = (s: string) => [...s].reduce((w, c) => w + (/[ᄀ-ᅟ⺀-꓏가-힣＀-｠]|\p{Emoji_Presentation}/u.test(c) ? 2 : 1), 0)
-/** The rows a drawn tree takes in a pane `columns` wide: a Text wraps unless it says it is cut, a row Box is as high as its highest child and may not be wider than the pane. */
+/** The rows a drawn tree takes in a pane `columns` wide: a Text wraps unless it says it is cut, a row Box is as high as its highest child and may not be wider than the pane, and what floats in it takes none. */
 export function height(el: any, columns: number): number {
   if (typeof el === 'string') return 1
   if (el.type === 'Raster') return el.props.rows
   const text = (x: any): string => (typeof x === 'string' ? x : x.type === 'Button' ? `${x.props.hotkey ? `${x.props.hotkey}: ` : ''}${x.children?.map(text).join('') ?? x.props.label}` : x.children.map(text).join(''))
   if (el.type !== 'Box') return /^truncate/.test(el.props?.wrap ?? '') ? 1 : Math.max(1, Math.ceil(cols(text(el)) / columns))
   const border = el.props.borderStyle ? 1 : 0, inside = columns - 2 * (border + (el.props.paddingX ?? 0)) // a frame and a margin take room from what they hold
-  const rows = el.children.filter(Boolean).map((c: any) => height(c, inside))
+  const rows = el.children.filter((c: any) => c && c.props?.position !== 'absolute').map((c: any) => height(c, inside))
   if (el.props.flexDirection === 'column') return rows.reduce((a: number, b: number) => a + b, 2 * border)
   expect(el.children.filter(Boolean).reduce((w: number, c: any) => w + cols(text(c)), (el.props.gap ?? 0) * (rows.length - 1))).toBeLessThanOrEqual(inside)
   return Math.max(...rows) + 2 * border
