@@ -19,6 +19,16 @@ export const TONE = {
   edited: tone('warning', 0xffc107), created: tone('success', 0x4eba65), blind: tone('error', 0xff6b80),
 }
 
+/** `0x01000000`: a Raster's word for the terminal's own color. */
+export const DEFAULT = 0x01000000
+
+/** `a` with `part` (0 to 1) of `b`, in 8 steps: a Raster paints 1,024 pairs of colours at once. */
+export function mix(a: number, b: number, part: number) {
+  const k = Math.round(Math.min(1, Math.max(0, part)) * 8) / 8
+  const channel = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s
+  return channel(16) | channel(8) | channel(0)
+}
+
 /** F09-R24: the name of a file that is in context: bright on the fill of its box, in a light terminal as in a dark one. */
 export const NAME = 0xffffff
 

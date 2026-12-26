@@ -5,7 +5,7 @@ import { cols, cutSegs, tail, type Seg } from './width'
 type Table = Pick<Elements['terminal'], 'Text'>
 
 export const segTexts = ({ Text }: Table, segs: Seg[]) =>
-  segs.map((s, i) => <Text key={`s${i}`} color={s.color} backgroundColor={s.bg} dimColor={s.dim} bold={s.bold}>{s.text}</Text>)
+  segs.map((s, i) => <Text key={`s${i}`} color={s.color} backgroundColor={s.bg} dimColor={s.dim} bold={s.bold} underline={s.underline}>{s.text}</Text>)
 
 /** A line of segments cut to `columns` (F09-R21), `key` for the test and the engine; an empty line keeps its row, and one with a character wider than `cols` knows still takes one row. */
 export function segLine(table: Table, key: string, segs: Seg[], columns: number) {

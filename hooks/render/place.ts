@@ -3,11 +3,8 @@ import type { FileNode, Graph, Layout } from '../../types'
 import { route, type Line } from '../layout/route'
 import { fileName, folderOf, seedPoint } from '../layout/seed'
 import type { View } from '../model/timeline'
-import { CHANGE_TONE, GLYPH, NAME, STATE_TONE, TONE, changeParts, nowNode, solid } from './palette'
+import { CHANGE_TONE, DEFAULT, GLYPH, NAME, STATE_TONE, TONE, changeParts, nowNode, solid } from './palette'
 import { cols, tail } from './width'
-
-/** `0x01000000`: the terminal's own color. */
-export const DEFAULT = 0x01000000
 
 /** A node on the raster: its content row's characters and colours, its box (or tag), and the rows of its folder's frame. */
 export type Placed = { node: FileNode; text: [string, number][]; left: number; top: number; w: number; h: number; boxed: boolean; frame: { top: number; bottom: number } }

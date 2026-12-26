@@ -4,12 +4,20 @@ import type { Edge } from '../../types'
 /** A box on the raster, and the rows of its folder's frame. */
 type Box = { left: number; top: number; w: number; h: number; frame: { top: number; bottom: number } }
 type Frame = { left: number; top: number; g: { title: string; w: number; h: number } }
-type Corner = [x: number, y: number]
+export type Corner = [x: number, y: number]
 /** An import edge between two boxes: the cells its line turns in, from the one beside the importer's box to the one beside the box of the file it imports. `isUpward`: that file is the upper one, as in a link that closes a cycle. */
 export type Line = { from: string; to: string; blind: boolean; isUpward: boolean; path: Corner[] }
 
 /** What a cell of a box or a title costs a line that runs through it, where it can't be seen; the side of a frame costs 1. */
 export const HIDDEN = 4
+
+/** The cells a line passes, from its importer's end, by their index on a raster `columns` wide. */
+export function cellsOf(path: Corner[], columns: number) {
+  let [x, y] = path[0]!
+  const out = [y * columns + x]
+  for (const [tx, ty] of path) while (x !== tx || y !== ty) out.push((y += Math.sign(ty - y)) * columns + (x += Math.sign(tx - x)))
+  return out
+}
 
 /** Without the points where the path goes straight on. */
 function corners(path: Corner[]) {

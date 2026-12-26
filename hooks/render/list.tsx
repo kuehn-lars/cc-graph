@@ -23,12 +23,13 @@ const GAP = 2
 /** The files in the order of the list and of the keys 1 to 9. */
 export const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
 
+type Changed = Pick<FileNode, 'change' | 'added' | 'removed'>
 /** The change of a file in words, the same in the list and on the card: `edited +3 −1`. */
-export const badge = (n: FileNode) =>
+export const badge = (n: Changed) =>
   n.change === 'edited' ? (n.added || n.removed ? `edited +${n.added} −${n.removed}` : 'edited') : n.change === 'created' ? (n.added ? `created +${n.added}` : 'created') : n.change && CHANGE_WORD[n.change]
 
 /** The badge in its colours: the word in the change's own, the counts as a diff colours them. */
-export const badgeSegs = (n: FileNode): Seg[] =>
+export const badgeSegs = (n: Changed): Seg[] =>
   n.change ? badge(n)!.split(/(?= [+−])/).map((text, i) => ({ text, color: (i === 0 ? CHANGE_TONE[n.change!] : text[1] === '+' ? TONE.created : TONE.blind).key })) : []
 
 /** F09-R10 (NFR-A3): per path, "imports 2" for a file that imports, "imported by login.ts +1" for a ghost: its most recently touched importer and the count of the others. */

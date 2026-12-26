@@ -1,10 +1,10 @@
 // Pure: the cells of the graph, a `Raster` of boxes joined by box-drawing lines (F09-R23..R27), the light that runs over them, and their packed form.
 import type { FileNode, Layout } from '../../types'
-import { HIDDEN, type Line } from '../layout/route'
+import { HIDDEN, cellsOf } from '../layout/route'
 import { fileName } from '../layout/seed'
 import type { View } from '../model/timeline'
-import { CHANGE_TONE, FILL, NAME, STATE_TONE, TONE, solid } from './palette'
-import { DEFAULT, PAD, place } from './place'
+import { CHANGE_TONE, DEFAULT, FILL, NAME, STATE_TONE, TONE, mix, solid } from './palette'
+import { PAD, place } from './place'
 
 /** `[codePoint, foreground, background]` per cell, row-major, three words a cell: the Raster's own layout. */
 type Cells = Uint32Array
@@ -25,26 +25,11 @@ export const PULSE_STEPS = { touch: 10, open: 14 }
 /** The cells as little-endian u32s, as standard padded base64. */
 export const encode = (cells: Cells) => (new Uint8Array(cells.buffer) as Uint8Array & { toBase64(): string }).toBase64() // the engine has it, the es2023 lib does not
 
-/** `a` with `part` (0 to 1) of `b`, in 8 steps: a Raster paints 1,024 pairs of colours at once. */
-function mix(a: number, b: number, part: number) {
-  const k = Math.round(Math.min(1, Math.max(0, part)) * 8) / 8
-  const channel = (s: number) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k) << s
-  return channel(16) | channel(8) | channel(0)
-}
-
 /** What fills the box of a file that is in context; null for one that is not, whose box is hollow. */
 const fillOf = (n: FileNode, isFocus: boolean): number | null => (!solid(n.state) ? null : isFocus ? FILL.focus : n.change ? FILL[n.change] : FILL[n.state as 'read' | 'partial' | 'search'])
 
 /** The direction of a step from one cell to the next, or by a row. */
 const towards = (step: number) => (step === 1 ? RIGHT : step === -1 ? LEFT : step > 0 ? DOWN : UP)
-
-/** The cells a line passes, from its importer's end. */
-function cellsOf(path: Line['path'], columns: number) {
-  let [x, y] = path[0]!
-  const out = [y * columns + x]
-  for (const [tx, ty] of path) while (x !== tx || y !== ty) out.push((y += Math.sign(ty - y)) * columns + (x += Math.sign(tx - x)))
-  return out
-}
 
 // F08-R7: what an empty graph says, centred: at live, and for an earlier turn (F13).
 const NO_FILES: [string, number][] = [['No files yet in this turn', TONE.inactive.rgb]]

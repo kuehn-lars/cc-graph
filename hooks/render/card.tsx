@@ -4,9 +4,9 @@ import type { Agent, Edge, FileNode, Graph, ThinkingNote, Why } from '../../type
 import { plural } from '../parse/measure'
 import { KEY_GAP, buttons, inPairs, keyRows, type Key } from './keys'
 import { pathSegs, segLine } from './line'
-import { STATE_WORD } from './legend'
+import { stateSegs } from './legend'
 import { badgeSegs, fit, fitPath } from './list'
-import { CHANGE_TONE, STATE_TONE, TONE, solid } from './palette'
+import { CHANGE_TONE, STATE_TONE, TONE } from './palette'
 import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
@@ -25,9 +25,9 @@ const THOUGHTS = 3 // the newest thinking notes shown
 const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true, color: 'suggestion' }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
 
 /** What of the file is in context, a subagent's kept apart from the conversation's: `partly read · ≈100 tokens · first 10 lines`. */
-const stateSegs = (n: FileNode): Seg[] => [
-  { text: STATE_WORD[n.state], color: STATE_TONE[n.state].key, bold: true },
-  dim(`${solid(n.state) && !n.mainLoop ? ' · subagent only' : ''} · ${n.tokens === null ? 'size unknown' : `≈${plural(n.tokens, 'token')}`}${n.seen && ` · ${n.seen}`}`),
+const contextSegs = (n: FileNode): Seg[] => [
+  ...stateSegs(n),
+  dim(` · ${n.tokens === null ? 'size unknown' : `≈${plural(n.tokens, 'token')}`}${n.seen && ` · ${n.seen}`}`),
 ]
 
 /** `edited +3 −1 · changed by …`: the change and its reason; no change, nothing. */
@@ -72,7 +72,7 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns: pane
   const edges = graph.edges.filter(e => e.kind === 'import'), room = columns - cols(INDENT)
   const lines = [
     ...wrapSegs(pathSegs(file.path), columns), // whole: nowhere else shows a long path to its end
-    ...wrapSegs(stateSegs(file), columns),
+    ...wrapSegs(contextSegs(file), columns),
     ...wrapSegs(changeSegs(file), columns),
     ...(why?.path === file.path ? sideAnswer(why, columns) : []), // before the lists: a card that is cut loses its end, and this was asked for
     ...section('Imports', importEntries(graph, edges.filter(e => e.from === file.path), 'to', room)),
