@@ -177,7 +177,7 @@ test('F17 when the graph moves to the file Claude reads, the light runs on that 
 })
 
 test('F17 drawing the pane writes no state, wherever the graph has moved to', { options: { importEdges: false } }, async ($, on) => {
-  const all = writes(on), { pane, read } = await working($, on)
+  const all = writes(on), { pane, clock, read } = await working($, on)
   await pane.unmount()
   for (const path of [LOW, HIGH]) {
     await read(path)
@@ -185,6 +185,7 @@ test('F17 drawing the pane writes no state, wherever the graph has moved to', { 
     for (const [columns, bodyRows] of [[40, ROWS + 6], [50, 30], [40, 10]] as const) {
       const again = await mountFullscreen($, columns, bodyRows)
       await again.redraw()
+      await clock.advance(1500) // the engine refuses a write while it draws; one put off until later would land by then
       await again.unmount()
     }
     expect(all.slice(before)).toEqual([])
