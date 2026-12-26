@@ -9,6 +9,7 @@ import { cols } from './width'
 const BESIDE = 3 // columns between two boxes, and between two folders: where the lines run
 const SIDE = 2 // columns between a frame and its boxes
 const FOLDERS_APART = 2 // rows between two shelves
+const ACROSS = 1 // the rows that an import from side to side is worth, instead of one from top to foot
 const MAX_AIR = 2 // the most rows a shelf gets on top of that, where the pane has them
 
 type Row = Member[]
@@ -45,8 +46,8 @@ function choicesFor(folder: string, members: Member[], links: [string, string][]
   for (let across = 1; across <= members.length && across * (least + BESIDE) - BESIDE <= inside; across++) {
     const box = Math.min(most, Math.floor((inside + BESIDE) / across) - BESIDE), rows = rowsOf(members, across, asTags), wide = Math.max(...rows.map(r => r.length))
     const height = (r: Row) => (asTags || r.every(isGhost) ? 1 : 3)
-    // A row between two rows, where the lines run; rows of tags that no line joins close up.
-    const gaps = rows.map((r, i) => (i && (height(r) > 1 || height(rows[i - 1]!) > 1 || rows[i - 1]!.some(a => r.some(b => joined.has(`${a.node.path}\0${b.node.path}`) || joined.has(`${b.node.path}\0${a.node.path}`)))) ? 1 : 0))
+    // A row between two rows, where the lines run; in a folder of tags, which is short of height, rows that no line joins close up.
+    const gaps = rows.map((r, i) => (i && (!asTags || rows[i - 1]!.some(a => r.some(b => joined.has(`${a.node.path}\0${b.node.path}`) || joined.has(`${b.node.path}\0${a.node.path}`)))) ? 1 : 0))
     const w = Math.max(title, wide * (box + BESIDE) - BESIDE + 2 * SIDE), h = rows.reduce((sum, r, i) => sum + height(r) + gaps[i]!, 2)
     if (!out.length || h < out.at(-1)!.h) out.push({ rows, w, h, box, isLow: box < most, gaps })
   }
@@ -67,15 +68,20 @@ function shelfOf(folders: string[], choices: Map<string, Choice[]>, columns: num
   }
 }
 
-/** `folders`, in their order, on the shelves that take the fewest rows; of equal ones, those whose folders are the most alike in height. */
-function shelvesOf(folders: string[], choices: Map<string, Choice[]>, columns: number): Shelf[] {
-  const best: { cost: number; shelves: Shelf[] }[] = [{ cost: 0, shelves: [] }]
+/** `folders`, in their order, on the shelves that take the fewest rows, with few of the imports `between` them from side to side; of equal ones, those whose folders are the most alike in height. */
+function shelvesOf(folders: string[], choices: Map<string, Choice[]>, columns: number, between: [string, string][]): Shelf[] {
+  const best: { cost: number; shelves: Shelf[] }[] = [{ cost: 0, shelves: [] }], place = new Map(folders.map((f, i) => [f, i])), joined = folders.map(() => new Map<number, number>())
+  for (const [a, b] of between) {
+    const [i, j] = [place.get(a)!, place.get(b)!].sort((x, y) => x - y) as [number, number]
+    joined[i]!.set(j, (joined[i]!.get(j) ?? 0) + 1)
+  }
   for (let end = 1; end <= folders.length; end++) {
     let least: { cost: number; shelves: Shelf[] } | null = null
-    for (let start = end - 1; start >= 0; start--) {
+    for (let start = end - 1, beside = 0; start >= 0; start--) {
       const shelf = shelfOf(folders.slice(start, end), choices, columns)
       if (!shelf) break
-      const cost = best[start]!.cost + shelf.h + FOLDERS_APART + shelf.shapes.reduce((sum, c) => sum + shelf.h - c.h, 0) / 10
+      for (const [other, n] of joined[start]!) if (other < end) beside += n * ACROSS
+      const cost = best[start]!.cost + shelf.h + FOLDERS_APART + beside + shelf.shapes.reduce((sum, c) => sum + shelf.h - c.h, 0) / 10
       if (!least || cost < least.cost) least = { cost, shelves: [...best[start]!.shelves, shelf] }
     }
     best.push(least!)
@@ -86,7 +92,7 @@ function shelvesOf(folders: string[], choices: Map<string, Choice[]>, columns: n
 /** The shelves of a graph: the folders by the layers of the imports between them, and one without any such import where a shelf has room for it, else at the foot. */
 function shelve(folders: string[], links: [string, string][], choices: Map<string, Choice[]>, columns: number): Shelf[] {
   const between = links.map(([a, b]) => [folderOf(a), folderOf(b)] as [string, string]).filter(([a, b]) => a !== b), linked = new Set(between.flat()), depth = layers(folders, between)
-  const shelves = shelvesOf(folders.filter(f => linked.has(f)).sort((a, b) => depth.get(a)! - depth.get(b)!), choices, columns), rest: string[] = []
+  const shelves = shelvesOf(folders.filter(f => linked.has(f)).sort((a, b) => depth.get(a)! - depth.get(b)!), choices, columns, between), rest: string[] = []
   for (const f of folders.filter(f => !linked.has(f))) {
     const at = shelves.findIndex(s => {
       const wider = shelfOf([...s.folders, f], choices, columns)
@@ -94,7 +100,7 @@ function shelve(folders: string[], links: [string, string][], choices: Map<strin
     })
     if (at < 0) rest.push(f)
   }
-  return [...shelves, ...shelvesOf(rest, choices, columns)]
+  return [...shelves, ...shelvesOf(rest, choices, columns, [])]
 }
 
 /** The mean of the middles of what `path` is joined to, by `centre`; `own` where none has one yet. */

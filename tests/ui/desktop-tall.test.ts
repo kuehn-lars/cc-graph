@@ -42,6 +42,15 @@ test('F10 folders share the width: small ones stand side by side, each shelf is 
   expect(rows).toBe(Math.max(...frames.map(f => f.top + f.g.h)))
 })
 
+test('F10 a folder stands above one it imports many files from, and beside one it imports a single file from', () => {
+  const app = node('src/app/page.ts', 1), ui = letters(4).map((n, i) => node(`src/ui/${n}.ts`, i + 2))
+  const beside = (edges: number) => {
+    const { frames } = placeTall(graphOf([app, ...ui], ui.slice(0, edges).map(f => imports(app.path, f.path))), COLUMNS, 10, MOST)
+    return new Set(frames.map(f => f.top)).size === 1
+  }
+  expect([beside(1), beside(4)]).toEqual([true, false])
+})
+
 test('F10 no two files and no two folders share a cell, and every file is in its folder', () => {
   const files = Array.from({ length: 80 }, (_, i) => node(`src/part${i % 7}/${'long-'.repeat(i % 4)}file-${i}.ts`, i + 1, i % 6 === 0 ? { state: 'ghost', tokens: null } : i % 5 === 0 ? { change: 'edited', added: 120, removed: 4 } : {}))
   const graph = graphOf(files, Array.from({ length: 120 }, (_, i) => imports(files[i % 80]!.path, files[(i * 7 + 3) % 80]!.path)))
