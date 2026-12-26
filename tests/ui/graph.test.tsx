@@ -1,8 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { decode, height, lines, mount, node, start, textRows, ui, viewGraph } from './kit'
+import { decode, height, lines, mount, node, start, textRows, texts, ui, viewGraph } from './kit'
 
-const texts = async (pane: any, text: RegExp) => (await pane.findAll({ type: 'Text', text })).map((t: any) => t.text)
 
 test('F09-AC4 the mounted Raster decodes to exactly columns × rows cells', async ($, on) => {
   ui(on)
@@ -39,11 +38,11 @@ test('F09-AC5 on desktop with view: graph, no Raster is drawn: the graph there i
   expect(await pane.find({ type: 'Svg' })).toBeDefined()
 })
 
-test('F09-AC7 with 6 rows left for the graph, the list is drawn, and its first line says "Graph needs a taller pane"', async ($, on) => {
+test('F09-AC7 with 5 rows left for the graph, the list is drawn, and its first line says "Graph needs a taller pane"', async ($, on) => {
   ui(on)
   viewGraph(on)
   await start($)
-  const pane = await mount($, 'terminal', 64, 10) // 10 body rows less the two header rows, the meter and the now line: 6
+  const pane = await mount($, 'terminal', 64, 8) // 8 body rows less the two header rows and the now line: 5 (F17)
   expect(await pane.find({ type: 'Raster' })).toBeUndefined()
   expect((await pane.find({ type: 'Text', text: 'Files' }))?.type).toBe('Text')
   expect(await texts(pane, /taller pane/)).toEqual(['Graph needs a taller pane'])

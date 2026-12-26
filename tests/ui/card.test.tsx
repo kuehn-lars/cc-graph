@@ -173,7 +173,7 @@ for (const columns of [24, 48, 64, 100])
     seedState(on, { view: 'graph', ...full() })
     await start($)
     const seen = new Set<string>()
-    for (let bodyRows = 12; bodyRows <= 60; bodyRows += 4) {
+    for (let bodyRows = 8; bodyRows <= 60; bodyRows += 4) {
       const pane = await mount($, 'terminal', columns, bodyRows)
       if (await pane.find({ type: 'Raster' })) {
         expect(height(await pane.drawn(), columns)).toBe(bodyRows)

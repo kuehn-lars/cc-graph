@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { upTo } from '../scenarios/kit'
 import type { Graph } from '../../types'
-import { boxOf, cardCells, cardCovers, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, pickInList, seedState, start, ui } from './kit'
+import { CARD_KEYS, boxOf, cardCells, cardCovers, cardKeys, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, pickInList, seedState, start, ui } from './kit'
 
 // F10: the card floats over the graph. It moves no box and never covers the box of its file.
 
@@ -29,9 +29,6 @@ const importers = (count: number): Graph => {
   return graphOf(files, files.slice(1).map(n => imports(n.path, 'src/a.ts')))
 }
 
-const cardKeys = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
-const KEYS = ['card-m', 'card-w', 'card-o', 'card-x']
-
 test('F10-AC8 a card too long for its place says in its last line how many are left out, keeps its keys, and is whole in the list', async ($, on) => {
   ui(on)
   seedState(on, { graph: importers(30), selected: 'src/a.ts' })
@@ -46,7 +43,7 @@ test('F10-AC8 a card too long for its place says in its last line how many are l
   expect(height(await pane.find({ key: 'card' }), 70)).toBe(card.bottom - card.top + 1)
   expect(rows.slice(0, -1)).toEqual(whole.slice(0, rows.length - 1))
   expect(rows.at(-1)).toBe(`… ${33 - (rows.length - 1)} more lines in the list`)
-  expect(await cardKeys(pane)).toEqual(KEYS)
+  expect(await cardKeys(pane)).toEqual(CARD_KEYS)
 })
 
 test('F10-AC8 a selected file without a place in the graph brings no box in and moves none; its card is there, and so is the count of files that are only in the list', async ($, on) => {
@@ -76,9 +73,9 @@ const several = graphOf(
 )
 
 // Low panes at every height, because there the card has the least room, and a high one.
-const HEIGHTS = [...Array.from({ length: 13 }, (_, i) => 12 + i), 34]
+const HEIGHTS = [...Array.from({ length: 17 }, (_, i) => 8 + i), 34]
 for (const columns of [10, 20, 30, 40, 56, 100])
-  test(`F10-AC8 in a pane ${columns} columns wide, from the lowest that has a graph up, and for every file, the card lies in the graph beside the box of its file, says something and has all its keys, and no box moves`, { timeoutMs: 60_000 }, async ($, on) => {
+  test(`F10-AC8 in a pane ${columns} columns wide, from the lowest that has a graph up, and for every file, the card lies in the graph beside the box of its file, says something and has all its keys, and no box moves, or below 8 rows all of them as far as the card needs`, { timeoutMs: 60_000 }, async ($, on) => {
     ui(on)
     const values: Record<string, unknown> = { view: 'graph' }, text = columns - (columns >= 56 ? 2 : 0) // the margins
     seedState(on, values)
@@ -88,26 +85,34 @@ for (const columns of [10, 20, 30, 40, 56, 100])
       for (const bodyRows of HEIGHTS) {
         Object.assign(values, { graph, selected: null })
         const empty = await mount($, 'terminal', columns, bodyRows)
-        const before = (await empty.find({ type: 'Raster' })) && (await graphIn(empty)).rows
+        const free = (await empty.find({ type: 'Raster' })) && (await graphIn(empty)), before = free?.rows
         await empty.unmount()
         if (!before) continue
         for (const path of Object.keys(graph.files)) {
           values.selected = path
           const pane = await mount($, 'terminal', columns, bodyRows), { rows, box } = await graphIn(pane)
           const at = box(path.slice(4)), card = (await cardCells(pane))!, said = (await cardRows(pane))!, where = `${path} in ${columns} × ${bodyRows}`
-          expect([where, rows]).toEqual([where, before])
+          // F17: in 6 or 7 rows a box can stand so that neither side has the 3 rows a card needs. Then, and only then, the graph moves, all of it by the same rows.
+          const was = free!.box(path.slice(4)), by = was && at ? was.top - at.top : 0, isTight = !!was && Math.max(was.top, before.length - 1 - was.bottom) < 3
+          expect([where, by !== 0]).toEqual([where, isTight])
+          if (!isTight) expect([where, rows]).toEqual([where, before])
+          else {
+            const common = (all: string[], from: number) => all.slice(0, -1).slice(Math.max(from, 0), from < 0 ? from : undefined) // without the last row, which says how far the graph is scrolled
+            expect([where, common(rows, -by)]).toEqual([where, common(before, by)])
+            seen.add('moved')
+          }
           expect([where, card.left >= 0, card.top >= 0, card.right < columns, card.bottom < rows.length]).toEqual([where, true, true, true, true])
           expect([where, await cardCovers(pane, path.slice(4))]).toEqual([where, false])
           expect([where, height(await pane.find({ key: 'card' }), text)]).toEqual([where, card.bottom - card.top + 1])
-          expect([where, await cardKeys(pane)]).toEqual([where, KEYS])
+          expect([where, await cardKeys(pane)]).toEqual([where, CARD_KEYS])
           expect([where, said.length > 0, said.every(r => cols(r) <= text)]).toEqual([where, true, true])
           if (columns >= 40) expect([where, (await pane.find({ key: 'card-w' })).props.label]).toEqual([where, 'Ask why (1 model call)'])
-          if (rows.length === 8) seen.add('the lowest graph')
+          if (rows.length === 6) seen.add('the lowest graph')
           seen.add(!at ? 'no place' : at.boxed ? 'box' : 'tag').add(/^… \d+ more/.test(said.at(-1)!) ? 'cut' : 'whole')
           await pane.unmount()
         }
       }
-    if (columns >= 20) expect([...seen].sort()).toEqual(['box', 'cut', 'no place', 'tag', 'the lowest graph', 'whole'])
+    if (columns >= 20) expect([...seen].sort()).toEqual(['box', 'cut', ...(columns >= 30 ? ['moved'] : []), 'no place', 'tag', 'the lowest graph', 'whole'])
   })
 
 test('F10-AC8 no box moves when w is pressed, when the answer arrives, when another file is selected and for x', async ($, on) => {
@@ -170,6 +175,6 @@ test('F10 the card is drawn after the graph, so over it, and has a ground that h
   const pane = await mount($, 'terminal', 72, 34)
   expect((await pane.find({ key: 'card' })).props).not.toHaveProperty('backgroundColor')
   await pane.press({ key: 'view-graph' })
-  expect((await pane.find({ key: 'stage' })).children.filter(Boolean).map((c: any) => c.type)).toEqual(['Raster', 'Box'])
+  expect((await pane.find({ key: 'stage' })).children.filter(Boolean).map((c: any) => c.children[0].type)).toEqual(['Raster', 'Text']) // the graph, then the card's first line
   expect((await pane.find({ key: 'card' })).props.backgroundColor).toBe('userMessageBackground')
 })

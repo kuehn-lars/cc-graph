@@ -8,6 +8,7 @@ import { stateSegs } from './legend'
 import { badgeSegs, fit, fitPath } from './list'
 import { CHANGE_TONE, STATE_TONE, TONE } from './palette'
 import type { Spot } from './place'
+import { GOOD_CARD_ROWS, type Side, type cardRoom } from './scroll'
 import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
@@ -108,14 +109,12 @@ function cardWithin(facts: Facts, rows: number): Card {
 }
 
 /**
- * F10-AC8: the card over a graph of `columns × rows`, `margin` columns in from each side: above or below its file's box, which takes the rows `top` to `bottom`, wherever there is more room, and at the far edge there.
- * `box` is null for a file without a place in the graph: the last row counts it, so the card leaves that one free.
+ * F10-AC8: the card over a graph of `columns × rows`, `margin` columns in from each side, in the rows `above` or `below` what it leaves free, at the far edge there: where there is more room, or at the `side` it has been at while that has room for it.
  */
-export function cardOver(facts: Facts, box: { top: number; bottom: number } | null, { columns, rows, margin }: { columns: number; rows: number; margin: number }): { card: Card; spot: Spot } {
-  const above = box ? box.top : rows - 1, below = box ? rows - box.bottom - 1 : 0, inside = columns - 2 * margin
-  const card = cardWithin({ ...facts, columns: inside }, Math.max(above, below))
-  const top = above >= below ? 0 : rows - card.rows
-  return { card, spot: { left: margin, top, columns: inside, rows: card.rows } }
+export function cardOver(facts: Facts, { above, below, side }: ReturnType<typeof cardRoom>, { columns, rows, margin }: { columns: number; rows: number; margin: number }): { card: Card; spot: Spot; side: Side } {
+  const inside = columns - 2 * margin, own = { ...facts, columns: inside }, larger = above >= below ? 'top' : 'bottom'
+  const now = side && (side === 'top' ? above : below) >= Math.min(cardOf(own).rows, GOOD_CARD_ROWS) ? side : larger, card = cardWithin(own, now === 'top' ? above : below)
+  return { card, spot: { left: margin, top: now === 'top' ? 0 : rows - card.rows, columns: inside, rows: card.rows }, side: now }
 }
 
 /** With a `spot` the card floats there, on a ground of its own that hides the graph under it; without one it has its place among the rows of the pane. */

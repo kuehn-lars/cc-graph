@@ -2,6 +2,7 @@
 import type { On, RenderSurface } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import type { Edge, FileNode, Graph, MemoryNote } from '../../types'
+import { upTo } from '../scenarios/kit'
 
 export const PANE_ID = 'cc-graph'
 export const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const satisfies readonly RenderSurface[]
@@ -20,6 +21,20 @@ export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows
 /** The same pane in a fullscreen terminal, where the pointer layer lies over the graph; `isFocused`: whether the pane has the keyboard. */
 export const mountFullscreen = ($: any, bodyColumns = 72, bodyRows = 34, isFocused = true) =>
   $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: PANE_ID, viewport: { columns: 160, rows: 50, isFullscreen: true }, props: { ...paneProps(bodyColumns, bodyRows), isFocused } })
+
+/** The graph at the end of the first turn of the reference session, in a fullscreen pane. */
+export async function firstTurn($: any, on: On, columns: number, bodyRows: number) {
+  await upTo($, on, 99)
+  const pane = await mountFullscreen($, columns, bodyRows)
+  await pane.press({ key: 'view-graph' })
+  return pane
+}
+
+/** Claude Code raising `ui.scroll` over a pane whose tree is as high as its body: the wheel, `by` rows. */
+export const wheel = ($: any, by: number, over: object = {}) =>
+  $.ui.scroll({ component: 'Pane', requestId: PANE_ID, offset: 0, by, bodyRows: 34, contentRows: 34, origin: { kind: 'person' }, pointer: { column: 3, row: 8 }, ...over })
+/** Page Down (`way` 1) or Page Up (-1) in the pane: Claude Code asks for as many rows as the whole pane has, and names no pointer. */
+export const pageKey = ($: any, way: 1 | -1, bodyRows = 34) => wheel($, way * bodyRows, { bodyRows, contentRows: bodyRows, pointer: undefined })
 
 /** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, and the two legend lines from 14 rows on. */
 export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 14 ? 2 : 0)
@@ -60,6 +75,13 @@ export const imports = (from: string, to: string, over: Partial<Edge> = {}): Edg
 /** The graph that holds these nodes and edges. */
 export const graphOf = (nodes: FileNode[], edges: Edge[] = []): Graph =>
   ({ seq: Math.max(0, ...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges, decisions: [], compactions: [] })
+
+const chain = Array.from({ length: 14 }, (_, i) => `d${String(i + 1).padStart(2, '0')}/f${i + 1}.ts`)
+/** Fourteen folders in a row of imports, one below the other, a tag in each. The eighth stands beside `lib`, which is high enough for the box of `src/a.ts` beside it to stay a box. That takes 58 rows. */
+export const TALL = graphOf(
+  [...chain.map((path, i) => node(path, i + 1)), node('src/a.ts', 15), ...['g', 'h', 'i', 'j'].map(n => node(`lib/${n}.ts`, 1, { state: 'ghost', tokens: null, seen: '' })), node('d01/f1.ts', 20)],
+  [...chain.slice(1).map((path, i) => imports(chain[i]!, path)), ...['src/a.ts', 'lib/g.ts', 'lib/h.ts', 'lib/i.ts', 'lib/j.ts'].map(to => imports('d07/f7.ts', to)), imports('src/a.ts', 'd09/f9.ts')],
+)
 
 /** The graph of docs/reference-session.md ("The golden graph"), decisions off. */
 export const GOLDEN = graphOf([
@@ -133,6 +155,10 @@ async function appCardRows(pane: any): Promise<string[]> {
   return rows
 }
 
+/** The keys the card has, in drawn order, and the ones it should have. */
+export const cardKeys = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
+export const CARD_KEYS = ['card-m', 'card-w', 'card-o', 'card-x']
+
 /** The rows and columns of the graph the card covers, the last ones included; null where no card floats over it. Where the card is as high as what it holds, they are the ones the pointer layer is told. */
 export async function cardCells(pane: any) {
   const over = (await pane.find({ key: 'card-stand' })) && (await pane.find({ type: 'Client' }))?.props.props.card
@@ -193,6 +219,31 @@ export function boxOf(cells: Decoded[], columns: number, name: string) {
   }
 }
 
+/** The rows of the graph that are on the screen, and what the last one says at its end. */
+export async function shown(pane: any) {
+  const raster = await pane.find({ type: 'Raster' }), { columns } = raster.props, cells = decode(raster), rows = lines(cells, columns)
+  return { columns, cells, rows, says: /(?: \+\d+ more in the list(?: ·)?)?(?: ↑ \d+(?: rows?)?(?: ·)?)?(?: ↓ \d+ rows?)? $/.exec(rows.at(-1)!)![0].trim() }
+}
+
+type Target = { path: string; left: number; top: number; columns: number; rows: number }
+/** The files the pointer layer has under it, each with the cells of the part of its box or tag that is in view. */
+export const targets = async (pane: any): Promise<Target[]> => (await pane.find({ type: 'Client' })).props.props.files
+
+/** How many rows of the graph are above the ones that are on the screen, as the last of them says. */
+export const rowsAbove = async (pane: any) => Number(/↑ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
+
+/** And how many are below them. */
+export const rowsBelow = async (pane: any) => Number(/↓ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
+
+/** Of the files called `names`, those whose tag, or box from its upper side to its lower one, is in the first `rows` rows of the graph that are on the screen; all of them unless told otherwise. */
+export async function whole(pane: any, names: string[], rows = Infinity) {
+  const { cells, columns } = await shown(pane)
+  return names.filter(name => {
+    const box = boxOf(cells, columns, name)
+    return box && box.bottom < rows && (box.boxed ? /^[▝╰]/.test(box.rows[2] ?? '') : !/^[▝╰]/.test(lines(cells, columns)[box.bottom + 1]?.slice(box.left - 2) ?? ''))
+  })
+}
+
 /** A cell the pointer layer draws; `char` is a space where it draws only the ground. */
 type LayerCell = { char: string; color?: string; bg?: string; bold: boolean; underline: boolean }
 
@@ -226,6 +277,11 @@ export async function layerDraws(pane: any) {
   }
   return { cells, size: cells.size, label, spot }
 }
+
+/** What each Text whose words match has to say. */
+export const texts = async (pane: any, text: RegExp): Promise<string[]> => (await pane.findAll({ type: 'Text', text })).map((t: any) => t.text)
+/** The props of each picture. */
+export const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
 
 /** The rows of text drawn in `el`, top to bottom: every Text that is in no other. */
 export function textRows(el: any): string[] {

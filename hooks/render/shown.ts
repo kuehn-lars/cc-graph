@@ -1,8 +1,10 @@
 // Pure: what the pane shows, from where it is drawn and what there is to draw: the graph or the list, whether it hears the pointer, what may play, and what a person who is new to it is told.
 import type { RenderSurface } from 'claude-code'
 
-// F09-R2: of the graph.
-export const MIN_ROWS = 8
+/** F17: the visible rows from which the terminal draws the graph: a box and the lowest card beside it. */
+export const MIN_ROWS = 6
+/** The fewest rows a graph drawn as pictures is placed on, however low its pane is, as that scrolls. */
+export const PICTURE_ROWS = 8
 /** F10: the note after which no pointer layer is drawn. */
 export const POINTER_OFF = 'Pointer selection is off'
 
@@ -16,7 +18,7 @@ type Shown = { draws: 'raster' | 'pictures' | 'welcome' | 'list'; hasPointer: bo
 
 export function shownOn({ surface, graph, hasClient, isFullscreen, columns, rows, view, hasFiles, isEarlier, hasPicked, notes }: Found): Shown {
   const isWanted = graph !== null && view === 'graph'
-  // A picture that is higher than the pane scrolls with it, a raster doesn't.
+  // A picture that is higher than the pane scrolls with it. A raster shows a part of its graph (F17), which needs some rows.
   const draws = !isWanted || (graph === 'raster' && rows < MIN_ROWS) ? 'list' : graph === 'pictures' && !hasFiles ? 'welcome' : graph
   // In a terminal without fullscreen there is no mouse, and the layer would hide the light. `vscode` and `mobile` have no `Client`.
   const hasPointer = draws !== 'list' && !notes.includes(POINTER_OFF) && (graph === 'raster' ? isFullscreen : surface === 'desktop' && hasClient)

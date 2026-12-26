@@ -288,14 +288,14 @@ for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as con
     for (const [viewTurn, words] of [[null, 'live'], [147, 'turn 147 of 160 · compacted · earliest kept']] as const) {
       values.viewTurn = viewTurn
       const drawn: string[] = []
-      for (let bodyRows = headerRows + 10; bodyRows <= headerRows + 11; bodyRows++) { // less the header, the meter, the now line and the note: 7 rows for the graph, one too few, then 8
+      for (let bodyRows = headerRows + 6; bodyRows <= headerRows + 7; bodyRows++) { // less the header and the now line, as the note and the meter give way (F17): 5 rows for the graph, one too few, then 6
         const pane = await mount($, 'terminal', columns, bodyRows)
         expect(height(await pane.find({ key: 'header' }), columns - (columns >= 56 ? 2 : 0))).toBe(headerRows)
         const raster = await pane.find({ type: 'Raster' })
         drawn.push(raster ? 'graph' : 'list')
         if (raster) {
           expect(await turnShown(pane)).toBe([...words].length > columns ? `${words.slice(0, columns - 1)}…` : words)
-          expect(raster.props.rows).toBe(8)
+          expect(raster.props.rows).toBe(6)
           expect(height(await pane.drawn(), columns)).toBe(bodyRows)
         }
         await pane.unmount()

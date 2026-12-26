@@ -47,8 +47,10 @@ export const CHANGE_TONE: Record<Change, Tone> = { edited: TONE.edited, created:
 /** F09-R24: a solid box: the states that are in context (by state alone; `inContext` of the model also asks for the main loop). */
 export const solid = (s: NodeState) => s === 'read' || s === 'partial' || s === 'search'
 
-/** F09-R18: the now node, the node that is not a ghost with the highest `touched`. */
-export const nowNode = (graph: Graph) => Object.values(graph.files).filter(n => n.state !== 'ghost').reduce<FileNode | null>((top, n) => (!top || n.touched > top.touched ? n : top), null)
+/** The files Claude touched, the newest touch first; a ghost is none. */
+export const touchedFiles = (graph: Graph) => Object.values(graph.files).filter(n => n.state !== 'ghost').sort((a, b) => b.touched - a.touched)
+/** F09-R18: the now node, the one touched last. */
+export const nowNode = (graph: Graph): FileNode | null => touchedFiles(graph)[0] ?? null
 
 /** F09-R24: what a change says, in its colours: an edit's added lines in the created colour and its removed lines in the deleted one, as a diff does; every other change in its own. */
 export function changeParts(n: FileNode): [string, Tone][] {

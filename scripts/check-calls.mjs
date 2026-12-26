@@ -4,14 +4,17 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { callSites } from './call-sites.mjs'
-import { copies } from './copies.mjs'
+import { copies, helperCopies } from './copies.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
-import { upward } from './layers.mjs'
+import { upward, wiringMath } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
 import { oldestFiles, oldestVersion } from './oldest.mjs'
+import { ownAnswers } from './own-answers.mjs'
+import { constantParameters } from './parameters.mjs'
 import { refusedRuns } from './process-runs.mjs'
 import { rawElements } from './raw-elements.mjs'
 import { renderWrites } from './render-writes.mjs'
+import { sharedTypeNames } from './type-names.mjs'
 import { avoided } from './wording.mjs'
 
 const root = resolve(process.argv[2] ?? '.')
@@ -65,10 +68,16 @@ for (const w of renderWrites(sources)) problems.push(`ui.render only reads; it w
 for (const at of rawElements(sources)) problems.push(`a control character in a text costs the whole pane, so an element table goes through withDrawable: ${at}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
 for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them, and a render lays nothing out (NFR-P4): ${u}`)
+for (const at of wiringMath(sources)) problems.push(`register.tsx works nothing out, give what needs Math to the layer it is about: ${at}`)
+for (const a of ownAnswers(sources)) problems.push(`ADR 0001: a hook returns what next(e) resolved to: ${a}`)
+for (const p of constantParameters(sources)) problems.push(`every caller gives this parameter the same constant, drop it: ${p}`)
+for (const t of sharedTypeNames(sources)) problems.push(`an exported type has a name of its own in its folder: ${t}`)
 for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves this as it is, though it may hold the old conversation: ${l}`)
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
+const uiTests = existsSync(join(testsDir, 'ui')) ? readdirSync(join(testsDir, 'ui')).filter(f => /\.tsx?$/.test(f)).map(f => join(testsDir, 'ui', f)).map(file => ({ file, src: readFileSync(file, 'utf8') })) : []
+for (const c of helperCopies(uiTests)) problems.push(`written more than once in tests/ui/, share it in kit.ts: ${c}`)
 // What nothing in the kit can see: that a record doesn't grow while no pane is drawn.
 const BESIDE_THE_KIT = ['render/motion.test.ts']
 for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {

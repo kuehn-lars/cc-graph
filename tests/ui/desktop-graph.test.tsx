@@ -2,10 +2,8 @@ import { expect, test } from 'claude-code/testing'
 import type { Change, FileNode, Graph, NodeState } from '../../types'
 import { expectUnder } from '../bench/best'
 import { LIMIT, filesIn, linesIn, open } from './pictures'
-import { GOLDEN, SURFACES, cardCells, graphOf, imports, mount, node, pickInList, rowButtons, seedState, start, textRows, ui, viewGraph } from './kit'
+import { GOLDEN, SURFACES, cardCells, graphOf, imports, mount, node, pickInList, pictures, rowButtons, seedState, start, textRows, ui, viewGraph } from './kit'
 
-/** The pictures of the pane, bottom to top: the graph, and what changes over it. */
-const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
 
 for (const surface of ['desktop', 'vscode', 'mobile'] as const)
   test(`F10-AC7 ${surface} draws the graph as two plain pictures with every file's name in the first`, async ($, on) => {

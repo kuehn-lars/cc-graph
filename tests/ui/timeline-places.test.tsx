@@ -220,7 +220,7 @@ test('F10-AC8 in an earlier turn too, in a pane with room for only some folders,
     return rows
   }
   const before = await earlier(null)
-  expect(before.at(-1)).toMatch(/ \+\d+ more in the list $/) // or the test would prove nothing
+  expect(before.at(-1)).toMatch(/ ↓ \d+ rows $/) // or the test would prove nothing
   for (const selected of files) expect([selected, await earlier(selected)]).toEqual([selected, before])
 })
 

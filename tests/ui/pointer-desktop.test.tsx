@@ -1,7 +1,7 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { observe } from '../events/kit'
-import { GOLDEN, cardCells, cardRows, graphOf, imports, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
+import { GOLDEN, cardCells, cardRows, graphOf, imports, mount, node, paneProps, pictures, seedState, start, textRows, ui, writes } from './kit'
 
 // F10: the pointer layer over the two pictures of the desktop app. A layer counts in cells and a picture in pixels, so these tests read the pixels from the picture.
 
@@ -10,7 +10,6 @@ const GRAPH = graphOf([node('src/a.ts', 3, { change: 'edited', added: 2 }), node
 /** The recorded Read of `src/auth/login.ts`, which imports two files, in the first turn of the reference session. */
 const [, login] = reference.events.filter(c => c.event === 'tool.call' && c.process === 1 && c.input?.tool === 'Read') as any[]
 
-const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
 
 async function open($: any, on: any, { columns = 89, rows = 34, state = {} as Record<string, unknown> } = {}) {
   mock.clock(on)

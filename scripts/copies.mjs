@@ -9,3 +9,14 @@ export function copies(sources) {
       for (const m of src.matchAll(pattern)) places.set(m[1], [...(places.get(m[1]) ?? []), `${file}:${src.slice(0, m.index).split('\n').length}`])
   return [...places].filter(([, at]) => at.length > 1).map(([text, at]) => `${text}: ${at.join(', ')}`)
 }
+
+// A helper of the UI tests has its place in their kit: the one-line functions that `sources` declare more than once, whatever each is called and whether its types are written out.
+export function helperCopies(sources) {
+  const places = new Map()
+  for (const { file, src } of sources)
+    for (const m of src.matchAll(/^(?:export )?const \w+ = ((?:async )?\(.*=>.*[^{\n])$/gm)) {
+      const body = m[1].replace(/\): [^=]*? =>/, ') =>')
+      places.set(body, [...(places.get(body) ?? []), `${file}:${src.slice(0, m.index).split('\n').length}`])
+    }
+  return [...places].filter(([, at]) => at.length > 1).map(([text, at]) => `${text}: ${at.join(', ')}`)
+}

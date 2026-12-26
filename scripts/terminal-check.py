@@ -3,18 +3,19 @@
 
     python3 scripts/terminal-check.py [claude]      needs the package pyte; scripts/check.sh brings its own
 
-Starts Claude Code in a pseudo terminal, once with the pane above the prompt and once beside the conversation. It opens the
-graph, moves the pointer onto a file and out of the pane, and looks for the graph each time. A stand-in on localhost plays the
+Starts Claude Code in a pseudo terminal, with the pane above the prompt, also in a low window, and beside the conversation. It opens the
+graph, moves the pointer onto a file and out of the pane, and looks for the graph each time. Above the prompt there is no room
+for all files, so there it turns the wheel until each was on the screen (F17). A stand-in on localhost plays the
 model, so it needs no account. The plugin is a copy, because Claude Code writes its API types into the folder it loads.
 """
-import fcntl, json, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time
+import fcntl, itertools, json, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pyte
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLAUDE = shutil.which(sys.argv[1] if len(sys.argv) > 1 else 'claude')
-PLACES = {'above the prompt': (100, 44), 'beside the conversation': (160, 45)}
-# Of fixtures/sample-app. The last one is the newest, which the graph always has room for.
+PLACES = {'above the prompt': (100, 44), 'above the prompt in a low window': (100, 34), 'beside the conversation': (160, 45)}
+# Of fixtures/sample-app. The last one is the newest.
 FILES = ['src/config.ts', 'src/db/redis.ts', 'src/auth/sessions.ts', 'src/auth/password.ts', 'src/routes/index.ts', 'src/api/users.ts', 'test/helpers.ts', 'package.json', 'src/auth/login.ts']
 FAKE_KEY = 'not-a-key-the-model-is-played-on-localhost'
 
@@ -23,6 +24,7 @@ class Model(BaseHTTPRequestHandler):
     """Answers the prompt "go" with a Read of every file, and anything else with a word."""
     protocol_version = 'HTTP/1.1'
     project = ''
+    ids = itertools.count()  # Claude Code drops the result of a call whose id it has seen, and would ask again without end
 
     def log_message(self, *_): pass
 
@@ -42,11 +44,11 @@ class Model(BaseHTTPRequestHandler):
         said = next((m['content'] for m in reversed(ask.get('messages', [])) if m['role'] == 'user'), '')
         texts = [said] if isinstance(said, str) else [b.get('text', '') for b in said if b.get('type') == 'text']
         reads = ask.get('tools') and 'go' in [t.strip() for t in texts]
-        if reads: blocks = [{'type': 'tool_use', 'id': f'toolu_{i}', 'name': 'Read', 'input': {'file_path': f'{self.project}/{f}'}} for i, f in enumerate(FILES)]
+        if reads: blocks = [{'type': 'tool_use', 'id': f'toolu_{next(self.ids)}', 'name': 'Read', 'input': {'file_path': f'{self.project}/{f}'}} for f in FILES]
         else: blocks = [{'type': 'text', 'text': 'Done.'}]
         stop = 'tool_use' if reads else 'end_turn'
         usage = {'input_tokens': 1000, 'output_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}
-        message = {'id': 'msg_1', 'type': 'message', 'role': 'assistant', 'model': ask.get('model'), 'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': usage}
+        message = {'id': f'msg_{next(self.ids)}', 'type': 'message', 'role': 'assistant', 'model': ask.get('model'), 'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': usage}
         if not ask.get('stream'): return self.answer(json.dumps({**message, 'content': blocks, 'stop_reason': stop}).encode())
         events = [('message_start', {'message': message})]
         for i, b in enumerate(blocks):
@@ -107,14 +109,22 @@ class Terminal:
         os.write(self.fd, f'\x1b[<35;{x + 1};{y + 1}M'.encode())
         self.run(1)
 
+    def wheel(self, x, y):
+        os.write(self.fd, f'\x1b[<65;{x + 1};{y + 1}M'.encode())
+        self.run(.5)
+
+    def page_up(self):
+        os.write(self.fd, b'\x1b[5~')
+        self.run(.3)
+
     def end(self):
         try: os.killpg(self.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError): pass  # it has ended by itself
+        os.close(self.fd)  # first: macOS keeps a process that has ended until its terminal is closed
         os.waitpid(self.pid, 0)
-        os.close(self.fd)
 
 
-HEADER, FRAME, FILE, LABEL = 'CC Graph  g:', '╭─ src/auth/ ─', '● login.ts', '▎src/auth/login.ts'
+HEADER, FRAME, FILE, LABEL = 'CC Graph  g:', '╭─ src/auth/ ', '● login.ts', '▎src/auth/login.ts'
 
 
 def look(t):
@@ -135,15 +145,15 @@ def problem(t, is_beside):
     t.say('/graph')
     if not t.run(15, HEADER): return 'the pane did not open'
     t.run(3)
+    if any('↑ ' in r for r in look(t)[2]): t.page_up()  # it follows Claude to a file further down
     top, left, opened = look(t)
     if (left > t.screen.columns // 4) != is_beside: return f'the pane is not there but at column {left}'
     if any('Graph needs a taller pane' in r for r in opened): return 'the list is drawn, so this checks nothing: give it more rows'
     file = next(((left + r.index(FILE) + 3, top + y) for y, r in enumerate(opened) if FILE in r), None)
     # The list has no frames, so this can't pass on it.
     if not file or not any(FRAME in r for r in opened): return 'the graph is not on the screen when it opens'
-    text = '\n'.join(opened)
-    drawn, more = sum(f'● {os.path.basename(f)}' in text for f in FILES), re.search(r'\+(\d+) more in the list', text)
-    if drawn + (int(more[1]) if more else 0) != len(FILES): return f'only {drawn} of {len(FILES)} files are in the graph, and it does not say so'
+    wrong = scroll_problem(t, opened, left + 2, file[1], is_beside)
+    if wrong: return wrong
     size = lambda rows: sum(r.count(c) for r in rows for c in '╭╮╰╯▄▀┼▼●')
     for when, spot, labelled in (('under the pointer', file, True), ('after the pointer left', (1, 1), False)):
         t.point(*spot)
@@ -151,6 +161,24 @@ def problem(t, is_beside):
         # In a low pane the label can lie over the frame's title, so under the pointer only how much is drawn counts.
         if not (labelled or any(FRAME in r for r in rows)) or size(rows) < .8 * size(opened): return f'the graph is hidden {when}'
         if any(LABEL in r for r in rows) != labelled: return f'the label of the file is {"missing" if labelled else "still there"} {when}'
+
+def scroll_problem(t, opened, x, y, fits):
+    """F17: what is wrong with a graph that has more rows than the pane, shown from its top, under the wheel at `x`, `y`; or None. The graph is at its top again then."""
+    more = re.search(r'↓ (\d+) rows? ', '\n'.join(opened))
+    if fits == bool(more): return 'the graph scrolls where all files fit, or does not where they do not'
+    around = lambda rows: [r for r in rows if HEADER in r or ' now ' in r]
+    screens = [opened]
+    # Before the pointer was on a file: until then the pointer layer has drawn nothing, and the old graph once stayed on the screen.
+    for n in range(1, int(more[1]) + 1 if more else 1):
+        t.wheel(x, y)
+        screens.append(look(t)[2])
+        if not any(f'↑ {n} ' in r for r in screens[-1]): return f'the graph did not move with tick {n} of the wheel'
+        if around(screens[-1]) != around(opened): return 'the header or the now line moved with the graph'
+    unseen = [f for f in FILES if not any(f'● {os.path.basename(f)}' in r for rows in screens for r in rows)]
+    if unseen: return f'{", ".join(unseen)}: not in the graph at any row'
+    for _ in screens[1:]: t.page_up()
+    graph = lambda rows: rows[:next(y for y, r in enumerate(rows) if ' now ' in r)]
+    if graph(look(t)[2]) != graph(opened): return 'the graph is not as it was after Page Up'
 
 
 def check(folder):
@@ -166,7 +194,7 @@ def check(folder):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     failed = False
     for place, (columns, rows) in PLACES.items():
-        config = f'{folder}/config-{columns}'
+        config = f'{folder}/config-{columns}-{rows}'
         os.mkdir(config)
         with open(f'{config}/.claude.json', 'w') as f:
             json.dump({'hasCompletedOnboarding': True, 'customApiKeyResponses': {'approved': [FAKE_KEY[-20:]]}, 'projects': {project: {'hasTrustDialogAccepted': True}}}, f)
