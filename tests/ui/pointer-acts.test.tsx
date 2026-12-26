@@ -178,3 +178,17 @@ test('F10 a pane that was closed with the pointer on a file opens with no line l
   await pane.unmount()
   expect(await over(await mount($, 'desktop', 89, 34))).toBe(plain)
 })
+
+test('F10 a click comes along with later posts for half a second at most: then a mod that has forgotten the layer does not do it again', async ($, on) => {
+  const { pane, selected } = await open($, on, 'desktop')
+  /** The mod remembers the layers heard last, as one that is loaded anew remembers none. */
+  const forget = async () => { for (let i = 0; i < 20; i++) await pane.post({ layer: `other-${i}`, acts: [] }) }
+  await (await at(pane, 'src/a.ts', 'down'))()
+  await forget()
+  await pane.key({ key: '1' })
+  expect(selected).toEqual(['src/a.ts', 'src/a.ts']) // it did come along
+  await pane.advance(1000)
+  await forget()
+  await pane.key({ key: '1' })
+  expect(selected).toHaveLength(2)
+})

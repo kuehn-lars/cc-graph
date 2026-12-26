@@ -69,11 +69,14 @@ for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves t
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
+// What nothing in the kit can see: that a record doesn't grow while no pane is drawn.
+const BESIDE_THE_KIT = ['render/motion.test.ts']
 for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {
   const src = readFileSync(join(testsDir, f), 'utf8')
   if (/on\('command\.register', \(_\$[^)]*\) => \(\{ value/.test(src)) problems.push(`${join(testsDir, f)}: answers command.register itself, use \`commands(on)\` (tests/events/kit.ts)`)
   for (const [line] of src.matchAll(/^.*\bstdout: .*\binterrupted: .*$/gm)) if (!/DERIVED/.test(line)) problems.push(`${join(testsDir, f)}: a Bash result typed by hand, use SILENT (tests/events/kit.ts) or say what it is DERIVED from: ${line.trim()}`)
   if (/^const \w+ = \(.*\bkind: 'import'/m.test(src)) problems.push(`${join(testsDir, f)}: builds import edges itself, use \`imports\` (tests/ui/kit.ts)`)
+  if (/from '(?:\.\.\/)+hooks\/(?:model|render)\//.test(src) && !BESIDE_THE_KIT.includes(f.replaceAll('\\', '/'))) problems.push(`ADR 0005: ${join(testsDir, f)} imports model or render: a test goes through the engine's kit`)
   if (/\b(performance|Date)\.now\(/.test(src) && !/\bexpectUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without expectUnder (tests/bench/best.ts)`)
 }
 
