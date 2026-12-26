@@ -3,13 +3,13 @@ import { SURFACES, graphOf, imports, mount, mountFullscreen, node, seedState, st
 
 // A file name may hold any character but `/`, a command and Claude's thinking any at all. Claude Code refuses a whole pane for one control character in a text, and in a Raster for one that is not a cell wide.
 
-const ODD = 'src/o\u0001d/a\u001b[31m\u009bb\nc\u202e\u00ad\ud800🎉.ts'
+const ODD = 'src/o\u0001d/a\u001b[31m\u009bb\nc\u202e\u00ad🎉.ts'
 const GRAPH = graphOf([
   node(ODD, 3, { change: 'blind', reason: 'changed by `printf "\u0007\n"`', state: 'unread', agents: ['a1'] }), node('src/b.ts', 2), node('src/o\u0001d/ghost\u007f.ts', 1, { state: 'ghost', tokens: null }),
 ], [imports(ODD, 'src/b.ts'), imports('src/o\u0001d/ghost\u007f.ts', ODD, { blind: true })])
 const STATE = {
   graph: GRAPH, notes: ['a note\u0001'], agents: { a1: { id: 'a1', type: 'Explore\u0001', description: 'Find\u0002 it' } },
-  thinking: [{ turn: 1, step: 0, text: 'Look at\u0003 it.', chars: 12, files: [ODD] }], why: { path: ODD, pending: false, text: 'Because\u0004 of it.', failure: null },
+  thinking: [{ turn: 1, step: 0, text: 'Look at\u0003 it.', chars: 12, files: [ODD] }], why: { path: ODD, pending: false, text: 'Because\u0004 of\ud800 it.', failure: null },
   memory: [{ path: 'CLAUDE\u0001.md', type: 'Project', reason: null, tokens: 10 }],
 }
 const REFUSED = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/

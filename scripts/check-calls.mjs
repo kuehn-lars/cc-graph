@@ -10,6 +10,7 @@ import { upward } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
 import { oldestFiles, oldestVersion } from './oldest.mjs'
 import { refusedRuns } from './process-runs.mjs'
+import { rawElements } from './raw-elements.mjs'
 import { renderWrites } from './render-writes.mjs'
 import { avoided } from './wording.mjs'
 
@@ -61,6 +62,7 @@ if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} ca
 const redraws = callSites(sources, 'ui', 'invalidate')
 if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.length} call sites (only a change of what the pointer layer holds may call it: who has the keyboard, which file is under the pointer; a write of $.state draws by itself): ${redraws.join(', ')}`)
 for (const w of renderWrites(sources)) problems.push(`ui.render only reads; it writes no module variable but the record of what it drew: ${w}`)
+for (const at of rawElements(sources)) problems.push(`a control character in a text costs the whole pane, so an element table goes through withDrawable: ${at}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
 for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them: ${u}`)
 for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves this as it is, though it may hold the old conversation: ${l}`)

@@ -38,6 +38,7 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 - In the terminal a click on what is drawn over a `Client` doesn't reach the `Client`, and the pointer that moves onto it leaves the `Client`. A pointer that leaves the window is reported by nobody.
 - The layer counts in cells and an `Svg` in pixels. A `Client` with a height of 100%, or one that grows, is one row high on the desktop: it needs a number of rows.
 - A `Client` whose props or whose drawing take more than 100,000 characters is refused or removed, and so is one that sets its state on each draw.
+- A control character in a text, a label or an `alt` costs the whole pane or the `Client`, and a `Raster` takes only characters one column wide.
 - When a `Client` fails, Claude Code itself adds a line with the reason to the transcript, before the mod hears of it.
 - A `Button` hotkey is one digit or one lowercase letter.
 - A pane opened by the person's own command is placed at any width. One a mod opens unasked needs 144 columns.

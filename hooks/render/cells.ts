@@ -3,6 +3,7 @@ import type { FileNode, Layout } from '../../types'
 import { HIDDEN, cellsOf, type Line } from '../layout/route'
 import type { View } from '../model/timeline'
 import { CHANGE_TONE, DEFAULT, FILL, NAME, STATE_TONE, TONE, mix, solid } from './palette'
+import { cellChar } from './drawable'
 import { PAD, nameIn, place, type Placed } from './place'
 
 /** `[codePoint, foreground, background]` per cell, row-major, three words a cell: the Raster's own layout. */
@@ -45,7 +46,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
   const cells: Cells = new Uint32Array(columns * rows * 3)
   cells.set([32, DEFAULT, DEFAULT]) // a space on the terminal's own colours, copied over the rest in doubling runs
   for (let n = 3; n < cells.length; n *= 2) cells.copyWithin(n, 0, Math.min(n, cells.length - n))
-  const set = (i: number, c: string, fg: number, bg = DEFAULT) => { cells[i * 3] = c.codePointAt(0)!; cells[i * 3 + 1] = fg; cells[i * 3 + 2] = bg }
+  const set = (i: number, c: string, fg: number, bg = DEFAULT) => { cells[i * 3] = cellChar(c).charCodeAt(0); cells[i * 3 + 1] = fg; cells[i * 3 + 2] = bg }
   const scene: Scene = { cells, columns, boxes: new Map(), flow: new Map(), lines: [], wires: new Uint16Array(columns * rows).fill(32) }, { wires } = scene
   const files = Object.values(view.graph.files)
   if (!files.length) {

@@ -3,6 +3,7 @@
 import type { ClientPointerEvent, ClientSurface } from 'claude-code'
 import type { Act } from '../parse/post'
 import { outbox, send, type Outbox } from './acts'
+import { withDrawable } from './drawable'
 import { isIn, labelRows, labelSpot, type LabelFacts } from './label'
 import { segLine } from './line'
 import type { Spot } from './place'
@@ -26,7 +27,7 @@ const GAP = 0.4 // the rows between a file and its label or card
 
 // One object for as long as the layer lives, in a state that is new for each drawing: a timer that began before a redraw goes on with what is true now.
 export default function PointerPictureLayer({ columns, rows, files, card }: PicturePointerProps, surface: ClientSurface<{ now: Pointer }>) {
-  const { Box } = surface.elements
+  const elements = withDrawable(surface.elements), { Box } = elements
   const { now } = surface.state ?? { now: { at: null, hit: null, lit: null, told: null, pressed: null, box: outbox(Math.random().toString(36)), isSettling: false } }
   const draw = () => surface.setState({ now })
   const post = (act?: Act) => send(surface, now.box, { hover: now.told }, act)
@@ -97,7 +98,7 @@ export default function PointerPictureLayer({ columns, rows, files, card }: Pict
       {label && (
         <Box key="label" position="absolute" left={label.left} top={label.top} width={label.columns} height={label.rows} flexDirection="column" paddingTop={isUnder ? GAP : 0} paddingBottom={isOver ? GAP : 0}>
           <Box flexGrow={1} flexDirection="column" justifyContent="center" paddingX={1} borderStyle="round" borderColor="promptBorder" backgroundColor="userMessageBackground">
-            {words.map((segs, i) => segLine(surface.elements, `line-${i}`, segs, columns))}
+            {words.map((segs, i) => segLine(elements, `line-${i}`, segs, columns))}
           </Box>
         </Box>
       )}

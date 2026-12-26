@@ -32,6 +32,7 @@ import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
 import { BAND, play, stillPlaying } from './render/motion'
 import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } from './render/graph'
+import { withDrawable } from './render/drawable'
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
@@ -800,7 +801,7 @@ export const register: Register = (on, options) => {
   // NFR-R4: only this plugin's pane. Reads state, never writes.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     if (e.surface === 'terminal') pulses++
-    const table = $.ui.resolve(e)
+    const table = withDrawable($.ui.resolve(e))
     const { Box } = table
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null

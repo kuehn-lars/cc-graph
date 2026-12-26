@@ -2,6 +2,7 @@
 import type { ClientPointerEvent, ClientSurface } from 'claude-code'
 import type { Act } from '../parse/post'
 import { outbox, send, type Outbox } from './acts'
+import { withDrawable } from './drawable'
 import { boxIn, wiresOf, type Hover, type Ink, type Target } from './hover'
 import { isIn, labelRows, labelSpot } from './label'
 import { segLine } from './line'
@@ -51,7 +52,7 @@ function runsOf(cells: Map<number, string>, columns: number): Run[] {
 }
 
 export default function PointerLayer({ columns, rows, files, card, hover }: PointerProps, surface: ClientSurface<Pointer>) {
-  const { Box, Text } = surface.elements
+  const elements = withDrawable(surface.elements), { Box } = elements, Wire = surface.elements.Text // a column of a line is one text with a break after each character
   const hasFocus = surface.isWindowFocused
   let pointer: Pointer = surface.state ?? { at: null, pressed: null, isDown: false, hadFocus: hasFocus, box: outbox(Math.random().toString(36)) }
   if (pointer.hadFocus && !hasFocus) Object.assign(pointer, { at: null, hadFocus: false }) // a terminal doesn't tell that the pointer left it
@@ -92,15 +93,15 @@ export default function PointerLayer({ columns, rows, files, card, hover }: Poin
   return (
     <Box width="100%" height="100%">
       <Box key="box" position="absolute" left={file.left} top={file.top} width={file.columns} height={file.rows} flexDirection="column">
-        {box.map((row, y) => segLine(surface.elements, `row-${y}`, litSegs(row, fill, isDown), file.columns))}
+        {box.map((row, y) => segLine(elements, `row-${y}`, litSegs(row, fill, isDown), file.columns))}
       </Box>
       {(isSelected ? [] : runsOf(wires, columns)).map(({ cell, text }) => {
         const isColumn = text[1] === '\n', length = isColumn ? (text.length + 1) / 2 : text.length
-        return <Box key={`wire-${cell}`} position="absolute" left={cell % columns} top={Math.floor(cell / columns)} width={isColumn ? 1 : length} height={isColumn ? length : 1}><Text color="text">{text}</Text></Box>
+        return <Box key={`wire-${cell}`} position="absolute" left={cell % columns} top={Math.floor(cell / columns)} width={isColumn ? 1 : length} height={isColumn ? length : 1}><Wire color="text">{text}</Wire></Box>
       })}
       {label && (
         <Box key="label" position="absolute" left={label.left} top={label.top} width={label.columns} height={label.rows} flexDirection="column" backgroundColor="userMessageBackground">
-          {words.map((segs, i) => segLine(surface.elements, `line-${i}`, [{ text: '▎', color: isDown ? TONE.claude.key : 'text' }, ...segs], label.columns))}
+          {words.map((segs, i) => segLine(elements, `line-${i}`, [{ text: '▎', color: isDown ? TONE.claude.key : 'text' }, ...segs], label.columns))}
         </Box>
       )}
     </Box>
