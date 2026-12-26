@@ -93,15 +93,17 @@ async function follows(pane: any, read: (...files: string[]) => Promise<void>) {
   return seen.every(Boolean)
 }
 
-for (const source of ['clear', 'resume', 'fork'] as const)
-  test(`${source === 'clear' ? 'F17-AC11' : 'F17'} after ${{ clear: '/clear', resume: '/resume', fork: '/branch' }[source]} a graph that was scrolled follows the now node again`, { options: { importEdges: false } }, async ($, on) => {
-    const { pane, read } = await working($, on)
-    await wheel($, 1)
-    expect(await follows(pane, read)).toBe(false)
-    await $.classic.SessionStart({ hook_event_name: 'SessionStart', source } as any)
-    await read(...FILES)
-    expect(await follows(pane, read)).toBe(true)
-  })
+const followsAfter = (source: 'clear' | 'resume' | 'fork') => async ($: any, on: any) => {
+  const { pane, read } = await working($, on)
+  await wheel($, 1)
+  expect(await follows(pane, read)).toBe(false)
+  await $.classic.SessionStart({ hook_event_name: 'SessionStart', source } as any)
+  await read(...FILES)
+  expect(await follows(pane, read)).toBe(true)
+}
+test('F17-AC11 after /clear a graph that was scrolled follows the now node again', { options: { importEdges: false } }, followsAfter('clear'))
+for (const [command, source] of [['/resume', 'resume'], ['/branch', 'fork']] as const)
+  test(`F17 after ${command} a graph that was scrolled follows the now node again`, { options: { importEdges: false } }, followsAfter(source))
 
 for (const args of ['', 'graph'])
   test(`F17 /graph ${args} shows the file Claude is on in a graph that was scrolled, and it follows again`, { options: { importEdges: false } }, async ($, on) => {
