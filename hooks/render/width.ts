@@ -19,10 +19,14 @@ export function tail(s: string, max: number) {
 /** A column and a row of the pane in the desktop app, in CSS pixels (measured there, F10). */
 export const COLUMN_PX = 8.8, ROW_PX = 20
 
-// ponytail: the width of a text in the app's font by classes of letters, as nothing can measure it; too wide rather than too narrow.
-export const textWidth = (s: string, size: number, isBold = false) =>
-  [...s].reduce((w, c) => w + (/[ilj.,:;'|!]/.test(c) ? 0.27 : /[frt()\-/ ]/.test(c) ? 0.36 : /[mwMW@]/.test(c) ? 0.86 : cols(c) > 1 ? 1.2 : /[A-Z≈+−]/.test(c) ? 0.67 : 0.56), 0) * size * (isBold ? 1.05 : 1)
-
+// ponytail: the width of a letter in the app's font by its class, as nothing can measure it; too wide rather than too narrow.
+const letterWidth = (c: string) => (/[ilj.,:;'|!]/.test(c) ? 0.27 : /[frt()\-/ ]/.test(c) ? 0.36 : /[mwMW@]/.test(c) ? 0.86 : cols(c) > 1 ? 1.2 : /[A-Z≈+−]/.test(c) ? 0.67 : 0.56)
+const LETTERS = Object.fromEntries(Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).map(c => [c, letterWidth(c)])) // once: a picture asks for thousands
+export function textWidth(s: string, size: number, isBold = false) {
+  let w = 0
+  for (const c of s) w += LETTERS[c] ?? letterWidth(c)
+  return w * size * (isBold ? 1.05 : 1)
+}
 /** `s` in at most `room` pixels, its end cut off and closed by "…". */
 export function cut(s: string, size: number, room: number, isBold = false) {
   if (textWidth(s, size, isBold) <= room) return s

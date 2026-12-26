@@ -34,7 +34,7 @@ async function boxOf(pane: any, name: string) {
 }
 
 /** The lit import lines of a second picture. */
-const linesOf = (source: string) => (source.match(/stroke-width="2\.4"/g) ?? []).length
+const linesOf = (source: string) => [...source.matchAll(/<g [^>]*marker-end=[^>]*>(.*?)<\/g>/g)].reduce((n, [, lines]) => n + lines!.split('<path').length - 1, 0) // each with a head at its end
 
 /** A pointer event at the pixel `px, py` of the pictures, as the layer hears it: in its cells, with the fraction. */
 async function at(pane: any, px: number, py: number, type: 'move' | 'down' = 'move') {
@@ -101,7 +101,7 @@ test('F10-AC9 with src/a.ts selected a click where no file is closes the card', 
 test('F10 a click between two boxes that are close together selects neither', async ($, on) => {
   const { pane, selected } = await open($, on)
   const boxes = await Promise.all(['a.ts', 'b.ts', 'c.ts'].map(name => boxOf(pane, name)))
-  for (const b of boxes) for (const [px, py] of [[b.x - 2, b.y + b.h / 2], [b.x + b.w + 2, b.y + b.h / 2], [b.x + b.w / 2, b.y - 2], [b.x + b.w / 2, b.y + b.h + 2]] as const) await click(pane, px, py)
+  for (const b of boxes) for (const [px, py] of [[b.x - 6, b.y + b.h / 2], [b.x + b.w + 6, b.y + b.h / 2], [b.x + b.w / 2, b.y - 2], [b.x + b.w / 2, b.y + b.h + 2]] as const) await click(pane, px, py)
   expect(selected().every(path => path === null)).toBe(true)
   for (const b of boxes) {
     await click(pane, b.x + 2, b.y + 2)

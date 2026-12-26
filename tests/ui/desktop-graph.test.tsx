@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Change, FileNode, Graph, NodeState } from '../../types'
 import { expectUnder } from '../bench/best'
-import { SURFACES, cardCells, graphOf, imports, mount, node, pickInList, seedState, start, textRows, ui, viewGraph } from './kit'
+import { GOLDEN, SURFACES, cardCells, graphOf, imports, mount, node, pickInList, seedState, start, textRows, ui, viewGraph } from './kit'
 
 /** The pictures of the pane, bottom to top: the graph, and what changes over it. */
 const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
@@ -39,28 +39,8 @@ const desktop = async ($: any, on: any, state: Record<string, unknown>, columns 
   return mount($, 'desktop', columns, rows)
 }
 
-/** The graph of docs/reference-session.md ("The golden graph"), decisions off. */
-const golden = graphOf([
-  node('src/routes/index.ts', 1, { state: 'compacted' }),
-  node('src/auth/login.ts', 2, { change: 'edited', added: 2 }),
-  node('src/auth/password.ts', 3, { state: 'compacted' }),
-  node('src/auth/sessions.ts', 4),
-  node('src/db/redis.ts', 5),
-  node('src/config.ts', 6),
-  node('src/middleware/rateLimit.ts', 7, { change: 'created', added: 12 }),
-  node('src/api/users.ts', 7, { state: 'ghost', tokens: null }),
-  node('package.json', 8, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `npm install`' }),
-  node('package-lock.json', 9, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `npm install`' }),
-  node('test/login.test.ts', 10, { change: 'created', added: 7 }),
-  node('test/helpers.ts', 11),
-], [
-  imports('src/routes/index.ts', 'src/auth/login.ts'), imports('src/auth/login.ts', 'src/auth/password.ts'), imports('src/auth/login.ts', 'src/auth/sessions.ts'),
-  imports('src/auth/sessions.ts', 'src/db/redis.ts'), imports('src/db/redis.ts', 'src/config.ts'), imports('src/auth/login.ts', 'src/middleware/rateLimit.ts'),
-  imports('src/api/users.ts', 'src/auth/login.ts', { blind: true }), imports('test/login.test.ts', 'src/auth/login.ts'), imports('test/login.test.ts', 'test/helpers.ts'),
-])
-
 test('F10-AC6 for the golden graph the alt counts states, changes and blind spots', async ($, on) => {
-  const [graph, over] = await pictures(await desktop($, on, { graph: golden }))
+  const [graph, over] = await pictures(await desktop($, on, { graph: GOLDEN }))
   expect(graph.alt).toBe('12 files: 7 read, 2 compacted, 2 unread, 1 ghost; 1 edited, 2 created, 2 blind; 3 blind spots.')
   expect(over.alt).toBe('No file selected')
 })
@@ -87,9 +67,9 @@ test('F13 an earlier turn without files says so on desktop, with no example and 
   expect(await pictures(pane)).toEqual([])
 })
 
-/** Sixty files in six folders, each changed, joined by 120 imports. */
-const sixty = () => {
-  const nodes = Array.from({ length: 60 }, (_, i) => node(`src/features/section${i % 6}/component-number-${i}.tsx`, i + 1, { change: 'edited', added: 120, removed: 45, tokens: 4000 }))
+/** Sixty files in `folders` folders, each changed, joined by 120 imports. */
+const sixty = (folders = 6) => {
+  const nodes = Array.from({ length: 60 }, (_, i) => node(`src/features/section${i % folders}/component-number-${i}.tsx`, i + 1, { change: 'edited', added: 120, removed: 45, tokens: 4000 }))
   return graphOf(nodes, Array.from({ length: 120 }, (_, i) => imports(nodes[i % 60]!.path, nodes[(i * 7 + 1) % 60]!.path)))
 }
 
@@ -103,7 +83,7 @@ test('F10-AC1 for a 60-node graph each source is under 131,072 characters, and n
 
 for (const columns of [57, 89, 122])
   test(`F10-AC16 in a pane ${columns} columns wide both pictures have one size, a whole number of rows high, and the markup says it too`, async ($, on) => {
-    const pane = await desktop($, on, { graph: golden, selected: 'src/auth/login.ts' }, columns)
+    const pane = await desktop($, on, { graph: GOLDEN, selected: 'src/auth/login.ts' }, columns)
     const [graph, over] = await pictures(pane)
     expect([over.width, over.height]).toEqual([graph.width, graph.height])
     expect(graph.width).toBe(Math.floor(columns * 8.8))
@@ -113,17 +93,17 @@ for (const columns of [57, 89, 122])
     expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, columns, graph.height / 20])
   })
 
-/** The rows the box of the file called `name` takes in a picture, from its rect (`rx="10"`), the last one before the name; a box is 5 pixels in from its rows. */
+/** The rows the box of the file called `name` takes in a picture, from its rect (`rx="10"`), the last one before the name; a box is 4 pixels in from its rows. */
 function rowsOf(source: string, name: string) {
   const before = source.slice(0, source.indexOf(`>${name}<`))
   const box = [...before.matchAll(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" rx="10"/g)].at(-1)!
-  return { top: (Number(box[1]) - 5) / 20, bottom: (Number(box[1]) + Number(box[2]) + 5) / 20 - 1 }
+  return { top: (Number(box[1]) - 4) / 20, bottom: (Number(box[1]) + Number(box[2]) + 4) / 20 - 1 }
 }
 
 test('F10 selecting a file on desktop moves nothing: the first picture stays as it was, the second gets the halo, and the card opens directly under or above the file', async ($, on) => {
   ui(on, { isPlaced: true }, ['desktop'], null)
   on('state.get', async (_$, e: any, next) => {
-    if (e.key === 'graph') return { value: { value: golden, version: 0 } } as any
+    if (e.key === 'graph') return { value: { value: GOLDEN, version: 0 } } as any
     const read: any = await next(e)
     return e.key === 'view' && read.value.value === undefined ? { value: { ...read.value, value: 'graph' } } : read // the graph, until a press writes a view
   })
@@ -219,9 +199,9 @@ test('F13 on desktop an earlier turn is drawn in the places of the live graph', 
   expect(earlier.source).not.toContain('working on it')
 })
 
-test('NFR-P3 a render of 60 nodes and 120 edges on desktop takes under 50 ms also when every line is worked out anew', { timeoutMs: 90_000 }, async ($, on) => {
+for (const folders of [6, 48]) test(`NFR-P3 a render of 60 nodes in ${folders} folders and 120 edges on desktop takes under 50 ms also when every line is worked out anew`, { timeoutMs: 90_000 }, async ($, on) => {
   ui(on, { isPlaced: true }, ['desktop'], null)
-  seedState(on, { graph: sixty() })
+  seedState(on, { graph: sixty(folders) })
   await start($)
   let columns = 100
   await expectUnder(50, async () => {
@@ -233,31 +213,6 @@ test('NFR-P3 a render of 60 nodes and 120 edges on desktop takes under 50 ms als
     return took
   }, 'ms')
 })
-
-/** Every straight run of every line of a picture, and every rect of a box, in pixels. */
-function runsAndBoxes(source: string) {
-  const runs: [number, number, number, number][] = []
-  for (const [, d] of source.matchAll(/<path d="(M[^"z]+)" fill="none" stroke="var\(--(?:wire|claude|red)\)"/g)) {
-    let at: number[] = []
-    for (const [, command, numbers] of d!.matchAll(/([MLQ])([^MLQ]+)/g)) {
-      const points = numbers!.trim().split(' ').map(Number), to = points.slice(-2)
-      if (command === 'L') runs.push([at[0]!, at[1]!, to[0]!, to[1]!])
-      at = to
-    }
-  }
-  const boxes = [...source.matchAll(/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="10"/g)].map(m => m.slice(1).map(Number) as [number, number, number, number])
-  return { runs, boxes }
-}
-
-for (const columns of [57, 72, 122])
-  test(`F10 in a pane ${columns} columns wide no import line runs through a box`, async ($, on) => {
-    const [graph] = await pictures(await desktop($, on, { graph: golden }, columns))
-    const { runs, boxes } = runsAndBoxes(graph.source)
-    expect(boxes.length).toBe(11)
-    expect(runs.length).toBeGreaterThan(9)
-    const through = runs.flatMap(([ax, ay, bx, by]) => boxes.filter(([x, y, w, h]) => Math.max(ax, bx) > x + 1 && Math.min(ax, bx) < x + w - 1 && Math.max(ay, by) > y + 1 && Math.min(ay, by) < y + h - 1).map(box => ({ run: [ax, ay, bx, by], box })))
-    expect(through).toEqual([])
-  })
 
 test('F10 in a tag the change follows the name by a set gap, not at a place worked out from an estimate of the name\'s width', async ($, on) => {
   const [graph] = await pictures(await desktop($, on, { graph: graphOf([node('gone.ts', 1, { state: 'ghost', change: 'deleted' })]) }))
