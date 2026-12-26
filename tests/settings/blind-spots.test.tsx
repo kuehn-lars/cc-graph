@@ -43,3 +43,13 @@ test('F14-AC4 with blindSpots off, a replay of the reference session raises no p
   await replay($, on, 13); await clock.advance(100)
   expect(seen).toEqual([])
 })
+
+for (const surface of ['desktop', 'vscode', 'mobile'] as const)
+  test(`NFR-A4 with blindSpots off, neither the toolbar on ${surface} nor the alt of its graph counts one`, off, async ($, on) => {
+    ui(on, { isPlaced: true }, [surface], null)
+    seed(on, node('src/a.ts', 1, { change: 'blind', reason: 'changed by `npm i`' }))
+    await startUi($)
+    const pane = await mount($, surface)
+    expect((await pane.findAll({ type: 'Svg' }))[0].props.alt).toBe('1 file: 1 read; 1 blind.')
+    expect(await pane.findAll({ type: 'Text', text: /blind spot/ })).toEqual([])
+  })

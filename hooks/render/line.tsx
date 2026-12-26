@@ -1,8 +1,12 @@
 // Pure: one row of coloured text, the only way the views draw one.
 import type { Elements } from 'claude-code'
+import { TONE } from './palette'
 import { cols, cutSegs, tail, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Text'>
+
+/** What the surfaces that draw app UI say beside the point: a folder, a heading, a count. */
+export const QUIET = { size: 'footnote', color: TONE.inactive.key } as const
 
 export const segTexts = ({ Text }: Table, segs: Seg[]) =>
   segs.map((s, i) => <Text key={`s${i}`} color={s.color} backgroundColor={s.bg} dimColor={s.dim} bold={s.bold} underline={s.underline}>{s.text}</Text>)

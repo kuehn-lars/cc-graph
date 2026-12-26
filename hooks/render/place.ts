@@ -8,23 +8,23 @@ import { cols, tail } from './width'
 
 /** A rectangle of cells, counted from the graph's top left corner: a file's box, or the card over the graph. */
 export type Spot = { left: number; top: number; columns: number; rows: number }
-/** A node on the raster: its content row's characters and colours, its box (or tag), and the rows of its folder's frame. */
-export type Placed = { node: FileNode; text: [string, number][]; left: number; top: number; w: number; h: number; boxed: boolean; frame: { top: number; bottom: number } }
-type Member = { node: FileNode; text: [string, number][]; at: { x: number; y: number }; layer: number }
+/** A node on the raster: its content row's characters and colours, its box (or tag), and the rows of its folder's frame. `isLow`, on the desktop: a box of a folder too narrow for a change beside every name, so its change stands below. */
+export type Placed = { node: FileNode; text: [string, number][]; left: number; top: number; w: number; h: number; boxed: boolean; isLow?: boolean; frame: { top: number; bottom: number } }
+export type Member = { node: FileNode; text: [string, number][]; at: { x: number; y: number }; layer: number }
 type Slot = Omit<Placed, 'node' | 'text' | 'frame'>
 /** A folder's frame and the spots of its nodes inside it, relative to its top-left corner. */
-type Group = { folder: string; title: string; w: number; h: number; slots: Slot[]; members: Member[] }
+export type Group = { folder: string; title: string; w: number; h: number; slots: Slot[]; members: Member[] }
 /** A folder's frame where it goes on the raster. */
 export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
-type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
+export type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
 /** Where everything of a graph goes, in whole cells: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node. */
 export type Places = Boxes & { lines: Line[]; taken: Uint8Array; focus: string | null }
 
 /** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
 export const PAD = 2
 /** F09-R24: what a box holds: the glyph, the file name (a character a Raster refuses as `?`; dimmed for a deleted file and one that is not in context), the change word. */
-function content(n: FileNode): [string, number][] {
+export function content(n: FileNode): [string, number][] {
   const name = solid(n.state) && n.change !== 'deleted' ? NAME : TONE.inactive.rgb
   return [
     [GLYPH[n.state], STATE_TONE[n.state].rgb], [' ', DEFAULT],
@@ -38,7 +38,7 @@ export const nameIn = ({ node, boxed }: Placed) => ({ row: boxed ? 1 : 0, from: 
 export const spotOf = ({ left, top, w, h }: Placed): Spot => ({ left, top, columns: w, rows: h })
 
 /** F09-R30: the layer of each of `ids` under the links `[from, to]`: 0 for one nothing links to, else one more than the deepest that links to it; a link that closes a cycle is ignored (depth first, in `ids` order). */
-function layers(ids: string[], links: [string, string][]) {
+export function layers(ids: string[], links: [string, string][]) {
   const out = new Map(ids.map(id => [id, [] as string[]]))
   for (const [a, b] of links) if (a !== b && out.has(a) && out.has(b) && !out.get(a)!.includes(b)) out.get(a)!.push(b)
   const state = new Map<string, 1 | 2>(), order: string[] = [], kept: [string, string][] = []
@@ -61,7 +61,7 @@ function layers(ids: string[], links: [string, string][]) {
 const TITLE_COLUMNS = 24
 
 /** F16: a folder's path in at most `room` columns: "…" stands for the folders that leave from its start; a last folder too long on its own loses its start. */
-function titleOf(folder: string, room: number) {
+export function titleOf(folder: string, room: number) {
   const full = folder ? `${folder}/` : './'
   if (cols(full) <= room) return full
   for (let i = full.indexOf('/'); i < full.length - 1; i = full.indexOf('/', i + 1)) if (1 + cols(full.slice(i)) <= room) return `…${full.slice(i)}`
@@ -121,16 +121,11 @@ function fit(values: number[], lo: number, hi: number, span: number) {
 
 const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where the lines run
 
-/**
- * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
- * What does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
- */
-function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null): Boxes {
-  const files = Object.values(graph.files)
-  // One group a folder; its nodes in layers of the imports inside it, then by position.
+/** The file nodes by folder, each folder's in order of the layers of the imports inside it, then of position (F09-R30). */
+export function membersOf(graph: Graph, layout: Layout) {
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
   const byFolder = new Map<string, Member[]>()
-  for (const n of files) {
+  for (const n of Object.values(graph.files)) {
     const f = folderOf(n.path)
     byFolder.set(f, [...(byFolder.get(f) ?? []), { node: n, text: content(n), at: layout[n.path] ?? seedPoint(f), layer: 0 }])
   }
@@ -140,6 +135,26 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
     for (const m of ms) m.layer = inner.get(m.node.path)!
     ms.sort((a, b) => a.layer - b.layer || a.at.x - b.at.x || (a.node.path < b.node.path ? -1 : 1))
   }
+  return { links, byFolder, folders }
+}
+
+/** Every file of `frames` in its place. */
+export function filesIn(frames: Frame[]): Boxes {
+  const placed = new Map<string, Placed>()
+  for (const { g, left, top } of frames)
+    g.slots.forEach((s, k) => {
+      const { node, text } = g.members[k]!
+      placed.set(node.path, { ...s, node, text, left: left + s.left, top: top + s.top, frame: { top, bottom: top + g.h - 1 } })
+    })
+  return { placed, frames }
+}
+
+/**
+ * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
+ * With `isWhole` null where not every opened file fits in a box. Else what does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
+ */
+export function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null, isWhole = false): Boxes | null {
+  const { links, byFolder, folders } = membersOf(graph, layout)
   // The folders in layers too: one that imports from another sits above it; a folder with no import either way sits apart, in free space.
   const folderLinks = links.map(([a, b]) => [folderOf(a), folderOf(b)] as [string, string]).filter(([a, b]) => a !== b)
   const linked = new Set(folderLinks.flat())
@@ -217,6 +232,7 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
   // Each folder boxed while the whole fits; else the tallest boxed folder becomes tags, one at a time; else a folder is left out, one at a time (keep).
   let framed: Frame[] | null = null
   while (shown.length && !(framed = build(0))) {
+    if (isWhole) return null
     const boxed = shown.filter(f => shape.get(f)!.slots.some(s => s.boxed)).sort((a, b) => shape.get(b)!.h - shape.get(a)!.h || (a < b ? -1 : 1))[0]
     const tags = boxed === undefined ? null : arrange(boxed, byFolder.get(boxed)!, false, columns, rows) // the root folder is ''
     if (boxed !== undefined && tags && tags.h < shape.get(boxed)!.h) shape.set(boxed, tags)
@@ -228,14 +244,7 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
   // With as much room between rows as fits, at most 3 more rows; centred down the raster.
   for (let extra = 3; framed && extra > 0; extra--) { const airy = build(extra); if (airy) { framed = airy; break } }
   const shift = framed?.length ? (rows - Math.max(...framed.map(f => f.top + f.g.h))) >> 1 : 0
-  const frames = (framed ?? []).map(f => ({ ...f, top: f.top + shift }))
-  const placed = new Map<string, Placed>()
-  for (const { g, left, top } of frames)
-    g.slots.forEach((s, k) => {
-      const { node, text } = g.members[k]!
-      placed.set(node.path, { ...s, node, text, left: left + s.left, top: top + s.top, frame: { top, bottom: top + g.h - 1 } })
-    })
-  return { placed, frames }
+  return filesIn((framed ?? []).map(f => ({ ...f, top: f.top + shift })))
 }
 
 /** F13: what the box of a node holds in `room` columns: a change word too long for them is cut and closed by "…" in its colour. */
@@ -248,25 +257,26 @@ function contentIn(n: FileNode, room: number) {
  * F13: the files of an earlier `graph` in the places of the live one, which has none for a file it has since dropped; a frame without any of its files goes.
  * A box keeps its size, and a longer text may take the free column beside the live one, so that at least the file name is whole. A ghost in the place of a box is a tag, its name where the box has it.
  */
-function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
+export function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
   const then = new Map<string, Placed>()
   for (const [path, p] of placed) {
     const node = graph.files[path]
     if (!node) continue
     const text = contentIn(node, p.text.length + 1)
     const at = p.boxed && node.state === 'ghost' ? { ...p, top: p.top + 1, h: 1, boxed: false } : p // F09-R24
-    then.set(path, { ...at, node, text, w: at.boxed ? p.w : text.length + PAD + 1 })
+    then.set(path, { ...at, node, text, w: at.boxed || p.w < p.text.length + PAD + 1 ? p.w : text.length + PAD + 1 }) // a box narrower than its text, as on the desktop, keeps its width
   }
   return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
 }
+
+export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
 
 /**
  * Where everything of `view` goes on `columns × rows` cells. F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns.
  * Only `focus` reads what is `selected`: selecting a file moves no box and no line (F10-AC8).
  */
 export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
-  const nowOf = (g: Graph) => nowNode(g)?.path ?? null
-  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan)), { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
+  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan))!, { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
   const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
   return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus }
 }

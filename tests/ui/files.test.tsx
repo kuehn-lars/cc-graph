@@ -2,9 +2,9 @@ import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
 import { SURFACES, graphOf, height, mount, node, rowButtons, seed, seedState, start, textRows, ui, writes } from './kit'
 
-/** The file rows: Text elements that begin with a state glyph. */
+/** The file rows: Text elements that begin with a state glyph, without the line that says what Claude is on. */
 const rows = async (pane: any): Promise<string[]> =>
-  (await pane.findAll({ type: 'Text', text: /^[●◐◌○!⋯] / })).map((r: any) => r.text)
+  (await pane.findAll({ type: 'Text', text: /^[●◐◌○!⋯] (?!Claude is on|$)/ })).map((r: any) => r.text)
 
 for (const surface of SURFACES) {
   test(`F08-AC2 after steps 1 to 6 the Files section lists the rows newest first on ${surface}`, async ($, on) => {
@@ -229,8 +229,8 @@ test('F08-R5 NFR-C2 off the terminal, where the font is proportional, nothing is
   await start($)
   for (const surface of SURFACES.filter(s => s !== 'terminal')) {
     const pane = await mount($, surface, 100), all = textRows(await pane.drawn())
-    expect(all).toContain('41% of 200k context · ≈1.1k in 11 files')
-    expect(all.filter(t => /[━─●█▏▎▍▌▋▊▉] *[━─█]|^\S.* {3}/.test(t))).toEqual([])
+    for (const words of ['41% of 200k context', '≈1.1k in 11 files', 'Live']) expect(all).toContain(words)
+    expect(all.filter(t => /[━─●█▏▎▍▌▋▊▉] *[━─█]|^[^●].* {3}/.test(t))).toEqual([])
     expect((await rows(pane)).at(-1)).toBe('● src/a.ts  ≈100  edited +3 −1  10 lines')
     await pane.unmount()
   }

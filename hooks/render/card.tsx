@@ -1,6 +1,6 @@
-// Pure: the card of the selected file (F11): above the list, or floating over the graph (F10).
+// Pure: the card of the selected file (F11) in the terminal: above the list, or floating over the graph (F10). What it says is what the desktop's card (`appCard.tsx`) says too.
 import type { Elements } from 'claude-code'
-import type { Agent, Edge, FileNode, Graph, ThinkingNote, Why } from '../../types'
+import type { Agent, FileNode, Graph, ThinkingNote, Why } from '../../types'
 import { plural } from '../parse/measure'
 import { KEY_GAP, buttons, inPairs, keyRows, type Key } from './keys'
 import { pathSegs, segLine } from './line'
@@ -26,13 +26,13 @@ const THOUGHTS = 3 // the newest thinking notes shown
 const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true, color: 'suggestion' }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
 
 /** What of the file is in context, a subagent's kept apart from the conversation's: `partly read · ≈100 tokens · first 10 lines`. */
-const contextSegs = (n: FileNode): Seg[] => [
+export const contextSegs = (n: FileNode): Seg[] => [
   ...stateSegs(n),
   dim(` · ${n.tokens === null ? 'size unknown' : `≈${plural(n.tokens, 'token')}`}${n.seen && ` · ${n.seen}`}`),
 ]
 
 /** `edited +3 −1 · changed by …`: the change and its reason; no change, nothing. */
-const changeSegs = (n: FileNode): Seg[] => (n.change ? [
+export const changeSegs = (n: FileNode): Seg[] => (n.change ? [
   ...badgeSegs(n).map(s => ({ ...s, bold: true })),
   ...(n.reason ? [dim(` · ${n.reason}`)] : []),
 ] : [])
@@ -40,22 +40,29 @@ const changeSegs = (n: FileNode): Seg[] => (n.change ? [
 /** How many of the card's first lines it takes to say the path, the state and the change. */
 const linesToChange = (n: FileNode, columns: number) => [pathSegs(n.path), ...(n.change ? [contextSegs(n), badgeSegs(n)] : [stateSegs(n)])].reduce((sum, segs) => sum + wrapSegs(segs, columns).length, 0)
 
-/** The files at the other end of this file's import edges, the never opened first, then the newest: `src/api/users.ts (never opened) (path guessed)`. */
-const importEntries = (graph: Graph, edges: Edge[], end: 'from' | 'to', columns: number): Seg[][] =>
-  edges.flatMap(e => (graph.files[e[end]] ? [{ n: graph.files[e[end]]!, guessed: e.guessed }] : []))
+/** The files at the other end of a file's import edges, whether the path was guessed too, the never opened first, then the newest. `end`: the end they are at, `to` for what it imports. */
+export const importEdges = (graph: Graph, path: string, end: 'from' | 'to') =>
+  graph.edges.flatMap(e => (e.kind === 'import' && e[end === 'to' ? 'from' : 'to'] === path && graph.files[e[end]] ? [{ n: graph.files[e[end]]!, guessed: e.guessed }] : []))
     .sort((a, b) => Number(b.n.state === 'ghost') - Number(a.n.state === 'ghost') || b.n.touched - a.n.touched)
-    .map(({ n, guessed }) => {
-      const [text, marks] = fitPath(n.path, [...(n.state === 'ghost' ? [' (never opened)'] : []), ...(guessed ? [' (path guessed)'] : [])], columns)
-      return [...pathSegs(text), dim(marks)]
-    })
 
-/** `Explore: Find the callers`; an agent whose name is still on its way goes by the start of its id. */
-const agentEntry = (id: string, a?: Agent): Seg[] => [{ text: a?.type ?? 'agent' }, dim(`: ${a?.description ?? id.slice(0, 8)}`)]
+/** One of them on a row: `src/api/users.ts (never opened) (path guessed)`. */
+function importEntry({ n, guessed }: { n: FileNode; guessed: boolean }, columns: number): Seg[] {
+  const [text, marks] = fitPath(n.path, [...(n.state === 'ghost' ? [' (never opened)'] : []), ...(guessed ? [' (path guessed)'] : [])], columns)
+  return [...pathSegs(text), dim(marks)]
+}
+
+/** `Explore` and `Find the callers`; an agent whose name is still on its way goes by the start of its id. */
+export const agentWords = (id: string, a?: Agent): [type: string, task: string] => [a?.type ?? 'agent', a?.description ?? id.slice(0, 8)]
+
+/** The newest thinking notes that name a file, newest first. */
+export const thoughtsOn = (thinking: ThinkingNote[], path: string) => thinking.filter(t => t.files.includes(path)).slice(-THOUGHTS).reverse()
+
+/** A note on one line, and whether that is all of it. */
+export const thoughtLine = (n: ThinkingNote) => ({ text: n.text.trim().replace(/\s+/g, ' '), whole: n.chars <= [...n.text].length })
 
 /** `turn 4  Start with the types.… of 1234 characters`, on one row of `columns`: a note cut there, or already when it was kept, says how long it was. */
 function thoughtEntry(n: ThinkingNote, columns: number): Seg[] {
-  const head = `turn ${n.turn}  `, text = n.text.trim().replace(/\s+/g, ' ')
-  const whole = n.chars <= [...n.text].length
+  const head = `turn ${n.turn}  `, { text, whole } = thoughtLine(n)
   if (whole && cols(head + text) <= columns) return [dim(head), { text }]
   const of = ` of ${n.chars} characters`
   const room = columns - cols(head) - cols(of)
@@ -73,16 +80,16 @@ export type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent
 
 export function cardOf({ graph, file, agents, thinking, why, keys, columns: paneColumns }: Facts, hasFrame = paneColumns >= FRAME_FROM): Card {
   const columns = paneColumns - (hasFrame ? FRAME_COLUMNS : 0)
-  const edges = graph.edges.filter(e => e.kind === 'import'), room = columns - cols(INDENT)
+  const room = columns - cols(INDENT), linked = (end: 'from' | 'to') => importEdges(graph, file.path, end).map(e => importEntry(e, room))
   const lines = [
     ...wrapSegs(pathSegs(file.path), columns), // whole: nowhere else shows a long path to its end
     ...wrapSegs(contextSegs(file), columns),
     ...wrapSegs(changeSegs(file), columns),
     ...(why?.path === file.path ? sideAnswer(why, columns) : []), // before the lists: a card that is cut loses its end, and this was asked for
-    ...section('Imports', importEntries(graph, edges.filter(e => e.from === file.path), 'to', room)),
-    ...section('Imported by', importEntries(graph, edges.filter(e => e.to === file.path), 'from', room)),
-    ...section('Subagents', file.agents.map(id => agentEntry(id, agents[id])).reverse()),
-    ...section('Thinking', thinking.filter(t => t.files.includes(file.path)).slice(-THOUGHTS).reverse().map(t => thoughtEntry(t, room))),
+    ...section('Imports', linked('to')),
+    ...section('Imported by', linked('from')),
+    ...section('Subagents', file.agents.map((id): Seg[] => { const [type, task] = agentWords(id, agents[id]); return [{ text: type }, dim(`: ${task}`)] }).reverse()),
+    ...section('Thinking', thoughtsOn(thinking, file.path).map(t => thoughtEntry(t, room))),
   ]
   const rows = keyRows(keys, columns)
   const frame = hasFrame ? (file.change ? CHANGE_TONE[file.change] : STATE_TONE[file.state]).key : null
@@ -107,7 +114,8 @@ function cardWithin(facts: Facts, rows: number): Card {
 export function cardOver(facts: Facts, box: { top: number; bottom: number } | null, { columns, rows, margin }: { columns: number; rows: number; margin: number }): { card: Card; spot: Spot } {
   const above = box ? box.top : rows - 1, below = box ? rows - box.bottom - 1 : 0, inside = columns - 2 * margin
   const card = cardWithin({ ...facts, columns: inside }, Math.max(above, below))
-  return { card, spot: { left: margin, top: above >= below ? 0 : rows - card.rows, columns: inside, rows: card.rows } }
+  const top = above >= below ? 0 : rows - card.rows
+  return { card, spot: { left: margin, top, columns: inside, rows: card.rows } }
 }
 
 /** With a `spot` the card floats there, on a ground of its own that hides the graph under it; without one it has its place among the rows of the pane. */

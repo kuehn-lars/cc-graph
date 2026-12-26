@@ -1,4 +1,4 @@
-import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
+import { read, update, type CoreEngineInterface, type Register, type RenderSurface, type StateDollar } from 'claude-code'
 import type { FileNode, Graph } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
@@ -9,7 +9,7 @@ import { asked, noted, relinked, targetOf, type ImportTarget, type Linked } from
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
-import { askedFor, layerAfter, withKeys, type PointerLayer } from './model/pointerLayer'
+import { askedFor, layerAfter, unheard, withHover, withKeys, type PointerLayer } from './model/pointerLayer'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
 import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended, type Pressed } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
@@ -23,18 +23,26 @@ import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
 import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
-import { postOf } from './parse/post'
+import { postOf, type Act } from './parse/post'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } from './render/graph'
+import { BAND, play, stillPlaying } from './render/motion'
+import { POINTER, graphColumns, graphRoom, renderGraph } from './render/graph'
+import { withDrawable } from './render/drawable'
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
+import { pictureOf, type Pictures } from './render/picture'
+import { appCardOf, renderAppCard, type Opened } from './render/appCard'
+import { MIN_ROWS, POINTER_OFF, shownOn } from './render/shown'
 import { summarize } from './render/summary'
+import { renderToolbar, toolbarRows } from './render/toolbar'
+import { renderPicture } from './render/vector'
+import { renderWelcome } from './render/welcome'
 
 const GRAPH = { plugin: 'cc-graph', key: 'graph' } as const
 const PANE = 'cc-graph'
@@ -69,7 +77,8 @@ let resets = 0
 const resetState = ($: StateDollar) => {
   resets++
   waiting = []
-  pointer = null // here and not below: the first write draws the pane anew, and with it what the new conversation offers
+  cards.clear()
+  layers.clear() // here and not below: the first write draws the pane anew, and with it what the new conversation offers
   return settle(async () => {
     await update($, GRAPH, () => emptyGraph)
     await update($, TURN, () => 0)
@@ -90,6 +99,8 @@ const resetState = ($: StateDollar) => {
     importsOf.clear()
     toLink.clear()
     touched.clear()
+    pictures.clear()
+    for (const record of playing.values()) record.clear()
     turnCommands.length = 0
   })
 }
@@ -153,6 +164,7 @@ async function askWhy($: StateDollar & Pick<CoreEngineInterface, 'model' | 'ui'>
 /** Picks a file, or closes the card (null). A side answer belongs to one pick, so a move drops it, there or on its way; the same file picked again is no move. */
 async function select($: StateDollar, path: string | null) {
   let before: string | null = null
+  hasPicked ||= path !== null
   await update($, SELECTED, now => ((before = now ?? null), path))
   if (before === path) return
   const wasAsking = asking !== null // its first write may not have landed, so `why` can't tell
@@ -173,6 +185,14 @@ async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file
     .then(r => (r.exitCode === 0 ? null : editorFailure(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => editorFailure(messageOf(err)))
   if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
 }
+
+/** The keys of the card of `file`. */
+const cardKeys = ($: StateDollar & Pick<CoreEngineInterface, 'prompt' | 'process' | 'model' | 'ui'>, file: FileNode): Key[] => [
+  { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+  { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+  { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+  { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
+]
 
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
@@ -239,24 +259,55 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
   if (amended(timeline, late) !== timeline) await update($, TIMELINE, t => amended(t ?? emptyTimeline, late))
 })
 
-// F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
-// ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
+// F10: where the last pictures put everything, so that no line is worked out again while nothing moves.
+const pictures: Pictures = new Map()
+// F10: when what the pictures of each surface may still have to play happened: each touched file, and the pane's opening.
+const playing = new Map((['desktop', 'vscode', 'mobile'] as const).map((surface): [RenderSurface, Map<string, number>] => [surface, new Map()]))
+/** The clock, null where it can't be read: that costs what plays, never a node or the pane. */
+const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(() => null)
+
+// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry. Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 let drawn: { columns: number; rows: number } | null = null
 let pulses = 0
 const PULSE_MS = 60 // between two frames
 
-// F10: the pointer layer of the last render, null where none is drawn.
-let pointer: PointerLayer | null = null
-/** Notes who has the keyboard, the layer or the prompt, and draws the keys anew when that changed (NFR-P4). */
-function keysTo($: Pick<CoreEngineInterface, 'ui'>, hasKeys: boolean) {
-  const now = withKeys(pointer, hasKeys)
-  if (now === pointer) return
-  pointer = now
-  $.ui.invalidate('ui.render')
+// F10: the pointer layer of the last render on each surface that drew one: the pane may be on several at once, and each layer answers for its own.
+const layers = new Map<RenderSurface, PointerLayer>()
+/** Takes what a layer has become, and draws the pane anew when that changed something: none of it is in `$.state`, so no write does (NFR-P4). */
+function layersNow($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<RenderSurface>, become: (layer: PointerLayer) => PointerLayer) {
+  let isNew = false
+  for (const surface of surfaces) {
+    const layer = layers.get(surface), now = layer && become(layer)
+    if (now && now !== layer) { layers.set(surface, now); isNew = true }
+  }
+  if (isNew) redraw($)
 }
+const redraw = ($: Pick<CoreEngineInterface, 'ui'>) => $.ui.invalidate('ui.render')
+/** The keyboard is with the prompt on these surfaces. */
+const keysToPrompt = ($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<RenderSurface>) => layersNow($, surfaces, layer => withKeys(layer, false))
 
-// F10: the layer has failed. The footer's note is what keeps it away until a reset empties the notes.
-const POINTER_OFF = 'Pointer selection is off'
+// F10: how many times their own size the pictures of a surface are shown, for the app's text size.
+const scales = new Map<RenderSurface, number>()
+
+// F10: where the card over the pictures stood in the last render on each surface.
+const cards = new Map<RenderSurface, Opened>()
+/** What a render drew on a surface, or that it drew none. */
+const keep = <T,>(drawn: Map<RenderSurface, T>, surface: RenderSurface, now: T | null) => (now === null ? drawn.delete(surface) : drawn.set(surface, now))
+// F10: whether a file was ever picked: from then on nobody has to be told that they can be.
+let hasPicked = false
+
+// F10: what each pointer layer was heard doing last. A post brings what came before it along, as one that another overtook is never delivered.
+const heard = new Map<string, number>()
+/** One act after the other: a key right after a click acts on the file that was clicked. */
+const inTurn = oneAtATime()
+async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, surface: RenderSurface, act: Act) {
+  const press = askedFor(layers.get(surface), act, (await read($, SELECTED)) ?? null, path => select($, path))
+  if (!press) return
+  layersNow($, [surface], layer => withKeys(layer, true))
+  const done = press()
+  if ('select' in act) return done
+  done.catch((err: unknown) => debug($, 'a key of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
+}
 
 // The files whose pulse waits, for one at a time: files touched at once flash at once.
 const touched = new Set<string>()
@@ -337,10 +388,15 @@ const reduced = (g: Graph | undefined, action: Action, turn: number) => evict(re
 // One action -> one update of `graph` (I9). The turn is read first; reducers stay pure.
 async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action | (() => Action)) {
   const turn = await readTurn($)
-  let before = emptyGraph
-  const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, typeof action === 'function' ? action() : action, turn)))
+  const at = await timeOf($)
+  let before = emptyGraph, now: string[] = []
+  const graph = await update($, GRAPH, g => {
+    const after = reduced((before = g ?? emptyGraph), typeof action === 'function' ? action() : action, turn)
+    now = Object.values(after.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
+    if (at !== null) for (const record of playing.values()) play(record, now, at) // before the write, which draws the pane
+    return after
+  })
   if (reshaped(before, graph)) queueLayout($)
-  const now = Object.values(graph.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
   if (now.length) queuePulse($, now)
   // I5: what could not be evicted is said in the footer. A write of `notes` only when the note changes.
   const files = Object.keys(graph.files).length
@@ -704,6 +760,8 @@ export const register: Register = (on, options) => {
     if (arg === 'list' || arg === 'graph') await setView($, arg) // F08-R2: also where nothing draws
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
+    const since = await timeOf($)
+    if (since !== null) for (const record of playing.values()) play(record, [BAND], since) // before the pane is first drawn
     const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }) // rows: a pane above the prompt is a third of the terminal else, too short for the graph
     if (!opened.isPlaced) $.ui.toast(`CC Graph is waiting for room: ${opened.reason}`)
     else enqueue($, async () => pulse($, 'open')) // F09-R27
@@ -714,23 +772,24 @@ export const register: Register = (on, options) => {
   // A prompt may start its turn much later, and one of another origin was no key pressed here.
   on('prompt.submit', { origin: { kind: 'composer' } }, async ($, e, next) => {
     const out = next(e)
-    keysTo($, false)
+    keysToPrompt($, layers.keys())
     return out
   }).catch(($, e, next) => next(e))
   on('ui.press', { requestId: PANE }, async ($, e, next) => {
     const out = next(e)
-    keysTo($, false)
+    keysToPrompt($, [e.surface])
     return out
   }).catch(($, e, next) => next(e))
 
   // F10: a click on the graph, or a key pressed after one. A key does what its button in the pane does.
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
-    const act = askedFor(pointer, postOf(e.data), path => select($, path))
-    if (act) {
-      keysTo($, true)
-      act().catch((err: unknown) => debug($, 'a post of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
-    }
+    const post = postOf(e.data)
+    if (!post) return out
+    const { hover, scale } = post
+    if (scale !== undefined && scale !== (scales.get(e.surface) ?? 1)) { scales.set(e.surface, scale); redraw($) }
+    if (hover !== undefined) layersNow($, [e.surface], layer => withHover(layer, hover)) // a pointer at rest doesn't have the keyboard
+    for (const act of unheard(heard, post)) void inTurn(() => doAct($, e.surface, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
     return out
   }).catch(($, e, next) => next(e))
 
@@ -744,8 +803,8 @@ export const register: Register = (on, options) => {
 
   // NFR-R4: only this plugin's pane. Reads state, never writes.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    pulses++
-    const table = $.ui.resolve(e)
+    if (e.surface === 'terminal') pulses++
+    const table = withDrawable($.ui.resolve(e))
     const { Box } = table
     const notes = (await read($, NOTES)) ?? []
     const selected = (await read($, SELECTED)) ?? null
@@ -759,43 +818,58 @@ export const register: Register = (on, options) => {
     const file = selected === null ? undefined : view.graph.files[selected]
     const card: Facts | null = file ? {
       graph: view.graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
-      keys: [
-        { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-        { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-        { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-        { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
-      ],
+      keys: cardKeys($, file),
     } : null
-    // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const hasGraph = e.surface === 'terminal' && 'Raster' in table, wantsGraph = hasGraph && (await readView($)) === 'graph'
+    // F08-R10: the renderer follows the table (Raster on terminal: F09, else Svg: F10, else the list), then `view`.
+    const vector = e.surface !== 'terminal' && 'Svg' in table ? table : null
+    const raster = e.surface === 'terminal' && 'Raster' in table ? table : null
+    const hasGraph = vector !== null || raster !== null, wanted = hasGraph ? await readView($) : 'list'
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
     const viewKeys: Key[] = [
-      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wantsGraph, isIdle: !hasGraph },
-      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: !wantsGraph },
+      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wanted === 'graph', isIdle: !hasGraph },
+      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: wanted === 'list' },
       { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back), isIdle: isFirst, isApart: true },
       { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
     ]
-    const header = headerOf(viewKeys, view.earlier, columns)
-    const room = graphRoom(bodyRows, header.rows, notes)
-    const graphShown = wantsGraph && room.rows >= MIN_ROWS
-    const hasPointer = graphShown && e.viewport?.isFullscreen === true && !notes.includes(POINTER_OFF) // without fullscreen there is no mouse, and the layer would hide the light
+    const header = isGrid ? headerOf(viewKeys, view.earlier, columns) : null
+    const room = graphRoom(bodyRows, header?.rows ?? toolbarRows(columns), notes)
+    const { draws, hasPointer, mayPlay, hint, warning } = shownOn({
+      surface: e.surface, graph: raster ? 'raster' : vector ? 'pictures' : null, hasClient: 'Client' in table, isFullscreen: e.viewport?.isFullscreen === true, columns, rows: room.rows,
+      view: wanted, hasFiles: Object.keys(view.graph.files).length > 0, isEarlier: view.earlier !== null, hasPicked: hasPicked || selected !== null, notes,
+    })
     const layout = view.layout ?? (await readLayout($))
-    drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
-    const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
-    pointer = scene && hasPointer ? layerAfter(pointer, { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
-    const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
-    const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
+    const size = draws === 'raster' ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    if (isGrid) drawn = size
+    const scale = scales.get(e.surface) ?? 1
+    const picture = draws === 'pictures' ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures, scale) : null
+    const scene = size && paint(view, layout, size.columns, size.rows, selected)
+    const record = playing.get(e.surface)
+    if (!mayPlay) record?.clear()
+    const under = scene?.boxes ?? picture?.placed
+    const layer = under && hasPointer ? layerAfter(layers.get(e.surface), {
+      files: new Set(under.keys()), presses: new Map(viewKeys.map(k => [k.hotkey, k.press])), tellsKeys: isGrid,
+      cardPress: (path, key) => { const file = view.graph.files[path]; return file && cardKeys($, file).find(k => k.hotkey === key)?.press },
+    }, isFocused) : null
+    keep(layers, e.surface, layer)
+    const isInLayer = !!layer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
+    const pick = (path: string) => select($, path), shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
+    const stage = vector && picture && renderPicture(vector, {
+      view, picture, card, opened: cards.get(e.surface) ?? null, select: pick, selected, hasPointer, scale, notes, margin, showBlind: blindSpots, hovered: layer?.hovered ?? null, playing: record?.size ? stillPlaying(record, (await timeOf($)) ?? Infinity) : new Map(),
+    })
+    keep(cards, e.surface, stage ? stage.opened : null)
     return (
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
-          {renderHeader(table, header, columns, { isAwake, isInLayer, isGrid })}
-          {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
+          {header ? renderHeader(table, header, columns, { isAwake, isInLayer })
+            : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint, columns })}
+          {card && draws === 'list' && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderAppCard(table, appCardOf(card, Infinity), pick))}
         </Box>
-        {graphShown && scene
-          ? renderGraph(table, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => select($, path), thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
+        {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
+          : stage ? stage.tree
+          : vector && draws === 'welcome' ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning, isGrid })}</Box>}
       </Box>
     )
   })

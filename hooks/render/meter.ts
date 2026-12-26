@@ -9,17 +9,16 @@ import { dim, type Seg } from './width'
 /** F03-R5a: "850", "12.4k", "200k"; a million or more as "1M" (F09-R21). */
 export const count = (n: number) => (n < 1000 ? String(n) : n < 1e6 ? `${Math.round(n / 100) / 10}k` : `${Math.round(n / 1e5) / 10}M`)
 
-/** F03-R5: the files the main conversation holds: how many have a known size, their tokens, and how many have none. */
-function held(graph: Graph) {
-  const nodes = Object.values(graph.files).filter(inContext), known = nodes.filter(n => n.tokens !== null)
-  return { files: known.length, tokens: known.reduce((s, n) => s + n.tokens!, 0), unknown: nodes.length - known.length }
+/** F03-R5: what the files take that the main conversation holds, and how many they are: `≈12.4k` and ` in 7 files (+2 unknown)`, those whose size nobody knows counted apart. */
+export function held(graph: Graph): [tokens: string, files: string] {
+  const nodes = Object.values(graph.files).filter(inContext), known = nodes.filter(n => n.tokens !== null), unknown = nodes.length - known.length
+  return [`≈${count(known.reduce((s, n) => s + n.tokens!, 0))}`, ` in ${plural(known.length, 'file')}${unknown ? ` (+${unknown} unknown)` : ''}`]
 }
 
 /** `≈12.4k in 7 files (+2 unknown) · window 41% of 200k`; "window –" until the fill carries a percent (F03-R6). */
 export function meterLine(graph: Graph, fill: Fill | null): string {
-  const { files, tokens, unknown } = held(graph)
   const window = fill && fill.percent !== null ? `window ${fill.percent}% of ${count(fill.window)}` : 'window –'
-  return `≈${count(tokens)} in ${plural(files, 'file')}${unknown ? ` (+${unknown} unknown)` : ''} · ${window}`
+  return `${held(graph).join('')} · ${window}`
 }
 
 const BAR = 14
@@ -42,12 +41,12 @@ function bar(percent: number): Seg[] {
 const num = (text: string): Seg => ({ text, color: TONE.text.key, bold: true })
 
 /** F09-R21: `████▊          34% of 200k context · ≈5.4k in 10 files · 3 blind spots · 1 compacted`, the bar warmer the fuller it is, numbers bright, words dimmed, the blind spots red; without a percent (F03-R6) only what the files take. */
-export function meterSegs(graph: Graph, fill: Fill | null, showBlind: boolean, hasBar = true): Seg[] {
-  const { files, tokens, unknown } = held(graph)
+export function meterSegs(graph: Graph, fill: Fill | null, showBlind: boolean): Seg[] {
+  const [tokens, files] = held(graph)
   const compacted = Object.values(graph.files).filter(n => n.state === 'compacted').length, blind = showBlind ? blindSpots(graph).length : 0
   return [
-    ...(fill && fill.percent !== null ? [...(hasBar ? [...bar(fill.percent), { text: ' ' }] : []), num(`${fill.percent}%`), dim(` of ${count(fill.window)} context · `)] : []),
-    { ...num(`≈${count(tokens)}`), color: STATE_TONE.read.key }, dim(` in ${plural(files, 'file')}${unknown ? ` (+${unknown} unknown)` : ''}`),
+    ...(fill && fill.percent !== null ? [...bar(fill.percent), { text: ' ' }, num(`${fill.percent}%`), dim(` of ${count(fill.window)} context · `)] : []),
+    { ...num(tokens), color: STATE_TONE.read.key }, dim(files),
     ...(blind ? [dim(' · '), { text: plural(blind, 'blind spot'), color: CHANGE_TONE.blind.key, bold: true }] : []),
     ...(compacted ? [dim(' · '), num(String(compacted)), dim(' compacted')] : []),
   ]

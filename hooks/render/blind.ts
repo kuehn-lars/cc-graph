@@ -11,3 +11,9 @@ export function blindSpots(graph: Graph): { file: FileNode; reason: string }[] {
   })
   return spots.reverse().sort((a, b) => b.file.touched - a.file.touched) // reversed first: of equal age, the one added later is newer
 }
+
+/** Whether a file is a blind spot by what it imports or by its own change: the last to leave a picture without room for all. */
+export function isUnseenIn(graph: Graph): (file: FileNode) => boolean {
+  const importers = new Set(graph.edges.filter(e => e.blind).map(e => e.from))
+  return file => file.change === 'blind' || importers.has(file.path)
+}

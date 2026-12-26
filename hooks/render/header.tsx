@@ -1,4 +1,4 @@
-// Pure: the pane's first rows: its name and the keys, and the timeline with the turn that is shown (F13).
+// Pure: the first rows of the terminal's pane: its name and the keys, and the timeline with the turn that is shown (F13).
 import type { Elements } from 'claude-code'
 import type { EarlierTurn } from '../model/timeline'
 import { KEY_GAP, buttons, keyRows, type Key } from './keys'
@@ -30,7 +30,7 @@ export function headerOf(keys: Key[], earlier: EarlierTurn | null, columns: numb
 }
 
 /** `turn 11 of 60 · compacted · earliest kept · live has moved on` */
-const turnWords = ({ turn, of, isCompacted, isEarliest, hasMovedOn }: EarlierTurn) =>
+export const turnWords = ({ turn, of, isCompacted, isEarliest, hasMovedOn }: EarlierTurn) =>
   [`turn ${turn} of ${of}`, ...(isCompacted ? ['compacted'] : []), ...(isEarliest ? ['earliest kept'] : []), ...(hasMovedOn ? ['live has moved on'] : [])].join(' · ')
 
 const MIN_TRACK = 8
@@ -40,14 +40,14 @@ function track(earlier: EarlierTurn | null, width: number): Seg[] {
   return [...graded('━'.repeat(at), width), { text: '●', color: earlier ? 'claude' : 'success' }, ...(at < last ? [{ text: '─'.repeat(last - at), color: 'subtle' }] : [])]
 }
 
-/** `isAwake`: whether the keys can be used now: false in a terminal pane without the keyboard. `isInLayer`: the pointer layer has the keyboard, so Escape gives it back to the prompt and the pane stays open (F10). `isGrid`: whether the surface is a terminal, where the timeline is drawn in characters and a line says how to reach and leave the keys. */
-export type Keyboard = { isAwake: boolean; isInLayer: boolean; isGrid: boolean }
+/** `isAwake`: whether the keys can be used now: false in a pane without the keyboard. `isInLayer`: the pointer layer has the keyboard, so Escape gives it back to the prompt and the pane stays open (F10). */
+type Keyboard = { isAwake: boolean; isInLayer: boolean }
 
-export function renderHeader(table: Table, { keys, earlier }: Header, columns: number, { isAwake, isInLayer, isGrid }: Keyboard) {
+export function renderHeader(table: Table, { keys, earlier }: Header, columns: number, { isAwake, isInLayer }: Keyboard) {
   const { Box, Text } = table
   const turn: Seg[] = [{ text: earlier ? turnWords(earlier) : 'live', color: earlier ? 'claude' : 'success', bold: true }]
-  const hint = isGrid ? [dim(isInLayer ? 'esc for the prompt' : isAwake ? 'esc closes' : 'ctrl+x tab for the keys')] : []
-  const room = columns - segCols(turn) - KEY_GAP - (isGrid ? segCols(hint) + KEY_GAP : 0)
+  const hint = [dim(isInLayer ? 'esc for the prompt' : isAwake ? 'esc closes' : 'ctrl+x tab for the keys')]
+  const room = columns - segCols(turn) - segCols(hint) - 2 * KEY_GAP
   return (
     <Box key="header" flexDirection="column">
       {keys.map((row, i) => (
@@ -58,8 +58,8 @@ export function renderHeader(table: Table, { keys, earlier }: Header, columns: n
       ))}
       <Box key="where" gap={KEY_GAP}>
         {segLine(table, 'turn', turn, columns)}
-        {isGrid && room >= MIN_TRACK && segLine(table, 'track', track(earlier, room), room)}
-        {isGrid && room >= 0 && segLine(table, 'hint', hint, columns)}
+        {room >= MIN_TRACK && segLine(table, 'track', track(earlier, room), room)}
+        {room >= 0 && segLine(table, 'hint', hint, columns)}
       </Box>
     </Box>
   )
