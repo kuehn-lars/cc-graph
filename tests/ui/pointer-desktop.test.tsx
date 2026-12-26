@@ -179,3 +179,14 @@ test('F10 at every width the frame and the label of each file, a tag too, stay i
     }
   }
 })
+
+test('F10-AC5 a file the picture had to leave out takes no click', async ($, on) => {
+  // Paths so long, files so many and imports so many that files never opened leave the picture.
+  const files = Array.from({ length: 200 }, (_, i) => node(`src/${'d'.repeat(100)}/file-${String(i).padStart(3, '0')}.ts`, i + 1, i % 2 ? {} : { state: 'ghost', tokens: null }))
+  const edges = Array.from({ length: 700 }, (_, i) => imports(files[i % 200]!.path, files[(i * 7 + 3) % 200]!.path))
+  const { pane } = await open($, on, { state: { graph: graphOf(files, edges) } })
+  const [graph] = await pictures(pane), { props } = (await pane.find({ type: 'Client' })).props
+  const shapes = [...graph.source.matchAll(/<rect [^>]*rx="(?:9|10)"/g)].length
+  expect(shapes).toBeLessThan(files.length)
+  expect(props.files.length).toBe(shapes)
+})

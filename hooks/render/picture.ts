@@ -22,7 +22,7 @@ const MAX_PX = 4096
 export const MAX_COLUMNS = Math.floor(MAX_PX / COLUMN_PX), MAX_ROWS = Math.floor(MAX_PX / ROW_PX)
 
 /** Where everything goes in a picture of `columns × rows` cells, which is `width × height` pixels. */
-export type Picture = Places & { columns: number; rows: number; width: number; height: number }
+export type Picture = Places & { columns: number; rows: number; width: number; height: number; drawn?: { of: string; drawing: Drawing } }
 /** The places of the pictures drawn before, by all that they depend on. */
 export type Pictures = Map<string, Picture>
 const KEPT = 4
@@ -178,20 +178,24 @@ function change(n: FileNode, size: number) {
   return { words: parts.map(([t, tone]) => `<tspan fill="var(--${VAR[tone.key]})">${esc(t)}</tspan>`).join(''), width: textWidth(parts.map(([t]) => t).join(''), size, true), ink: n.change === 'edited' ? 'amber' : parts[0] ? VAR[parts[0][1].key]! : 'soft' }
 }
 
-type Told = { now: string | null; nowWords: string; isBlind: boolean; biggest: number }
+/** How much of a file is written: all of it, only what a changed file or a blind spot can't be without, or no words at all. */
+type Words = 'all' | 'brief' | 'none'
+type Told = { now: string | null; nowWords: string; isBlind: boolean; biggest: number; words?: Words }
+// The most pixels a name takes where the picture is short of characters, so that no name can cost it a file.
+const BRIEF_PX = 260
 
 /** A tag, one row: a file never opened, dashed, red where it imports a changed file; or an opened one of a graph too big for boxes. */
-function tag(n: FileNode, p: Placed, { now, isBlind }: Told) {
+function tag(n: FileNode, p: Placed, { now, isBlind, words = 'all' }: Told) {
   const { x, y, w, h, rx } = boxOf(p), then = change(n, 11), room = w - 34 - (n.change ? then.width + 8 : 0)
-  const name = cut(fileName(n.path), 11.5, room), badge = n.change ? `<tspan dx="8" font-size="11" font-weight="600">${then.words}</tspan>` : '', isNow = n.path === now, isSolid = solid(n.state)
+  const name = cut(fileName(n.path), 11.5, words === 'brief' ? Math.min(room, BRIEF_PX) : room), badge = n.change ? `<tspan dx="8" font-size="11" font-weight="600">${then.words}</tspan>` : '', isNow = n.path === now, isSolid = solid(n.state)
   const ink = isBlind ? 'red' : isNow || isSolid ? 'ink' : 'faint'
   return rect(x, y, w, h, rx, `fill="${isNow ? 'url(#now)' : isSolid ? 'url(#box)' : 'var(--panel)'}" stroke="var(--${isNow ? 'claude' : isBlind ? 'red' : 'edge'})"${isSolid ? '' : ' stroke-dasharray="3 3"'}`)
     + sign(n.state, x + 13, y + h / 2, isNow ? 'ink' : undefined)
-    + text(x + 24, y + h / 2 + 4, 11.5, ink, esc(name) + badge)
+    + (words === 'none' ? '' : text(x + 24, y + h / 2 + 4, 11.5, ink, esc(name) + badge))
 }
 
 /** An opened file: filled where it is in context, a dashed outline where not, its state's sign, its name, its change on a chip, a line of words and its size as a bar. */
-function box(n: FileNode, p: Placed, { now, nowWords, biggest }: Told) {
+function box(n: FileNode, p: Placed, { now, nowWords, biggest, words = 'all' }: Told) {
   const { x, y, w, h, rx } = boxOf(p), isNow = n.path === now, isSolid = solid(n.state), then = change(n, 10.5)
   const fill = isNow ? 'url(#now)' : isSolid ? 'url(#box)' : 'var(--ground)'
   const stroke = isNow ? 'claude' : n.change ? then.ink : n.state === 'search' ? 'search' : isSolid ? 'edge' : 'faint'
@@ -201,11 +205,12 @@ function box(n: FileNode, p: Placed, { now, nowWords, biggest }: Told) {
   if (!n.mainLoop && n.agents.length) out.unshift(rect(x - 3.5, y - 3.5, w + 7, h + 7, rx + 3, 'fill="none" stroke="var(--search)" stroke-width="1.6" stroke-dasharray="1 4" stroke-linecap="round"'))
   const chip = n.change ? then.width + 12 : 0, ink = isNow || isSolid ? 'ink' : 'soft'
   out.push(sign(n.state, x + 15, y + 17, isNow ? 'ink' : undefined))
-  out.push(text(x + 26, y + 21, 13, ink, esc(cut(fileName(n.path), 13, w - 34 - (chip && chip + 4), true)), ` font-weight="600"${n.change === 'deleted' ? ' text-decoration="line-through"' : ''}`))
+  const room = w - 34 - (chip && chip + 4)
+  if (words !== 'none') out.push(text(x + 26, y + 21, 13, ink, esc(cut(fileName(n.path), 13, words === 'brief' ? Math.min(room, BRIEF_PX) : room, true)), ` font-weight="600"${n.change === 'deleted' ? ' text-decoration="line-through"' : ''}`))
   if (chip) out.push(rect(x + w - 7 - chip, y + 8, chip, 17, 6, `fill="var(--${then.ink})" fill-opacity=".16"`) + text(x + w - 7 - chip / 2, y + 20, 10.5, then.ink, then.words, ' text-anchor="middle" font-weight="600"'))
   const word = isNow ? nowWords : STATE_WORD[n.state], line = n.tokens === null ? word : `${word} · ≈${count(n.tokens)}`
-  out.push(text(x + 26, y + 36, 10.5, isNow ? 'ink' : 'faint', esc(cut(textWidth(line, 10.5) <= w - 32 ? line : word, 10.5, w - 32))))
-  if (n.tokens !== null) {
+  if (words === 'all') out.push(text(x + 26, y + 36, 10.5, isNow ? 'ink' : 'faint', esc(cut(textWidth(line, 10.5) <= w - 32 ? line : word, 10.5, w - 32))))
+  if (words !== 'brief' && n.tokens !== null) {
     const track = w - 20
     out.push(rect(x + 10, y + h - 7, track, 3, 1.5, 'fill="var(--ink)" fill-opacity=".1"')
       + rect(x + 10, y + h - 7, Math.max(6, track * Math.sqrt(n.tokens / biggest)), 3, 1.5, `fill="var(--${isNow ? 'ink' : n.state === 'search' ? 'search' : isSolid ? 'context' : 'faint'})"`))
@@ -226,28 +231,90 @@ function words(picture: Picture, lines: [string, number][]) {
   return lines.map(([line, tone], i) => (line ? text(picture.width / 2, top + i * ROW_PX + 14, 13, tone === TONE.claude.rgb ? 'claude' : tone === TONE.inactive.rgb ? 'faint' : 'ink', esc(line), ' text-anchor="middle"') : '')).join('')
 }
 
-/** The graph: the folders, the import lines under the files, then the files. The file Claude is working on is in its orange, with its lines. Nothing of it depends on what is selected. */
-export function graphSource(picture: Picture, { graph, earlier }: View): string {
-  const files = Object.values(graph.files)
-  if (!files.length) return svg(picture, '', words(picture, earlier ? NO_FILES : WELCOME))
+// The most characters the source of an `Svg` can have: with more, Claude Code refuses the whole pane.
+const MAX_SOURCE = 131_072
+
+/** The graph, the files it had no room for, what it left out of a file, for the picture over it to write that file in full, and the files it has a box or tag for. */
+export type Drawing = { source: string; missing: number; cut: Map<string, string>; shown: Set<string> }
+
+/**
+ * The graph: the folders, the import lines under the files, then the files. The file Claude is working on is in its orange, with its lines. Nothing of it depends on what is selected.
+ * F10: where the source would be too long, details leave one at a time until it fits, those of the file touched longest ago first: the names of files never opened, those files with their lines, then the names of unchanged files.
+ * A changed file and a blind spot stay. Past what the ticket names, so that the source always fits: the other lines, the unchanged files, the folders, all but the name and change of what is left, and last the blind lines.
+ */
+export function graphSource(picture: Picture, view: View): Drawing {
+  // Every redraw asks for it, and a big graph takes long to write out: the last one is kept with the places it was drawn on.
+  const of = JSON.stringify([view.earlier !== null, view.graph.files, view.graph.edges])
+  if (picture.drawn?.of !== of) picture.drawn = { of, drawing: written(picture, view) }
+  return picture.drawn.drawing
+}
+
+function written(picture: Picture, { graph, earlier }: View): Drawing {
+  const files = Object.values(graph.files), none = new Map<string, string>()
+  if (!files.length) return { source: svg(picture, '', words(picture, earlier ? NO_FILES : WELCOME)), missing: 0, cut: none, shown: new Set() }
   const { placed, frames, lines, focus: now } = picture
   const told = { now, nowWords: earlier ? 'last touched' : 'working on it', biggest: Math.max(1, ...files.map(n => n.tokens ?? 0)) }
   const isLit = (l: Line) => l.from === now || l.to === now, inWay = boxesOf(placed)
-  const wires = [...lines].sort((a, b) => Number(isLit(a)) - Number(isLit(b)) || Number(a.blind) - Number(b.blind))
-    .map(l => wire(l, placed, inWay, l.blind ? 'red' : isLit(l) ? 'claude' : 'wire', isLit(l) ? 2 : 1.4))
   const blind = new Set(graph.edges.filter(e => e.blind).map(e => e.from))
-  const boxes = [...placed].map(([path, p]) => (p.boxed ? box : tag)(graph.files[path]!, p, { ...told, isBlind: blind.has(path) }))
-  // NFR-A3: files without a place are in the list, and the picture says so.
-  const missing = files.length - placed.size
-  const note = missing ? text(picture.width - 6, picture.height - 6, 11, 'amber', `+${missing} more in the list`, ' text-anchor="end"') : ''
-  return svg(picture, DEFS, frames.map(folder).join('') + wires.join('') + boxes.join('') + note)
+  const draw = (path: string, words: Words) => {
+    const p = placed.get(path)!
+    return (p.boxed ? box : tag)(graph.files[path]!, p, { ...told, isBlind: blind.has(path), words })
+  }
+  const wires = [...lines].sort((a, b) => Number(isLit(a)) - Number(isLit(b)) || Number(a.blind) - Number(b.blind))
+    .map(line => ({ line, markup: wire(line, placed, inWay, line.blind ? 'red' : isLit(line) ? 'claude' : 'wire', isLit(line) ? 2 : 1.4) }))
+  const boxes = new Map([...placed.keys()].map(path => [path, draw(path, 'all')]))
+  const folders = frames.map(folder)
+
+  let length = svg(picture, DEFS, '').length + [...folders, ...wires.map(w => w.markup), ...boxes.values()].reduce((sum, m) => sum + m.length, 0)
+  const cut = new Map<string, string>()
+  let gone = 0
+  const rewrite = (path: string, words: Words) => {
+    const before = boxes.get(path)!, after = draw(path, words)
+    cut.set(path, cut.get(path) ?? before)
+    boxes.set(path, after)
+    length += after.length - before.length
+  }
+  const drop = (i: number) => {
+    length -= wires[i]!.markup.length
+    wires[i]!.markup = ''
+  }
+  const remove = (path: string) => {
+    cut.set(path, cut.get(path) ?? boxes.get(path)!)
+    length -= boxes.get(path)!.length
+    boxes.delete(path)
+    gone++
+    wires.forEach((w, i) => { if (w.markup && (w.line.from === path || w.line.to === path)) drop(i) })
+  }
+  const oldest = [...placed.keys()].sort((a, b) => graph.files[a]!.touched - graph.files[b]!.touched)
+  const isKept = (path: string) => !!graph.files[path]!.change || blind.has(path)
+  const ghosts = oldest.filter(p => !isKept(p) && graph.files[p]!.state === 'ghost')
+  const unchanged = oldest.filter(p => !isKept(p) && graph.files[p]!.state !== 'ghost')
+  const lineSteps = (isBlind: boolean) => wires.map((w, i) => () => { if (w.markup && w.line.blind === isBlind) drop(i) })
+  const stages: (() => void)[][] = [
+    ghosts.map(p => () => rewrite(p, 'none')),
+    ghosts.map(p => () => remove(p)),
+    unchanged.map(p => () => rewrite(p, 'none')),
+    lineSteps(false),
+    unchanged.map(p => () => remove(p)),
+    folders.map((markup, i) => () => { length -= markup.length; folders[i] = '' }),
+    oldest.filter(isKept).map(p => () => rewrite(p, 'brief')),
+    lineSteps(true),
+  ]
+  for (const stage of stages) for (const step of stage) if (length > MAX_SOURCE) step()
+
+  const body = folders.join('') + wires.map(w => w.markup).join('') + [...boxes.values()].join('')
+  // NFR-A3: files without a place are in the list, and the footer says how many.
+  return { source: svg(picture, DEFS, body), missing: files.length - placed.size + gone, cut, shown: new Set(boxes.keys()) }
 }
 
-/** What lies over the graph and changes without it: the lines of the selected file and of the one under the pointer, lit, and the halo of the selected one. The lines run under the files, as in the graph. */
-export function overSource(picture: Picture, selected: string | null, hovered: string | null = null): string {
+/**
+ * What lies over the graph and changes without it: the lines of the selected file and of the one under the pointer, lit, and the halo of the selected one. The lines run under the files, as in the graph.
+ * `full` is the selected file with all its words, where the graph has not the room for that. Its own source has the same limit: of the lines of a file with very many, the blind ones come first.
+ */
+export function overSource(picture: Picture, selected: string | null, full = '', hovered: string | null = null): string {
   const p = selected === null ? undefined : picture.placed.get(selected)
-  const lit = picture.lines.filter(l => [l.from, l.to].some(end => (p && end === selected) || end === hovered))
-  if (!p && !lit.length) return svg(picture, '', '')
+  const ends = picture.lines.filter(l => [l.from, l.to].some(end => (p && end === selected) || end === hovered))
+  if (!p && !ends.length) return svg(picture, '', '')
   const inWay = boxesOf(picture.placed)
   const mask = `<mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="${picture.width}" height="${picture.height}"><rect width="${picture.width}" height="${picture.height}" fill="#fff"/>${inWay.map(b => rect(b.x, b.y, b.w, b.h, b.rx, 'fill="#000"')).join('')}</mask>`
   let glow = '', halo = '', ring = ''
@@ -257,7 +324,14 @@ export function overSource(picture: Picture, selected: string | null, hovered: s
     halo = rect(x - 5, y - 5, w + 10, h + 10, rx + 5, 'fill="none" stroke="var(--claude)" stroke-width="6" stroke-opacity=".55" filter="url(#soft)"')
     ring = rect(x - 4, y - 4, w + 8, h + 8, rx + 4, 'fill="none" stroke="var(--claude)" stroke-width="2"')
   }
-  return svg(picture, mask + glow, `<g mask="url(#under)">${lit.map(l => wire(l, picture.placed, inWay, l.blind ? 'red' : 'claude', 2.4)).join('')}${halo}</g>${ring}`)
+  const whole = (lit: string) => svg(picture, mask + glow + (full && DEFS),
+    `<g mask="url(#under)">${lit}${halo}</g>${full}${ring}`)
+  let lit = '', room = MAX_SOURCE - whole('').length
+  for (const l of ends.sort((a, b) => Number(b.blind) - Number(a.blind))) {
+    const markup = wire(l, picture.placed, inWay, l.blind ? 'red' : 'claude', 2.4)
+    if (markup.length <= room) { lit += markup; room -= markup.length }
+  }
+  return whole(lit)
 }
 
 /** NFR-A4: `12 files: 7 read, 1 ghost; 2 created; 3 blind spots.`, zero counts left out. An empty graph says what it shows. */
