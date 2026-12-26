@@ -108,6 +108,20 @@ test('F10 where a command creates 400 files the pane is still drawn: changed fil
   expect(textRows(await pane.find({ key: 'below' })).join('\n')).toContain(`+${402 - shapes(graph!)} more in the list`)
 })
 
+for (const columns of [57, 72, 89])
+  test(`F10 where height runs out in a pane ${columns} columns wide a blind spot is among the last to leave, by an import as by a change`, async ($, on) => {
+    // Names too long to stand side by side, so that there are more files than rows.
+    const long = (i: number) => `gen/${'a-model-with-a-very-long-name-'.repeat(3)}${i}.ts`
+    const created = Array.from({ length: 250 }, (_, i) => node(long(i), i + 10, { change: 'created', added: 120 }))
+    const unseen = node('old/unseen.ts', 1, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `make`' }), importer = node('old/importer.ts', 2, { state: 'ghost', tokens: null })
+    ui(on, { isPlaced: true }, ['desktop'], null)
+    seedState(on, { graph: graphOf([...created, unseen, importer], [imports(importer.path, created[0]!.path, { blind: true })]) })
+    await start($)
+    const source = (await (await mount($, 'desktop', columns, 34)).find({ type: 'Svg' })).props.source as string
+    expect(shapes(source)).toBeLessThan(252)
+    expect([written(source, 'unseen.ts'), written(source, 'importer.ts')]).toEqual([true, true])
+  })
+
 test('F10 files that have no place in a very narrow pane count in the footer too', async ($, on) => {
   ui(on, { isPlaced: true }, ['desktop'], null)
   seedState(on, { graph: graphOf(Array.from({ length: 220 }, (_, i) => node(`src/f${i}.ts`, i + 1, { state: 'ghost', tokens: null }))) })

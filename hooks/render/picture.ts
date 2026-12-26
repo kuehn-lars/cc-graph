@@ -3,7 +3,7 @@ import type { Graph, Layout } from '../../types'
 import { curves, type Curve } from '../layout/curves'
 import type { View } from '../model/timeline'
 import { plural } from '../parse/measure'
-import { blindSpots } from './blind'
+import { blindSpots, isUnseenIn } from './blind'
 import { BOX_DEFS, fileSvg, insetOf, shapeOf, type Shape, type Told, type Words } from './box'
 import { NO_FILES, WELCOME } from './cells'
 import { panel, panelRect, title, titleRect } from './folder'
@@ -112,8 +112,7 @@ function written(picture: Picture, { graph, earlier }: View, most: number): Draw
   }
   function* losses() {
     const oldest = [...placed.keys()].sort((a, b) => graph.files[a]!.touched - graph.files[b]!.touched), isKept = (path: string) => !!graph.files[path]!.change || told.blind.has(path)
-    const isUnseen = (path: string) => told.blind.has(path) || graph.files[path]!.change === 'blind'
-    const kept = oldest.filter(isKept).sort((a, b) => Number(isUnseen(a)) - Number(isUnseen(b))), [ghosts, unchanged] = [true, false].map(isGhost => oldest.filter(p => !isKept(p) && (graph.files[p]!.state === 'ghost') === isGhost)) as [string[], string[]]
+    const isUnseen = isUnseenIn(graph), kept = oldest.filter(isKept).sort((a, b) => Number(isUnseen(graph.files[a]!)) - Number(isUnseen(graph.files[b]!))), [ghosts, unchanged] = [true, false].map(isGhost => oldest.filter(p => !isKept(p) && (graph.files[p]!.state === 'ghost') === isGhost)) as [string[], string[]]
     for (const p of ghosts) yield shorten(p, 'none')
     for (const p of ghosts) yield remove(p)
     for (const p of unchanged) yield shorten(p, 'none')

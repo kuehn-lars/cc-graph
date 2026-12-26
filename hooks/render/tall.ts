@@ -1,7 +1,8 @@
 // Pure: where the files of a graph go that doesn't fit its pane, for a drawing that scrolls (F10): in as little height as reads well, and centred. The terminal, and a graph that fits, use `place.ts`.
 // A folder is a grid of boxes of one width, so that the gaps between them line up and the import lines run straight through. The folders stand in shelves, those that import above those they import from.
-import type { Graph } from '../../types'
+import type { FileNode, Graph } from '../../types'
 import { folderOf } from '../layout/seed'
+import { isUnseenIn } from './blind'
 import { boxColumns } from './box'
 import { PAD, filesIn, layers, membersOf, titleOf, type Boxes, type Frame, type Group, type Member } from './place'
 import { cols } from './width'
@@ -158,11 +159,12 @@ function framesOf(shelves: Shelf[], links: [string, string][], columns: number, 
 
 const heightOf = (frames: Frame[]) => Math.max(0, ...frames.map(f => f.top + f.g.h))
 
-/** Every file as a tag in rows without frames, for a graph too big for anything else: the changed ones first, and only what is past `most` rows left out. */
-function bare(members: Member[], columns: number, most: number): Boxes & { rows: number } {
+/** Every file as a tag in rows without frames, for a graph too big for anything else: the blind spots first, then the changed ones, and only what is past `most` rows left out. */
+function bare(members: Member[], isUnseen: (file: FileNode) => boolean, columns: number, most: number): Boxes & { rows: number } {
   const w = Math.min(columns, Math.max(...members.map(m => m.text.length)) + PAD + 1), across = Math.max(1, Math.floor((columns + BESIDE) / (w + BESIDE)))
   const apart = Math.min(2, Math.max(1, Math.floor(most / Math.ceil(members.length / across)))), left = (columns - across * (w + BESIDE) + BESIDE) >> 1
-  const placed = new Map([...members].sort((a, b) => Number(!a.node.change) - Number(!b.node.change)).slice(0, across * Math.floor(most / apart)).map(({ node, text }, i) => {
+  const rank = ({ node }: Member) => (isUnseen(node) ? 0 : node.change ? 1 : 2)
+  const placed = new Map([...members].sort((a, b) => rank(a) - rank(b)).slice(0, across * Math.floor(most / apart)).map(({ node, text }, i) => {
     const top = Math.floor(i / across) * apart
     return [node.path, { node, text, left: left + (i % across) * (w + BESIDE), top, w, h: 1, boxed: false, frame: { top, bottom: top } }]
   }))
@@ -197,7 +199,7 @@ export function placeTall(graph: Graph, columns: number, rows: number, most: num
     }
   }
   if (!found) {
-    const all = bare([...byFolder.values()].flat(), columns, most)
+    const all = bare([...byFolder.values()].flat(), isUnseenIn(graph), columns, most)
     return { ...all, rows: Math.max(rows, all.rows) }
   }
   const { small, shelves, height } = found
