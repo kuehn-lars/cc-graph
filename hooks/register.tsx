@@ -1,4 +1,4 @@
-import { read, update, type CoreEngineInterface, type Register, type StateDollar } from 'claude-code'
+import { read, update, type CoreEngineInterface, type Register, type RenderSurface, type StateDollar } from 'claude-code'
 import type { FileNode, Graph } from '../types'
 import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
@@ -75,8 +75,8 @@ let resets = 0
 const resetState = ($: StateDollar) => {
   resets++
   waiting = []
-  cardAt = null
-  pointer = null // here and not below: the first write draws the pane anew, and with it what the new conversation offers
+  cards.clear()
+  layers.clear() // here and not below: the first write draws the pane anew, and with it what the new conversation offers
   return settle(async () => {
     await update($, GRAPH, () => emptyGraph)
     await update($, TURN, () => 0)
@@ -98,7 +98,7 @@ const resetState = ($: StateDollar) => {
     toLink.clear()
     touched.clear()
     pictures.clear()
-    playing.clear()
+    for (const record of playing.values()) record.clear()
     turnCommands.length = 0
   })
 }
@@ -259,30 +259,34 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
 
 // F10: where the last pictures put everything, so that no line is worked out again while nothing moves.
 const pictures: Pictures = new Map()
-// F10: when what the pictures may still have to play happened: each touched file, and the pane's opening.
-const playing = new Map<string, number>()
+// F10: when what the pictures of each surface may still have to play happened: each touched file, and the pane's opening.
+const playing = new Map((['desktop', 'vscode', 'mobile'] as const).map((surface): [RenderSurface, Map<string, number>] => [surface, new Map()]))
 /** The clock, null where it can't be read: that costs what plays, never a node or the pane. */
 const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(() => null)
 
-// F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
-// ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
+// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry. Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 let drawn: { columns: number; rows: number } | null = null
 let pulses = 0
 const PULSE_MS = 60 // between two frames
 
-// F10: the pointer layer of the last render, null where none is drawn.
-let pointer: PointerLayer | null = null
-/** Takes what the layer has become, and draws the pane anew when that changed something: none of it is in `$.state`, so no write does (NFR-P4). */
-function layerNow($: Pick<CoreEngineInterface, 'ui'>, now: PointerLayer | null) {
-  if (now === pointer) return
-  pointer = now
-  $.ui.invalidate('ui.render')
+// F10: the pointer layer of the last render on each surface that drew one: the pane may be on several at once, and each layer answers for its own.
+const layers = new Map<RenderSurface, PointerLayer>()
+/** Takes what a layer has become, and draws the pane anew when that changed something: none of it is in `$.state`, so no write does (NFR-P4). */
+function layersNow($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<RenderSurface>, become: (layer: PointerLayer) => PointerLayer) {
+  let isNew = false
+  for (const surface of surfaces) {
+    const layer = layers.get(surface), now = layer && become(layer)
+    if (now && now !== layer) { layers.set(surface, now); isNew = true }
+  }
+  if (isNew) $.ui.invalidate('ui.render')
 }
-/** Notes who has the keyboard, the layer or the prompt. */
-const keysTo = ($: Pick<CoreEngineInterface, 'ui'>, hasKeys: boolean) => layerNow($, withKeys(pointer, hasKeys))
+/** The keyboard is with the prompt, on every surface. */
+const keysToPrompt = ($: Pick<CoreEngineInterface, 'ui'>) => layersNow($, layers.keys(), layer => withKeys(layer, false))
 
-// F10: where the card over the pictures stood in the last render.
-let cardAt: Opened | null = null
+// F10: where the card over the pictures stood in the last render on each surface.
+const cards = new Map<RenderSurface, Opened>()
+/** What a render drew on a surface, or that it drew none. */
+const keep = <T,>(drawn: Map<RenderSurface, T>, surface: RenderSurface, now: T | null) => (now === null ? drawn.delete(surface) : drawn.set(surface, now))
 // F10: whether a file was ever picked: from then on nobody has to be told that they can be.
 let hasPicked = false
 
@@ -290,10 +294,10 @@ let hasPicked = false
 let heard = 0
 /** One act after the other: a key right after a click acts on the file that was clicked. */
 const inTurn = oneAtATime()
-async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, act: Act) {
-  const press = askedFor(pointer, act, (await read($, SELECTED)) ?? null, path => select($, path))
+async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, surface: RenderSurface, act: Act) {
+  const press = askedFor(layers.get(surface), act, (await read($, SELECTED)) ?? null, path => select($, path))
   if (!press) return
-  keysTo($, true)
+  layersNow($, [surface], layer => withKeys(layer, true))
   const done = press()
   if ('select' in act) return done
   done.catch((err: unknown) => debug($, 'a key of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
@@ -386,7 +390,7 @@ async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>,
   const graph = await update($, GRAPH, g => {
     const after = reduced((before = g ?? emptyGraph), typeof action === 'function' ? action() : action, turn)
     now = Object.values(after.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
-    if (at !== null) for (const path of now) playing.set(path, at) // before the write, which draws the pane
+    if (at !== null) for (const path of now) for (const record of playing.values()) record.set(path, at) // before the write, which draws the pane
     return after
   })
   if (reshaped(before, graph)) queueLayout($)
@@ -754,7 +758,7 @@ export const register: Register = (on, options) => {
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
     const since = await timeOf($)
-    if (since !== null) playing.set(BAND, since) // before the pane is first drawn
+    if (since !== null) for (const record of playing.values()) record.set(BAND, since) // before the pane is first drawn
     const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }) // rows: a pane above the prompt is a third of the terminal else, too short for the graph
     if (!opened.isPlaced) $.ui.toast(`CC Graph is waiting for room: ${opened.reason}`)
     else enqueue($, async () => pulse($, 'open')) // F09-R27
@@ -765,12 +769,12 @@ export const register: Register = (on, options) => {
   // A prompt may start its turn much later, and one of another origin was no key pressed here.
   on('prompt.submit', { origin: { kind: 'composer' } }, async ($, e, next) => {
     const out = next(e)
-    keysTo($, false)
+    keysToPrompt($)
     return out
   }).catch(($, e, next) => next(e))
   on('ui.press', { requestId: PANE }, async ($, e, next) => {
     const out = next(e)
-    keysTo($, false)
+    keysToPrompt($)
     return out
   }).catch(($, e, next) => next(e))
 
@@ -778,11 +782,12 @@ export const register: Register = (on, options) => {
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
     const post = postOf(e.data)
-    if (post?.hover !== undefined) layerNow($, withHover(pointer, post.hover)) // a pointer at rest doesn't have the keyboard
+    const hover = post?.hover
+    if (hover !== undefined) layersNow($, [e.surface], layer => withHover(layer, hover)) // a pointer at rest doesn't have the keyboard
     for (const act of post?.acts ?? []) {
       if (act.at !== undefined && act.at <= heard) continue
       heard = act.at ?? heard
-      void inTurn(() => doAct($, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
+      void inTurn(() => doAct($, e.surface, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
     }
     return out
   }).catch(($, e, next) => next(e))
@@ -797,7 +802,7 @@ export const register: Register = (on, options) => {
 
   // NFR-R4: only this plugin's pane. Reads state, never writes.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    pulses++
+    if (e.surface === 'terminal') pulses++
     const table = $.ui.resolve(e)
     const { Box } = table
     const notes = (await read($, NOTES)) ?? []
@@ -834,21 +839,24 @@ export const register: Register = (on, options) => {
     const canPoint = vector ? e.surface === 'desktop' && 'Client' in table : e.viewport?.isFullscreen === true
     const hasPointer = graphShown && canPoint && !notes.includes(POINTER_OFF)
     const layout = view.layout ?? (await readLayout($)), hasFiles = Object.keys(view.graph.files).length > 0
-    drawn = graphShown && !vector ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    const size = graphShown && raster ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    if (isGrid) drawn = size
     const picture = graphShown && vector && hasFiles ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
-    const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
-    if (!picture || view.earlier) playing.clear() // F10: what nobody saw as it happened is not played later
+    const scene = size && paint(view, layout, size.columns, size.rows, selected)
+    const record = playing.get(e.surface)
+    if (!picture || view.earlier) record?.clear() // F10: what nobody saw as it happened is not played later
     const under = scene?.boxes ?? picture?.placed
-    pointer = under && hasPointer ? layerAfter(pointer, {
+    const layer = under && hasPointer ? layerAfter(layers.get(e.surface), {
       files: new Set(under.keys()), presses: new Map(viewKeys.map(k => [k.hotkey, k.press])), tellsKeys: isGrid,
       cardPress: (path, key) => { const file = view.graph.files[path]; return file && cardKeys($, file).find(k => k.hotkey === key)?.press },
     }, isFocused) : null
-    const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
+    keep(layers, e.surface, layer)
+    const isInLayer = !!layer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const pick = (path: string) => select($, path), shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     const stage = vector && picture && renderPicture(vector, {
-      view, picture, card, opened: cardAt, select: pick, selected, hasPointer, notes, margin, showBlind: blindSpots, hovered: pointer?.hovered ?? null, playing: stillPlaying(playing, (playing.size ? await timeOf($) : null) ?? Infinity),
+      view, picture, card, opened: cards.get(e.surface) ?? null, select: pick, selected, hasPointer, notes, margin, showBlind: blindSpots, hovered: layer?.hovered ?? null, playing: record?.size ? stillPlaying(record, (await timeOf($)) ?? Infinity) : new Map(),
     })
-    cardAt = stage ? stage.opened : null
+    keep(cards, e.surface, stage ? stage.opened : null)
     return (
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
