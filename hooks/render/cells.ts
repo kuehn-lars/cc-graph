@@ -17,9 +17,9 @@ const BOTH = '⇅' // two files that import each other, a single row apart
 
 /**
  * The painted graph and what lights it up: each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports.
- * `lines` and `wires`, 1 for a cell where a line can be seen, are for the hover.
+ * `lines` and `wires`, by cell the character of the import lines that can be seen there and a space where none is, are for the hover.
  */
-export type Scene = { cells: Cells; columns: number; boxes: Map<string, Placed>; flow: Map<number, number>; lines: Line[]; wires: Uint8Array }
+export type Scene = { cells: Cells; columns: number; boxes: Map<string, Placed>; flow: Map<number, number>; lines: Line[]; wires: Uint16Array }
 /** F09-R27: `touch`: the boxes of `paths` flash and light runs down the lines of the focus. `open`: a band of light crosses the graph once. `step` counts from 0; past the last one the frame is plain. */
 export type Pulse = { kind: 'touch' | 'open'; paths: string[]; step: number }
 export const PULSE_STEPS = { touch: 10, open: 14 }
@@ -46,7 +46,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
   cells.set([32, DEFAULT, DEFAULT]) // a space on the terminal's own colours, copied over the rest in doubling runs
   for (let n = 3; n < cells.length; n *= 2) cells.copyWithin(n, 0, Math.min(n, cells.length - n))
   const set = (i: number, c: string, fg: number, bg = DEFAULT) => { cells[i * 3] = c.codePointAt(0)!; cells[i * 3 + 1] = fg; cells[i * 3 + 2] = bg }
-  const scene: Scene = { cells, columns, boxes: new Map(), flow: new Map(), lines: [], wires: new Uint8Array(columns * rows) }, { wires } = scene
+  const scene: Scene = { cells, columns, boxes: new Map(), flow: new Map(), lines: [], wires: new Uint16Array(columns * rows).fill(32) }, { wires } = scene
   const files = Object.values(view.graph.files)
   if (!files.length) {
     const words = view.earlier ? NO_FILES : WELCOME, top = Math.max(0, (rows - words.length) >> 1)
@@ -94,7 +94,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
   for (const i of joined) {
     const line = LINE[(joins[i]! | frame[i]!) - 1]!
     set(i, unseen[i] ? DASH[line] ?? line : line, wire(i))
-    if (taken[i]! < HIDDEN) wires[i] = 1
+    if (taken[i]! < HIDDEN) wires[i] = cells[i * 3]!
   }
   // The title over all of it, after `╭─`: the folder itself bright, those above it dimmed.
   for (const { g, left, top } of frames) {
@@ -126,15 +126,13 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
     if (key) set(at(0, middle), String(key), TONE.ink.rgb, TONE.inContext.rgb)
   }
   // F09-R26: the line's last cell before the file that is imported is an arrow into it; where a folder's title hides that cell, the one before; where other lines go on from there, the box's own edge. The outline of a file that is not in context joins the line of an importer.
+  const arrow = (i: number, c: string, fg: number) => { set(i, c, fg); wires[i] = cells[i * 3]! }
   for (const { from, to, out, into, onward } of ends) {
     const importer = placed.get(from)!, ahead = towards(onward), back = towards(-onward)
     if (importer.boxed && !solid(importer.node.state) && String.fromCodePoint(cells[out * 3]!) !== '━') set(out, LINE[(LEFT | RIGHT | ahead) - 1]!, cells[out * 3 + 1]!) // the size bar stays whole
     const last = [into - onward, into - 2 * onward].find(c => joins[c] && taken[c]! < HIDDEN), via = last === undefined ? 0 : joins[last]! & ~ahead
-    if (last !== undefined && (via === back || via === LEFT || via === RIGHT)) set(last, cells[last * 3] === ARROW[back]!.codePointAt(0) ? BOTH : ARROW[ahead]!, wire(last)) // straight on, or round one corner: the line ends here
-    else if (placed.get(to)!.boxed) {
-      set(into, ARROW[ahead]!, wire(into - onward))
-      wires[into] = 1
-    }
+    if (last !== undefined && (via === back || via === LEFT || via === RIGHT)) arrow(last, cells[last * 3] === ARROW[back]!.codePointAt(0) ? BOTH : ARROW[ahead]!, wire(last)) // straight on, or round one corner: the line ends here
+    else if (placed.get(to)!.boxed) arrow(into, ARROW[ahead]!, wire(into - onward))
   }
   // NFR-A3: files without a place are in the list, and the last row says so.
   const missing = files.length - placed.size, note = ` +${missing} more in the list `

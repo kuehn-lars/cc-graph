@@ -8,13 +8,13 @@ import type { Spot } from './place'
 import { cols, dim, segCols, wrapSegs, type Seg } from './width'
 
 /** What the label says of a file, beside its path. */
-export type Fact = Pick<FileNode, 'state' | 'change' | 'added' | 'removed' | 'mainLoop'>
+export type LabelFacts = Pick<FileNode, 'state' | 'change' | 'added' | 'removed' | 'mainLoop'>
 
 const MAX_COLUMNS = 44 // of its text: a label as wide as the pane would hide a row of the graph
 
 /** Its rows in at most `columns`: the path, cut from its start, then the state and the change in the words of the list and the card. */
-export function labelRows(path: string, fact: Fact, columns: number): Seg[][] {
-  const change = badgeSegs(fact), words: Seg[] = [{ text: `${GLYPH[fact.state]} `, color: STATE_TONE[fact.state].key }, ...stateSegs(fact), ...(change.length ? [dim(' · '), ...change] : [])]
+export function labelRows(path: string, facts: LabelFacts, columns: number): Seg[][] {
+  const change = badgeSegs(facts), words: Seg[] = [{ text: `${GLYPH[facts.state]} `, color: STATE_TONE[facts.state].key }, ...stateSegs(facts), ...(change.length ? [dim(' · '), ...change] : [])]
   const room = Math.max(1, Math.min(columns, MAX_COLUMNS))
   return [pathSegs(path, room), ...wrapSegs(words, room)]
 }

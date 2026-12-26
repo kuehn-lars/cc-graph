@@ -83,8 +83,8 @@ function nowSegs(graph: Graph, columns: number, selected: string | null): Seg[] 
 
 /** What the pointer layer is handed. Where it would be too much, the import lines are the first to go and then the rest of the hover, so that a click still opens a card; null where the paths alone are too much. */
 function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[], card: Target | null): PointerProps | null {
-  const hover = hoverOf(graph, scene, files)
-  for (const kept of [hover, { ...hover, lines: [] }, null]) {
+  const hover = hoverOf(graph, scene)
+  for (const kept of [hover, { ...hover, lines: '' }, null]) {
     const props = { columns: scene.columns, rows, files, card, hover: kept }
     if (JSON.stringify(props).length <= MAX_PROPS) return props
   }

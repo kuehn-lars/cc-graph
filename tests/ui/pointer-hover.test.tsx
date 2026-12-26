@@ -338,15 +338,15 @@ const large = (chars: number) => {
   const ends = Array.from({ length: 420 }, (_, i) => [(i * 7) % 200, (i * 13 + 5) % 200].sort((a, b) => a - b) as [number, number]).filter(([a, b]) => a !== b).slice(0, 400)
   return graphOf(files, ends.map(([a, b]) => imports(files[a]!.path, files[b]!.path)))
 }
-for (const [chars, what, lines, hasLabel] of [[115, 'the hover has everything', 400, true], [260, 'the lines are the first to go', 0, true], [440, 'the whole hover goes', 0, false]] as const)
+for (const [chars, what, hasLines, hasLabel] of [[115, 'the hover has everything', true, true], [260, 'the lines are the first to go', false, true], [440, 'the whole hover goes', false, false]] as const)
   test(`F10 with 200 files, 400 imports and paths of ${chars} characters the layer stays within the 100,000 characters its props may have: ${what}, and a click still opens a card`, { timeoutMs: 60_000 }, async ($, on) => {
     const { pane, written } = await open($, on, { graph: large(chars), columns: 200, rows: 110 }), { props } = (await pane.find({ type: 'Client' })).props
     expect(props.files).toHaveLength(200)
     expect(JSON.stringify(props).length).toBeLessThanOrEqual(100_000)
-    expect(props.hover?.lines.length ?? 0).toBe(lines)
-    const { path, left, top } = props.files[70]
+    const { path, left, top, columns, rows } = props.files[70] // it imports file135.ts, and file035.ts imports it
     await move(pane, left + 1, top)
-    const { label, cells } = await layerDraws(pane)
+    const { label, spot, cells } = await layerDraws(pane)
+    expect(cells.size > columns * rows + (spot ? (spot.right - spot.left + 1) * (spot.bottom - spot.top + 1) : 0)).toBe(hasLines)
     expect(label && path.endsWith(says(label[0]!).slice(1))).toBe(hasLabel ? true : null)
     expect(cells.size > 0).toBe(hasLabel)
     await pane.pointer({ type: 'down', x: left + 1, y: top, button: 'left' })
@@ -360,8 +360,8 @@ const hub = (folders: number) => {
 }
 for (const [folders, columns, rows, isLit] of [[25, 300, 120, true], [100, 300, 250, false]] as const)
   test(`F10 a file that 199 others in ${folders} folders import lights up, ${isLit ? 'with all its lines' : 'without its lines, which are too much to draw'}, and the layer stays within the 100,000 characters its drawing may have`, { timeoutMs: 60_000 }, async ($, on) => {
-    const { pane } = await open($, on, { graph: hub(folders), columns, rows }), { lines } = (await pane.find({ type: 'Client' })).props.props.hover
-    expect(lines.length).toBeGreaterThan(150)
+    const { pane } = await open($, on, { graph: hub(folders), columns, rows }), { files } = (await pane.find({ type: 'Client' })).props.props
+    expect(files.length).toBeGreaterThan(150) // each has its line to the hub
     await hover(pane, 'hub.ts')
     expect(JSON.stringify(await pane.drawn({ in: 'pointer' })).length).toBeLessThan(100_000)
     const { cells, label } = await layerDraws(pane), box = (await at(pane, 'hub.ts'))!

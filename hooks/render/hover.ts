@@ -1,76 +1,97 @@
-// Pure: what the pointer layer is handed to light up the file under the pointer (F10): an excerpt of the painted graph, as plain data and short, because its props have a limit.
+// Pure: what the pointer layer is handed to light up the file under the pointer (F10), and how it reads that: an excerpt of the painted graph, short, because its props have a limit.
 import type { Graph } from '../../types'
-import { cellsOf, type Corner, type Line } from '../layout/route'
+import { cellsOf, type Corner } from '../layout/route'
 import type { Scene } from './cells'
-import type { Fact } from './label'
-import { nameIn, type Spot } from './place'
+import type { LabelFacts } from './label'
+import { nameIn, type Placed, type Spot } from './place'
 
-/** The two colours of a cell, as the raster has them, and whether the name of the file is written in it. */
-export type Ink = [foreground: number, background: number, isName: boolean]
-/** A row of a box: by turns the index of an ink and the characters drawn in it, packed where no name is in them. */
-type Row = (number | string)[]
-/**
- * An import line between two files, by their index. `moves`: the column and the row it starts in beside the importer's box, then by turns how many rows and how many columns it goes on; it ends on the side of the imported file's box, where the arrow can be.
- * `text`: its characters in the graph, packed, a space where something else is seen.
- */
-export type Wire = [from: number, to: number, moves: number[], text: string]
-/** `boxes` by the index of each file under the layer, and `says` too: which of the `facts` is said of it. */
-export type Hover = { says: number[]; facts: Fact[]; boxes: Row[][]; inks: Ink[]; lines: Wire[] }
 /** A file under the layer, with its cells. */
 export type Target = { path: string } & Spot
+/** The two colours of a cell, as the raster has them, and whether the name of the file is written in it. */
+export type Ink = [foreground: number, background: number, isName: boolean]
 
-/** `│3┼` for `│││┼`: for the characters the graph draws with, among which there is no digit. */
+/**
+ * What a hover draws of the files under the layer and of the import lines between them, each packed into one text: Claude Code goes through a layer's props value by value, which for the thousands of numbers in here took a fifth of a render (NFR-P3).
+ * Only this module knows what the texts hold: `boxIn` and `wiresOf` read them. `lines` is empty where they would be too much for the props.
+ */
+export type Hover = { boxes: string; lines: string }
+
+/** A row of a box: by turns the index of an ink and the characters drawn in it. */
+type Row = (number | string)[]
+/** By the index of each file under the layer: which of the `facts` is said of it, and which of the `rows` its box has. Most boxes share their first and their last row with others. */
+type Boxes = { files: [facts: number, ...rows: number[]][]; rows: Row[]; facts: LabelFacts[]; inks: Ink[] }
+/** `lines`: the two files an import line joins, by their index, whether it goes up, and the corners of its path. `seen`: by cell the character of the lines that can be seen there, a space where none is, and a number after one that is repeated. */
+type Lines = { lines: [from: number, to: number, isUpward: 0 | 1, path: Corner[]][]; seen: string }
+
+/** `│3┼` for `│││┼`: for the characters the lines are drawn with, among which there is no digit. */
 const pack = (text: string) => text.replace(/([^])\1+/gu, (run, char) => `${char}${run.length}`)
 const unpack = (text: string) => text.replace(/([^])(\d+)/gu, (_, char: string, n: string) => char.repeat(Number(n)))
 
-/** The cells of a line that can be seen, by their index on a raster `columns` wide, each with its character. */
-export function wireCells([, , [x = 0, y = 0, ...moves], text]: Wire, columns: number): [cell: number, char: string][] {
-  const chars = [...unpack(text)], path: Corner[] = [[x, y]]
-  moves.forEach((by, i) => path.push(i % 2 ? [(x += by), y] : [x, (y += by)]))
-  return cellsOf(path, columns).flatMap((cell, i): [number, string][] => (chars[i] === ' ' ? [] : [[cell, chars[i]!]]))
+/** The box or tag of a file: its rows, each the characters drawn in one ink after the other, and what its label says. */
+export function boxIn(hover: Hover, file: number): { rows: [Ink, string][][]; facts: LabelFacts } {
+  const { files, rows, facts, inks } = JSON.parse(hover.boxes) as Boxes, [said, ...own] = files[file]!
+  return { rows: own.map(r => Array.from({ length: rows[r]!.length / 2 }, (_, i) => [inks[rows[r]![2 * i] as number]!, rows[r]![2 * i + 1] as string])), facts: facts[said]! }
 }
 
-/** The rows of a file's box: the characters drawn in each ink, from left to right. */
-export const boxRows = ({ boxes, inks }: Hover, file: number): [Ink, string][][] =>
-  boxes[file]!.map((row, y, { length }) => Array.from({ length: row.length / 2 }, (_, i) => [inks[row[2 * i] as number]!, y === length >> 1 ? (row[2 * i + 1] as string) : unpack(row[2 * i + 1] as string)]))
+/** The cells of a file's import lines that can be seen, by their index on a graph `columns` wide, each with its character: from beside the importer's box to the side of the imported file's, where the arrow can be. */
+export function wiresOf(hover: Hover, file: number, columns: number): Map<number, string> {
+  const wires = new Map<number, string>()
+  if (!hover.lines) return wires
+  const { lines, seen } = JSON.parse(hover.lines) as Lines, chars = unpack(seen)
+  for (const [from, to, isUpward, path] of lines) {
+    if (from !== file && to !== file) continue
+    const [x, y] = path.at(-1)!
+    for (const cell of cellsOf([...path, [x, y + (isUpward ? -1 : 1)]], columns)) if ((chars[cell] ?? ' ') !== ' ') wires.set(cell, chars[cell]!)
+  }
+  return wires
+}
 
-/** The index in `all` of what equals a value, which joins it when it is new. */
-function shared<T>(all: T[]) {
+/** The place in `all` of what has `key`, which joins it when it is new. */
+function indexIn<T>(all: T[]) {
   const known = new Map<string, number>()
-  return (value: T) => {
-    const key = JSON.stringify(value)
-    if (!known.has(key)) known.set(key, all.push(value) - 1)
-    return known.get(key)!
+  return (key: string, value: () => T) => {
+    let i = known.get(key)
+    if (i === undefined) known.set(key, i = all.push(value()) - 1)
+    return i
   }
 }
 
-/** What a hover draws for each of `files`, and the lines between them. */
-export function hoverOf(graph: Graph, { cells, columns, boxes, lines, wires }: Scene, files: Target[]): Hover {
-  const inks: Ink[] = [], inkOf = shared(inks)
-  const boxOf = (f: Target): Row[] => Array.from({ length: f.rows }, (_, y) => {
-    const row: Row = [], name = nameIn(boxes.get(f.path)!), from = name.from, end = y === name.row ? name.to : 0
-    for (let x = 0; x < f.columns; x++) {
-      const i = ((f.top + y) * columns + f.left + x) * 3, char = String.fromCodePoint(cells[i]!), ink: Ink = [cells[i + 1]!, cells[i + 2]!, x >= from && x < end], last = inks[row.at(-2) as number]
-      if (last && last[1] === ink[1] && last[2] === ink[2] && (last[0] === ink[0] || (char === ' ' && !ink[2]))) row[row.length - 1] += char // a space has no colour of its own
-      else row.push(inkOf(ink), char)
+/** What a hover draws for each file of `scene`, in the order of its boxes, and the lines between them. */
+export function hoverOf(graph: Graph, { cells, columns, boxes, lines, wires }: Scene): Hover {
+  const inks: Ink[] = [], inkAt = indexIn(inks), rows: Row[] = [], rowAt = indexIn(rows), facts: LabelFacts[] = [], factsAt = indexIn(facts), index = new Map<string, number>()
+  const rowOf = (from: number, to: number, nameFrom: number, nameTo: number) => {
+    const row: Row = []
+    let text = '', ink = 0, fg = -1, bg = -1, wasName = false
+    for (let i = from; i < to; i++) {
+      const code = cells[i * 3]!, f = cells[i * 3 + 1]!, b = cells[i * 3 + 2]!, isName = i >= nameFrom && i < nameTo
+      if (b !== bg || isName !== wasName || (f !== fg && (code !== 32 || isName))) { // a space has no colour of its own
+        if (text) row.push(ink, text)
+        text = ''; fg = f; bg = b; wasName = isName
+        ink = inkAt(`${f} ${b} ${isName}`, () => [f, b, isName])
+      }
+      text += String.fromCharCode(code)
     }
-    return end ? row : row.map(r => (typeof r === 'string' ? pack(r) : r))
-  })
-  const facts: Fact[] = [], factOf = shared(facts)
-  const says = files.map(({ path }) => {
-    const { state, change, added, removed, mainLoop } = graph.files[path]!
-    return factOf({ state, change, added, removed, mainLoop })
-  })
-  const index = new Map(files.map((f, i) => [f.path, i]))
-  const wireOf = ({ from, to, isUpward, path }: Line): Wire => {
-    const [x, y] = path.at(-1)!, whole: Corner[] = [...path, [x, y + (isUpward ? -1 : 1)]], moves = [...path[0]!]
-    whole.slice(1).forEach(([bx, by], i) => {
-      const [ax, ay] = whole[i]!, isAcross = by === ay
-      if (isAcross === (moves.length % 2 === 0)) moves.push(0) // it goes on in the direction it had, or sets out across
-      moves.push(isAcross ? bx - ax : by - ay)
-    })
-    const text = cellsOf(whole, columns).map(i => (wires[i] ? String.fromCodePoint(cells[i * 3]!) : ' ')).join('')
-    return [index.get(from)!, index.get(to)!, moves, pack(text)]
+    row.push(ink, text)
+    return rowAt(JSON.stringify(row), () => row)
   }
-  return { says, facts, boxes: files.map(boxOf), inks, lines: lines.map(wireOf) }
+  const rowsOf = (p: Placed) => {
+    const name = nameIn(p), own: number[] = []
+    for (let y = 0; y < p.h; y++) {
+      const first = (p.top + y) * columns + p.left
+      own.push(y === name.row ? rowOf(first, first + p.w, first + name.from, first + name.to) : rowOf(first, first + p.w, 0, 0))
+    }
+    return own
+  }
+  const files: Boxes['files'] = []
+  for (const [path, p] of boxes) {
+    const { state, change, added, removed, mainLoop } = graph.files[path]!
+    index.set(path, files.length)
+    files.push([factsAt(`${state} ${change} ${added} ${removed} ${mainLoop}`, () => ({ state, change, added, removed, mainLoop })), ...rowsOf(p)])
+  }
+  let seen = ''
+  for (let i = 0; i < wires.length; i += columns) seen += String.fromCharCode.apply(null, wires.subarray(i, i + columns) as unknown as number[]) // a spread goes through them one by one, for longer than all the rest of this takes
+  return {
+    boxes: JSON.stringify({ files, rows, facts, inks } satisfies Boxes),
+    lines: JSON.stringify({ lines: lines.map(l => [index.get(l.from)!, index.get(l.to)!, l.isUpward ? 1 : 0, l.path]), seen: pack(seen) } satisfies Lines),
+  }
 }
