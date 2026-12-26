@@ -122,7 +122,6 @@ export function renderAppCard(table: Table, card: AppCard, select: (path: string
   return (
     <Box key="card" flexDirection="column" {...(at ?? { width: columns })}>
       <Box key="card-stand" flexDirection="column">
-        {over && <Box key="card-shade" position="absolute" left={0} right={0} top={0} bottom={0} blur={1.2} backgroundColor="inverseText" />}
         <Box key="card-body" flexDirection="column" paddingX={SIDES} paddingY={PADDING} rowGap={GAP} borderStyle="round" borderColor="promptBorder" backgroundColor="userMessageBackground">
           <Box key="card-what" flexDirection="column">
             <Box key="card-head" justifyContent="space-between" alignItems="flex-start" gap={1}>

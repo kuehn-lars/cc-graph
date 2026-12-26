@@ -115,3 +115,16 @@ test('F11 the card has one main action, and says what Ask why costs', async ($, 
   expect(buttons.find(b => b.key === 'card-w').text).toBe('Ask why 1 call')
   expect(buttons.find(b => b.key === 'card-w').props.label).toBe('Ask why (1 model call)')
 })
+
+/** The keys of what the app paints over: it draws a Box that floats above everything beside it that is in the flow, also above what comes after it. */
+const paintedOver = (el: any): string[] => {
+  const all: any[] = typeof el === 'string' ? [] : el.children ?? [], floats = all.findIndex(c => c.props?.position === 'absolute')
+  return [...(floats < 0 ? [] : all.slice(floats + 1).filter(c => c.props?.position !== 'absolute').map(c => c.props?.key ?? c.type ?? c)), ...all.flatMap(paintedOver)]
+}
+
+for (const view of ['graph', 'list'])
+  test(`F10 in the ${view} nothing that floats lies over the words and buttons of the card`, async ($, on) => {
+    const { pane } = await open($, on, { graph: HUB, view, selected: 'src/hub.ts' })
+    expect(await pane.find({ key: 'card' })).toBeDefined()
+    expect(paintedOver(await pane.drawn())).toEqual([])
+  })
