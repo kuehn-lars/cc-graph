@@ -17,7 +17,7 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 - F07 an importer Claude has already opened gets its edge to a changed file, and importers that use an alias are found as blind spots.
 - F08 the pane opens with the graph. Above the prompt it asks for 34 rows, because a third of the terminal was too short for the graph: `g` seemed to do nothing. Where it still doesn't fit, the first line says so.
 - F08 the header is the same in both views: the view shown is a pill, keys that lead nowhere are dimmed, and a pane without the keyboard dims them all and says "ctrl+x tab for the keys".
-- F08 in the desktop app the list has the new order and colours, without rules, bars and columns, which its font can't line up.
+- F08 in the desktop app the list has the new order and colours, in plain rows that light up under the pointer, without rules and columns, which its font can't line up.
 - F08 the list is a table in colour, with sizes under each other and "changed unseen" where it said "blind". Blind spots come first when there are any.
 - F09 a file in context is a filled box, any other an outline; arrows point at the imported file; lines run straight where they can; the legend shows small boxes. An earlier turn without files says so. The meter is a bar that gets warmer as the window fills, and it counts blind spots. Files without room are counted: "+3 more in the list".
 - F09 opening the graph sends a band of light across it, and a file Claude touches flashes while light runs down its import lines. Files touched at once flash at once.
