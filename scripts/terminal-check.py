@@ -8,7 +8,7 @@ graph, moves the pointer onto a file and out of the pane, and looks for the grap
 for all files, so there it turns the wheel until each was on the screen (F17). A stand-in on localhost plays the
 model, so it needs no account. The plugin is a copy, because Claude Code writes its API types into the folder it loads.
 """
-import fcntl, json, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time
+import fcntl, itertools, json, os, pty, re, select, shutil, signal, struct, subprocess, sys, tempfile, termios, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pyte
 
@@ -24,6 +24,7 @@ class Model(BaseHTTPRequestHandler):
     """Answers the prompt "go" with a Read of every file, and anything else with a word."""
     protocol_version = 'HTTP/1.1'
     project = ''
+    ids = itertools.count()  # Claude Code drops the result of a call whose id it has seen, and would ask again without end
 
     def log_message(self, *_): pass
 
@@ -43,11 +44,11 @@ class Model(BaseHTTPRequestHandler):
         said = next((m['content'] for m in reversed(ask.get('messages', [])) if m['role'] == 'user'), '')
         texts = [said] if isinstance(said, str) else [b.get('text', '') for b in said if b.get('type') == 'text']
         reads = ask.get('tools') and 'go' in [t.strip() for t in texts]
-        if reads: blocks = [{'type': 'tool_use', 'id': f'toolu_{i}', 'name': 'Read', 'input': {'file_path': f'{self.project}/{f}'}} for i, f in enumerate(FILES)]
+        if reads: blocks = [{'type': 'tool_use', 'id': f'toolu_{next(self.ids)}', 'name': 'Read', 'input': {'file_path': f'{self.project}/{f}'}} for f in FILES]
         else: blocks = [{'type': 'text', 'text': 'Done.'}]
         stop = 'tool_use' if reads else 'end_turn'
         usage = {'input_tokens': 1000, 'output_tokens': 10, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}
-        message = {'id': 'msg_1', 'type': 'message', 'role': 'assistant', 'model': ask.get('model'), 'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': usage}
+        message = {'id': f'msg_{next(self.ids)}', 'type': 'message', 'role': 'assistant', 'model': ask.get('model'), 'content': [], 'stop_reason': None, 'stop_sequence': None, 'usage': usage}
         if not ask.get('stream'): return self.answer(json.dumps({**message, 'content': blocks, 'stop_reason': stop}).encode())
         events = [('message_start', {'message': message})]
         for i, b in enumerate(blocks):
@@ -119,8 +120,8 @@ class Terminal:
     def end(self):
         try: os.killpg(self.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError): pass  # it has ended by itself
+        os.close(self.fd)  # first: macOS keeps a process that has ended until its terminal is closed
         os.waitpid(self.pid, 0)
-        os.close(self.fd)
 
 
 HEADER, FRAME, FILE, LABEL = 'CC Graph  g:', '╭─ src/auth/ ', '● login.ts', '▎src/auth/login.ts'
