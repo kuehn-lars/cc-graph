@@ -3,7 +3,7 @@ import { n1 } from '../layout/curves'
 
 // The picked look: warm greys like the app's, one orange for what Claude works on, and few others that each mean one thing. Dark, and light where the viewer is.
 const DARK = { ground: '#262624', panel: '#2d2d2b', hair: '#3b3b38', ink: '#f5f4ee', soft: '#b8b5a9', faint: '#8f8c81', wire: '#8a877b', edge: '#4b4b48', rimTop: '#5c5c57', rimLow: '#42423f', boxTop: '#41413e', boxLow: '#363634', nowTop: '#a55a40', nowLow: '#7d4230', claude: '#e08a6b', context: '#a9b1f7', search: '#63bcae', amber: '#f0b429', green: '#63c77c', red: '#ff7a85', flash: '#ffffff', shade: '#000000' }
-const LIGHT: typeof DARK = { ground: '#faf9f5', panel: '#f3f1ea', hair: '#e6e2d6', ink: '#1f1e1b', soft: '#5f5c52', faint: '#6f6b60', wire: '#928e80', edge: '#d8d4c7', rimTop: '#e4e0d4', rimLow: '#cdc8b9', boxTop: '#ffffff', boxLow: '#fdfcf9', nowTop: '#fbe6dc', nowLow: '#f6d6c7', claude: '#c4603d', context: '#4f5bd5', search: '#1d8577', amber: '#94600a', green: '#1f7436', red: '#c02c39', flash: '#e08a6b', shade: '#6b6553' }
+const LIGHT: typeof DARK = { ground: '#faf9f5', panel: '#f3f1ea', hair: '#e6e2d6', ink: '#1f1e1b', soft: '#5f5c52', faint: '#6f6b60', wire: '#928e80', edge: '#d8d4c7', rimTop: '#e4e0d4', rimLow: '#cdc8b9', boxTop: '#ffffff', boxLow: '#fdfcf9', nowTop: '#fbe6dc', nowLow: '#f6d6c7', claude: '#c4603d', context: '#4f5bd5', search: '#1d8577', amber: '#94600a', green: '#1f7436', red: '#c02c39', flash: '#e08a6b', shade: '#6b65538c' }
 export type Ink = keyof typeof DARK
 const vars = (tones: typeof DARK) => Object.entries(tones).map(([k, v]) => `--${k}:${v}`).join(';')
 const COLOURS = `svg{${vars(DARK)}}@media (prefers-color-scheme:light){svg{${vars(LIGHT)}}}`

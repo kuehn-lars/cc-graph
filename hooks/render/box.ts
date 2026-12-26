@@ -73,7 +73,7 @@ function tag(n: FileNode, { x, y, w, h, rx }: Shape, { now, blind }: Told, words
 /** An opened file: filled where it is in context, a dashed outline where not, its state's sign, its name, its change on a chip, a line of words and its size as a bar. */
 function box(n: FileNode, { x, y, w, h, rx }: Shape, isLow: boolean, { now, nowWords, biggest }: Told, words: Words) {
   const isNow = n.path === now, isSolid = solid(n.state), then = change(n, WORDS), out: string[] = []
-  if (isSolid && words !== 'brief') out.push(rect(x, y + h - 13, w, 18, 9.5, 'fill="url(#shade)"'))
+  if (isSolid && words !== 'brief') out.push(`<path d="M${n1(x)} ${n1(y + h - 9)}h${n1(w)}v18h${n1(-w)}z" fill="url(#shade)"/>`)
   // F15: only subagents have it.
   if (!n.mainLoop && n.agents.length) out.push(rect(x - 3, y - 3, w + 6, h + 6, rx + 3, 'fill="none" stroke="var(--search)" stroke-width="1.5" stroke-dasharray="1 4" stroke-linecap="round"'))
   const stroke = isNow ? 'var(--claude)' : n.change ? `var(--${then.ink})` : n.state === 'search' ? 'var(--search)' : isSolid ? 'url(#rim)' : 'var(--faint)'
@@ -94,4 +94,4 @@ function box(n: FileNode, { x, y, w, h, rx }: Shape, isLow: boolean, { now, nowW
 
 const fade = (id: string, top: Ink, low: Ink) => `<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="var(--${top})"/><stop offset="1" stop-color="var(--${low})"/></linearGradient>`
 /** What the markup of a file refers to. */
-export const BOX_DEFS = `<style>.track,.size{fill:none;stroke-width:3;stroke-linecap:round}.track{stroke:var(--ink);stroke-opacity:.09}</style><linearGradient id="shade" x2="0" y2="1"><stop offset=".65" stop-color="var(--shade)" stop-opacity=".24"/><stop offset="1" stop-color="var(--shade)" stop-opacity="0"/></linearGradient>${fade('box', 'boxTop', 'boxLow')}${fade('rim', 'rimTop', 'rimLow')}${fade('now', 'nowTop', 'nowLow')}`
+export const BOX_DEFS = `<style>.track,.size{fill:none;stroke-width:3;stroke-linecap:round}.track{stroke:var(--ink);stroke-opacity:.09}</style><radialGradient id="shade"><stop stop-color="var(--shade)" stop-opacity=".5"/><stop offset=".5" stop-color="var(--shade)" stop-opacity=".22"/><stop offset="1" stop-color="var(--shade)" stop-opacity="0"/></radialGradient>${fade('box', 'boxTop', 'boxLow')}${fade('rim', 'rimTop', 'rimLow')}${fade('now', 'nowTop', 'nowLow')}`
