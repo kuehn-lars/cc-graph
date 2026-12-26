@@ -30,7 +30,7 @@ import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import { BAND, stillPlaying } from './render/motion'
+import { BAND, play, stillPlaying } from './render/motion'
 import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
@@ -390,7 +390,7 @@ async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>,
   const graph = await update($, GRAPH, g => {
     const after = reduced((before = g ?? emptyGraph), typeof action === 'function' ? action() : action, turn)
     now = Object.values(after.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
-    if (at !== null) for (const path of now) for (const record of playing.values()) record.set(path, at) // before the write, which draws the pane
+    if (at !== null) for (const record of playing.values()) play(record, now, at) // before the write, which draws the pane
     return after
   })
   if (reshaped(before, graph)) queueLayout($)
@@ -758,7 +758,7 @@ export const register: Register = (on, options) => {
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
     const since = await timeOf($)
-    if (since !== null) for (const record of playing.values()) record.set(BAND, since) // before the pane is first drawn
+    if (since !== null) for (const record of playing.values()) play(record, [BAND], since) // before the pane is first drawn
     const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }) // rows: a pane above the prompt is a third of the terminal else, too short for the graph
     if (!opened.isPlaced) $.ui.toast(`CC Graph is waiting for room: ${opened.reason}`)
     else enqueue($, async () => pulse($, 'open')) // F09-R27

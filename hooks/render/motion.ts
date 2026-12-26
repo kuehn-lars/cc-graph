@@ -19,6 +19,12 @@ export function stillPlaying(record: Map<string, number>, now: number): Playing 
   return ages
 }
 
+/** Notes in `record` that each of `keys` has something to play since `at`. What has played out leaves it, as nobody else may come by while no pane is drawn. */
+export function play(record: Map<string, number>, keys: string[], at: number) {
+  stillPlaying(record, at)
+  for (const key of keys) record.set(key, at)
+}
+
 // The look at rest shows none of what plays, so where the person wants less motion, or the image never plays, nothing is lost.
 const RULES = `.flash,.ring,.comet,.glow,.band{opacity:0}.flash{fill:var(--flash)}.ring{fill:none;stroke:var(--claude);stroke-width:2;transform-box:fill-box;transform-origin:center}.comet,.glow{fill:none;stroke-linecap:round;stroke-dasharray:.14 2;stroke-dashoffset:.15}.comet{stroke:var(--flash);stroke-width:2.4}.glow{stroke:var(--claude);stroke-width:8;stroke-opacity:.45}`
 const MOVES = `@keyframes flash{from{opacity:.75}to{opacity:0}}@keyframes ring{from{opacity:.9}to{opacity:0;transform:scale(1.16,1.5)}}@keyframes run{0%{stroke-dashoffset:.15;opacity:1}85%{opacity:1}100%{stroke-dashoffset:-1;opacity:0}}
