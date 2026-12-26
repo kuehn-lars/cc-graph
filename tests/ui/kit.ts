@@ -2,6 +2,7 @@
 import type { On, RenderSurface } from 'claude-code'
 import { expect } from 'claude-code/testing'
 import type { Edge, FileNode, Graph, MemoryNote } from '../../types'
+import { upTo } from '../scenarios/kit'
 
 export const PANE_ID = 'cc-graph'
 export const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const satisfies readonly RenderSurface[]
@@ -20,6 +21,14 @@ export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows
 /** The same pane in a fullscreen terminal, where the pointer layer lies over the graph; `isFocused`: whether the pane has the keyboard. */
 export const mountFullscreen = ($: any, bodyColumns = 72, bodyRows = 34, isFocused = true) =>
   $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: PANE_ID, viewport: { columns: 160, rows: 50, isFullscreen: true }, props: { ...paneProps(bodyColumns, bodyRows), isFocused } })
+
+/** The graph at the end of the first turn of the reference session, in a fullscreen pane. */
+export async function firstTurn($: any, on: On, columns: number, bodyRows: number) {
+  await upTo($, on, 99)
+  const pane = await mountFullscreen($, columns, bodyRows)
+  await pane.press({ key: 'view-graph' })
+  return pane
+}
 
 /** Claude Code raising `ui.scroll` over a pane whose tree is as high as its body: the wheel, `by` rows. */
 export const wheel = ($: any, by: number, over: object = {}) =>
@@ -146,6 +155,10 @@ async function appCardRows(pane: any): Promise<string[]> {
   return rows
 }
 
+/** The keys the card has, in drawn order, and the ones it should have. */
+export const cardKeys = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
+export const CARD_KEYS = ['card-m', 'card-w', 'card-o', 'card-x']
+
 /** The rows and columns of the graph the card covers, the last ones included; null where no card floats over it. Where the card is as high as what it holds, they are the ones the pointer layer is told. */
 export async function cardCells(pane: any) {
   const over = (await pane.find({ key: 'card-stand' })) && (await pane.find({ type: 'Client' }))?.props.props.card
@@ -212,6 +225,13 @@ export async function shown(pane: any) {
   return { columns, cells, rows, says: /(?: \+\d+ more in the list(?: ·)?)?(?: ↑ \d+(?: rows?)?(?: ·)?)?(?: ↓ \d+ rows?)? $/.exec(rows.at(-1)!)![0].trim() }
 }
 
+type Target = { path: string; left: number; top: number; columns: number; rows: number }
+/** The files the pointer layer has under it, each with the cells of the part of its box or tag that is in view. */
+export const targets = async (pane: any): Promise<Target[]> => (await pane.find({ type: 'Client' })).props.props.files
+
+/** How many rows of the graph are above the ones that are on the screen, as the last of them says. */
+export const rowsAbove = async (pane: any) => Number(/↑ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
+
 /** Of the files called `names`, those whose tag, or box from its upper side to its lower one, is in the first `rows` rows of the graph that are on the screen; all of them unless told otherwise. */
 export async function whole(pane: any, names: string[], rows = Infinity) {
   const { cells, columns } = await shown(pane)
@@ -254,6 +274,11 @@ export async function layerDraws(pane: any) {
   }
   return { cells, size: cells.size, label, spot }
 }
+
+/** What each Text whose words match has to say. */
+export const texts = async (pane: any, text: RegExp): Promise<string[]> => (await pane.findAll({ type: 'Text', text })).map((t: any) => t.text)
+/** The props of each picture. */
+export const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
 
 /** The rows of text drawn in `el`, top to bottom: every Text that is in no other. */
 export function textRows(el: any): string[] {

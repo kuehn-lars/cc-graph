@@ -1,8 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { decode, height, lines, mount, node, start, textRows, ui, viewGraph } from './kit'
+import { decode, height, lines, mount, node, start, textRows, texts, ui, viewGraph } from './kit'
 
-const texts = async (pane: any, text: RegExp) => (await pane.findAll({ type: 'Text', text })).map((t: any) => t.text)
 
 test('F09-AC4 the mounted Raster decodes to exactly columns × rows cells', async ($, on) => {
   ui(on)

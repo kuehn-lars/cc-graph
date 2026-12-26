@@ -1,10 +1,9 @@
 import { expect, test } from 'claude-code/testing'
-import { mount, start, ui } from './kit'
+import { mount, start, texts, ui } from './kit'
 
 // Derived: no session writes six notes, so the state is seeded.
 const seedNotes = (on: any, ...notes: string[]) =>
   on('state.get', async (_$: any, e: any, next: any) => (e.key === 'notes' ? ({ value: { value: notes, version: 0 } } as any) : next(e)))
-const texts = async (pane: any, text: RegExp) => (await pane.findAll({ type: 'Text', text })).map((t: any) => t.text)
 
 test('F08-R5 the footer shows the newest five notes, one line each', async ($, on) => {
   ui(on)

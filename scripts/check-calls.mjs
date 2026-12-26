@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { callSites } from './call-sites.mjs'
-import { copies } from './copies.mjs'
+import { copies, helperCopies } from './copies.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
 import { upward } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
@@ -69,6 +69,8 @@ for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves t
 
 // A speed test with its own number of runs fails at random under the suite's load; `expectUnder` outlasts it.
 const testsDir = join(root, 'tests')
+const uiTests = existsSync(join(testsDir, 'ui')) ? readdirSync(join(testsDir, 'ui')).filter(f => /\.tsx?$/.test(f)).map(f => join(testsDir, 'ui', f)).map(file => ({ file, src: readFileSync(file, 'utf8') })) : []
+for (const c of helperCopies(uiTests)) problems.push(`written more than once in tests/ui/, share it in kit.ts: ${c}`)
 // What nothing in the kit can see: that a record doesn't grow while no pane is drawn.
 const BESIDE_THE_KIT = ['render/motion.test.ts']
 for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }).filter(f => /\.test\.tsx?$/.test(f)) : []) {

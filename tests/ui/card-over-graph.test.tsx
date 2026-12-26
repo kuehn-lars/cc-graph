@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { upTo } from '../scenarios/kit'
 import type { Graph } from '../../types'
-import { boxOf, cardCells, cardCovers, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, pickInList, seedState, start, ui } from './kit'
+import { CARD_KEYS, boxOf, cardCells, cardCovers, cardKeys, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, pickInList, seedState, start, ui } from './kit'
 
 // F10: the card floats over the graph. It moves no box and never covers the box of its file.
 
@@ -29,9 +29,6 @@ const importers = (count: number): Graph => {
   return graphOf(files, files.slice(1).map(n => imports(n.path, 'src/a.ts')))
 }
 
-const cardKeys = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
-const KEYS = ['card-m', 'card-w', 'card-o', 'card-x']
-
 test('F10-AC8 a card too long for its place says in its last line how many are left out, keeps its keys, and is whole in the list', async ($, on) => {
   ui(on)
   seedState(on, { graph: importers(30), selected: 'src/a.ts' })
@@ -46,7 +43,7 @@ test('F10-AC8 a card too long for its place says in its last line how many are l
   expect(height(await pane.find({ key: 'card' }), 70)).toBe(card.bottom - card.top + 1)
   expect(rows.slice(0, -1)).toEqual(whole.slice(0, rows.length - 1))
   expect(rows.at(-1)).toBe(`… ${33 - (rows.length - 1)} more lines in the list`)
-  expect(await cardKeys(pane)).toEqual(KEYS)
+  expect(await cardKeys(pane)).toEqual(CARD_KEYS)
 })
 
 test('F10-AC8 a selected file without a place in the graph brings no box in and moves none; its card is there, and so is the count of files that are only in the list', async ($, on) => {
@@ -107,7 +104,7 @@ for (const columns of [10, 20, 30, 40, 56, 100])
           expect([where, card.left >= 0, card.top >= 0, card.right < columns, card.bottom < rows.length]).toEqual([where, true, true, true, true])
           expect([where, await cardCovers(pane, path.slice(4))]).toEqual([where, false])
           expect([where, height(await pane.find({ key: 'card' }), text)]).toEqual([where, card.bottom - card.top + 1])
-          expect([where, await cardKeys(pane)]).toEqual([where, KEYS])
+          expect([where, await cardKeys(pane)]).toEqual([where, CARD_KEYS])
           expect([where, said.length > 0, said.every(r => cols(r) <= text)]).toEqual([where, true, true])
           if (columns >= 40) expect([where, (await pane.find({ key: 'card-w' })).props.label]).toEqual([where, 'Ask why (1 model call)'])
           if (rows.length === 6) seen.add('the lowest graph')

@@ -1,20 +1,11 @@
 import { expect, test } from 'claude-code/testing'
-import { upTo } from '../scenarios/kit'
 import type { Graph } from '../../types'
-import { TALL, cardCells, cardRows, graphOf, height, mount, mountFullscreen, node, pickInList, seedState, shown, start, textRows, ui, wheel, writes } from './kit'
+import { CARD_KEYS, TALL, cardCells, cardKeys, cardRows, firstTurn, graphOf, height, mount, mountFullscreen, node, pickInList, rowsAbove, seedState, shown, start, targets, textRows, ui, wheel, writes } from './kit'
 
 // F17: the graph and the card in a pane that has only a few rows for them.
 
-/** The first turn of the reference session in a fullscreen pane 96 columns wide, with the graph asked for. */
-async function firstTurn($: any, on: any, bodyRows: number, columns = 96) {
-  await upTo($, on, 99)
-  const pane = await mountFullscreen($, columns, bodyRows)
-  await pane.press({ key: 'view-graph' })
-  return pane
-}
-
 test('F17-AC14 at 96 columns 9 rows are enough for the graph, and with room for only 5 rows of it the list is drawn and says "Graph needs a taller pane"', async ($, on) => {
-  const pane = await firstTurn($, on, 9)
+  const pane = await firstTurn($, on, 96, 9)
   expect((await shown(pane)).rows).toHaveLength(6)
   expect(height(await pane.drawn(), 96)).toBe(9)
   expect(textRows(await pane.drawn())).not.toContain('Graph needs a taller pane')
@@ -39,13 +30,7 @@ for (const [bodyRows, rows, drawn] of [
     expect(height(await pane.drawn(), 96)).toBe(bodyRows)
   })
 
-type Target = { path: string; left: number; top: number; columns: number; rows: number }
-/** The files in view, each with the cells of the part of its box or tag that is. */
-const targets = async (pane: any): Promise<Target[]> => (await pane.find({ type: 'Client' })).props.props.files
-const click = (pane: any, { left, top }: Pick<Target, 'left' | 'top'>) => pane.pointer({ type: 'down', x: left, y: top, button: 'left' })
-const rowsAbove = async (pane: any) => Number(/↑ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
-const cardKeys = async (pane: any) => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
-const KEYS = ['card-m', 'card-w', 'card-o', 'card-x']
+const click = (pane: any, { left, top }: { left: number; top: number }) => pane.pointer({ type: 'down', x: left, y: top, button: 'left' })
 
 const ALONE = graphOf([node('src/a.ts', 1)]) // fits in six rows
 
@@ -71,7 +56,7 @@ async function lookAt(pane: any, path: string, columns: number, rows: number, wh
   const card = (await cardCells(pane))!, file = (await targets(pane)).find(f => f.path === path)
   expect([where, (await shown(pane)).rows.length, card.top >= 0, card.bottom < rows]).toEqual([where, rows, true, true])
   expect([where, height(await pane.find({ key: 'card' }), columns - (columns >= 56 ? 2 : 0))]).toEqual([where, card.bottom - card.top + 1])
-  expect([where, await cardKeys(pane)]).toEqual([where, KEYS])
+  expect([where, await cardKeys(pane)]).toEqual([where, CARD_KEYS])
   if (columns >= 56) expect([where, (await cardRows(pane))![0]]).toEqual([where, path])
   if (file) expect([where, file.top > card.bottom || file.top + file.rows <= card.top]).toEqual([where, true])
   return { card, file }
@@ -98,7 +83,7 @@ async function clickAll($: any, pane: any, columns: number, rows: number) {
 }
 
 test('F17-AC6 with 6 visible rows a click on any file of the first turn that is in view draws its card whole within them, with all its keys, and beside the file', { timeoutMs: 60_000 }, async ($, on) => {
-  await clickAll($, await firstTurn($, on, 9), 96, 6)
+  await clickAll($, await firstTurn($, on, 96, 9), 96, 6)
 })
 
 for (const [what, graph, columns, seen] of [

@@ -1,8 +1,7 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { expectUnder } from '../bench/best'
-import { upTo } from '../scenarios/kit'
-import { TALL, boxOf, cardRows, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
+import { TALL, boxOf, cardRows, firstTurn, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
 
 // F17: a graph with more files than the pane has room for scrolls. What it shows is read from the raster, and what lies over it from the pointer layer and the card.
 
@@ -13,18 +12,10 @@ function handedOn(on: any) {
   return seen
 }
 
-/** The graph at the end of the first turn of the reference session, in a fullscreen pane. */
-async function firstTurn($: any, on: any, columns: number, bodyRows: number) {
-  const seen = handedOn(on)
-  await upTo($, on, 99)
-  const pane = await mountFullscreen($, columns, bodyRows)
-  await pane.press({ key: 'view-graph' })
-  return { pane, seen }
-}
 const FILES = ['index.ts', 'login.ts', 'password.ts', 'sessions.ts', 'redis.ts', 'config.ts', 'rateLimit.ts', 'users.ts', 'package.json', 'package-lock.json']
 
 test('F17-AC1 at 96 × 12 each file of the first turn is drawn whole at one scroll position or another', async ($, on) => {
-  const { pane } = await firstTurn($, on, 96, 12)
+  const pane = await firstTurn($, on, 96, 12)
   await wheel($, -300) // to the top
   const seen = new Set(await whole(pane, FILES))
   expect(seen.size).toBeLessThan(FILES.length)
@@ -36,7 +27,7 @@ test('F17-AC1 at 96 × 12 each file of the first turn is drawn whole at one scro
 })
 
 test('F17-AC2 at 72 × 34, where all files fit, every cell is as before, and a wheel tick changes nothing and is handed on', async ($, on) => {
-  const { pane, seen } = await firstTurn($, on, 72, 34), before = (await pane.find({ type: 'Raster' })).props
+  const seen = handedOn(on), pane = await firstTurn($, on, 72, 34), before = (await pane.find({ type: 'Raster' })).props
   // The sum of the cells the graph had before it could scroll: its characters and its colours.
   expect([before.rows, [...before.cells as string].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 0)]).toEqual([28, 132079983])
   await wheel($, 3)

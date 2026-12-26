@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { complete, turn } from '../events/kit'
-import { boxOf, cardRows, decode, graphOf, imports, mountFullscreen, node, pageKey, pickInList, run, seedState, shown, start, turnShown, ui, wheel, whole, writes } from './kit'
+import { boxOf, cardRows, decode, graphOf, imports, mountFullscreen, node, pageKey, pickInList, rowsAbove, run, seedState, shown, start, turnShown, ui, wheel, whole, writes } from './kit'
 
 // F17: a graph that scrolls shows the file Claude is working on, until the person scrolls. The state here is the mod's own, written by its hooks.
 
@@ -58,9 +58,6 @@ test('F17-AC8 a file Claude reads out of view comes into view, one that is in vi
   }
 })
 
-/** How many rows are above the ones in view. */
-const above = async (pane: any) => Number(/↑ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
-
 for (const [what, move, by] of [
   ['wheel tick down', ($: any) => wheel($, 1), 1], ['wheel tick up', ($: any) => wheel($, -1), -1],
   ['page key', ($: any) => pageKey($, -1, ROWS + 6), 1 - ROWS], ['page key after a click', (_$: any, pane: any) => pane.key({ key: 'pageup' }), 1 - ROWS],
@@ -68,10 +65,10 @@ for (const [what, move, by] of [
   test(`F17 the first ${what} goes on from what is on the screen`, { options: { importEdges: false } }, async ($, on) => {
     const { pane, read } = await working($, on)
     await read(LOW)
-    const before = await above(pane)
+    const before = await rowsAbove(pane)
     expect(before).toBeGreaterThan(ROWS)
     await move($, pane)
-    expect(await above(pane)).toBe(before + by)
+    expect(await rowsAbove(pane)).toBe(before + by)
   })
 
 /** Whether Claude's reads move the graph: one of a file at the top, and one of a file further down. */
@@ -124,7 +121,7 @@ for (const [what, act] of [['a graph that was scrolled', ($: any) => wheel($, -3
     await turn($, 't3')
     await act($)
     const { rows, says } = await shown(pane)
-    expect(await above(pane)).toBeGreaterThan(ROWS)
+    expect(await rowsAbove(pane)).toBeGreaterThan(ROWS)
     const seen = await throughTurns(pane, ['view-back', 'view-back', 'view-forward', 'view-forward', 'view-back', 'view-back', 'view-live'])
     expect(seen.map(s => s.turn)).toEqual(['turn 2 of 3', 'turn 1 of 3', 'turn 2 of 3', 'live', 'turn 2 of 3', 'turn 1 of 3', 'live'])
     for (const s of seen) expect(s.rows).toEqual(rows)
@@ -247,7 +244,7 @@ for (const [how, pick] of [['clicked', click], ['picked in the list', pickInList
     await pick(pane, LOW)
     await wheel($, -300)
     for (const key of ['view-list', 'view-graph']) await pane.press({ key })
-    expect(await above(pane)).toBe(0)
+    expect(await rowsAbove(pane)).toBe(0)
   })
 
 /** A file at the top is the newest, one further down was picked in the list of a pane too low for the graph, and the pane has become higher since. */
@@ -275,10 +272,10 @@ for (const [what, act, isFollowing] of [
   test(`F17 g brings a file picked in the list no longer in view after ${what}`, { options: { importEdges: false } }, async ($, on) => {
     const { pane, read } = await lowered($, on)
     await act($, pane, read)
-    const before = await above(pane)
+    const before = await rowsAbove(pane)
     expect(await inView(pane)).not.toContain(LOW) // or the test would prove nothing
     for (const key of ['view-list', 'view-graph']) await pane.press({ key })
-    expect(await above(pane)).toBe(before)
+    expect(await rowsAbove(pane)).toBe(before)
     expect(await follows(pane, read)).toBe(isFollowing)
   })
 

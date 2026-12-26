@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { graphOf, imports, mount, mountFullscreen, node, paneProps, seedState, start, textRows, ui } from './kit'
+import { graphOf, imports, mount, mountFullscreen, node, paneProps, seedState, start, targets, textRows, ui } from './kit'
 
 // F10: what the person does in the pointer layer reaches the mod, all of it and once. A surface delivers one post of a layer per frame, the last one, so a click, a key and a move that come together are a case of their own.
 
@@ -69,8 +69,7 @@ async function lit(pane: any) {
   const boxes: any[] = (await pane.drawn({ in: 'pointer' })).children ?? [], box = boxes.find(b => b.props.key === 'box'), label = boxes.find(b => b.props.key === 'label')
   return { frame: box && { left: box.props.left, top: box.props.top, columns: box.props.width, rows: box.props.height }, isPressed: !!box?.children?.length, label: label && { ...label.props, words: textRows(label) } }
 }
-const targets = async (pane: any): Promise<any[]> => (await pane.find({ type: 'Client' })).props.props.files
-const spotOf = async (pane: any, path: string) => { const { left, top, columns, rows } = (await targets(pane)).find(f => f.path === path); return { left, top, columns, rows } }
+const spotOf = async (pane: any, path: string) => { const { left, top, columns, rows } = (await targets(pane)).find(f => f.path === path)!; return { left, top, columns, rows } }
 
 test('F10 on its way from one file to the next the pointer crosses a gap, and neither the frame nor the lines go out in between: one redraw', async ($, on) => {
   const { pane, redraws } = await open($, on, 'desktop')
