@@ -34,8 +34,8 @@ const fillOf = (n: FileNode, isFocus: boolean): number | null => (!solid(n.state
 const towards = (step: number) => (step === 1 ? RIGHT : step === -1 ? LEFT : step > 0 ? DOWN : UP)
 
 // F08-R7: what an empty graph says, centred: at live, and for an earlier turn (F13).
-const NO_FILES: [string, number][] = [['No files yet in this turn', TONE.inactive.rgb]]
-const WELCOME: [string, number][] = [['✻', TONE.claude.rgb], ['', DEFAULT], ['The graph starts with your next prompt', DEFAULT], ['', DEFAULT], ['Every file Claude reads, searches', TONE.inactive.rgb], ['or changes appears here,', TONE.inactive.rgb], ['linked by its imports.', TONE.inactive.rgb]]
+export const NO_FILES: [string, number][] = [['No files yet in this turn', TONE.inactive.rgb]]
+export const WELCOME: [string, number][] = [['✻', TONE.claude.rgb], ['', DEFAULT], ['The graph starts with your next prompt', DEFAULT], ['', DEFAULT], ['Every file Claude reads, searches', TONE.inactive.rgb], ['or changes appears here,', TONE.inactive.rgb], ['linked by its imports.', TONE.inactive.rgb]]
 
 /**
  * `columns × rows` cells on the terminal's own background (F09-R23): the folders' frames, the boxes and the import lines where `place` puts them (R24, R30), the lines in box-drawing characters (R26).

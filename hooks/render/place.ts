@@ -264,9 +264,33 @@ function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
  * Where everything of `view` goes on `columns × rows` cells. F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns.
  * Only `focus` reads what is `selected`: selecting a file moves no box and no line (F10-AC8).
  */
-export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
-  const nowOf = (g: Graph) => nowNode(g)?.path ?? null
-  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan)), { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
+export function place(view: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
+  return routed(view, placeBoxes(view.plan, layout, columns, rows, nowOf(view.plan)), columns, rows, selected)
+}
+
+const nowOf = (g: Graph) => nowNode(g)?.path ?? null
+
+function routed({ graph, plan }: View, boxes: Boxes, columns: number, rows: number, selected: string | null): Places {
+  const { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
   const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
   return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus }
+}
+
+/**
+ * F10: `place` for a drawing that the pane can scroll: from `rows` on as many as it takes to give every file its place, a box for each one that was opened, `most` at the most. A graph that fits `rows` is where the terminal has it.
+ * One that doesn't is placed on `most` rows and then on what its frames take there, so the lines are worked out once. What doesn't fit `most` becomes tags, then is left out, as in the terminal.
+ */
+export function placeTall(view: View, layout: Layout, columns: number, rows: number, most: number): Places & { rows: number } {
+  const files = Object.values(view.plan.files), boxed = files.filter(n => n.state !== 'ghost').length, now = nowOf(view.plan)
+  const isWhole = ({ placed }: Boxes) => placed.size === files.length && [...placed.values()].filter(p => p.boxed).length === boxed
+  let high = Math.min(rows, most), boxes = placeBoxes(view.plan, layout, columns, high, now)
+  if (!isWhole(boxes) && high < most) {
+    boxes = placeBoxes(view.plan, layout, columns, (high = most), now)
+    if (isWhole(boxes)) {
+      const low = Math.max(rows, Math.max(...boxes.frames.map(f => f.top + f.g.h)) - Math.min(...boxes.frames.map(f => f.top)))
+      const tight = placeBoxes(view.plan, layout, columns, low, now)
+      if (isWhole(tight)) [boxes, high] = [tight, low]
+    }
+  }
+  return { ...routed(view, boxes, columns, high, null), rows: high }
 }

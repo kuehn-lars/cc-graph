@@ -80,30 +80,40 @@ function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[],
   return null
 }
 
-type Drawn = { graph: Graph; scene: Scene; memory: MemoryNote[]; fill: Fill | null; notes: string[]; columns: number; margin: number; room: Room; selected: string | null; card: Facts | null; showBlind: boolean; isAwake: boolean; hasPointer: boolean }
+type Drawn = Around & { scene: Scene; memory: MemoryNote[]; room: Room; card: Facts | null; isAwake: boolean; hasPointer: boolean }
 
 /** `scene` is what the raster shows. `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
 export function renderGraph(table: Table, { graph, scene, memory, fill, notes, columns, margin, room, selected, card, showBlind, isAwake, hasPointer }: Drawn) {
-  const { Box, Text, Raster, Client } = table, width = scene.columns
+  const { Box, Raster, Client } = table, width = scene.columns
   const files = Array.from(scene.boxes, ([path, box]) => ({ path, ...spotOf(box) }))
   const box = card && files.find(f => f.path === card.file.path)
   const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
+  const legend = room.hasLegend ? legendLines(graph, memory, columns) : []
+  return graphView(table, { graph, fill, notes, columns, margin, selected, showBlind }, legend, (
+    <Box key="stage" flexDirection="column">
+      <Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} />
+      {pointer && (
+        <Box key="pointer-box" position="absolute" left={0} top={0} width={width} height={room.rows}>
+          <Client key={POINTER} module="./pointer.tsx" width={width} height={room.rows} props={pointer} />
+        </Box>
+      )}
+      {over && renderCard(table, over.card, isAwake, over.spot)}
+    </Box>
+  ))
+}
+
+/** What the view says around its `stage`, whatever draws that: the meter above, and under it the now line, the legend's lines and the notes. */
+export type Around = { graph: Graph; fill: Fill | null; notes: string[]; columns: number; margin: number; selected: string | null; showBlind: boolean; hasBar?: boolean }
+export function graphView(table: Pick<Table, 'Box' | 'Text'>, { graph, fill, notes, columns, margin, selected, showBlind, hasBar = true }: Around, legend: Seg[][], stage: ReturnType<Table['Box']>) {
+  const { Box, Text } = table
   return (
     <Box flexDirection="column">
-      <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>
-      <Box key="stage" flexDirection="column">
-        <Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} />
-        {pointer && (
-          <Box key="pointer-box" position="absolute" left={0} top={0} width={width} height={room.rows}>
-            <Client key={POINTER} module="./pointer.tsx" width={width} height={room.rows} props={pointer} />
-          </Box>
-        )}
-        {over && renderCard(table, over.card, isAwake, over.spot)}
-      </Box>
+      <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind, hasBar), columns)}</Box>
+      {stage}
       <Box key="below" flexDirection="column" paddingX={margin}>
         {segLine(table, 'now', nowSegs(graph, columns, selected), columns)}
-        {room.hasLegend && legendLines(graph, memory, columns).map((segs, i) => segLine(table, `legend-${i + 1}`, segs, columns))}
+        {legend.map((segs, i) => segLine(table, `legend-${i + 1}`, segs, columns))}
         {notes.slice(-FOOTER_NOTES).map((n, i) => <Text key={`note-${i}`} dimColor>{fit(n, columns)}</Text>)}
       </Box>
     </Box>
