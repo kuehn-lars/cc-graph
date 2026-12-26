@@ -153,3 +153,28 @@ test('F10-AC12 the label is a tooltip: framed, on a ground of its own, never ove
   }
   expect(seen).toBeGreaterThan(6)
 })
+
+for (const surface of DRAWN)
+  test(`F10-AC2 on ${surface} a click counts whatever layer was heard before: one whose clock ran ahead, one that heard more, and more of them than anybody keeps in mind`, async ($, on) => {
+    const { pane, selected } = await open($, on, surface)
+    await pane.post({ layer: 'ahead', acts: [{ select: 'src/b.ts', n: 4_000_000_000_000 }] })
+    await pane.unmount()
+    const expected: unknown[] = ['src/b.ts']
+    for (let i = 0; i < 12; i++) {
+      const next = surface === 'terminal' ? await mountFullscreen($, 72, 34, false) : await mount($, surface, 89, 34)
+      for (const path of i ? ['src/a.ts'] : ['src/a.ts', null, 'src/a.ts', null]) { await (await at(next, path, 'down'))(); expected.push(path) }
+      await (await at(next, null, 'down'))()
+      expected.push(null)
+      await next.unmount()
+    }
+    expect(selected).toEqual(expected)
+  })
+
+test('F10 a pane that was closed with the pointer on a file opens with no line lit', async ($, on) => {
+  const { pane } = await open($, on, 'desktop'), over = async (p: any) => (await p.findAll({ type: 'Svg' }))[1].props.source
+  const plain = await over(pane)
+  await (await at(pane, 'src/b.ts'))()
+  expect(await over(pane)).not.toBe(plain)
+  await pane.unmount()
+  expect(await over(await mount($, 'desktop', 89, 34))).toBe(plain)
+})

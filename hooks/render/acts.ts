@@ -1,10 +1,27 @@
-// Pure: what a pointer layer still tells the mod of what the person did (F10).
-import type { Act } from '../parse/post'
+// What a pointer layer tells the mod of what the person did (F10). A surface delivers one post of a layer per frame, the last, so each post brings along what was done just before it as well. The mod knows by the layer and the number of an act what it has done already.
+import type { ClientSurface } from 'claude-code'
+import type { Act, Post } from '../parse/post'
 
-// A surface delivers one post of a layer per frame, the last, so each post carries what was done in the time before it as well; the mod knows by `at` what it has heard. Far longer than a frame takes.
-const KEPT_MS = 500
+/** `layer`: a name no other instance has, as each counts its acts from 1. `acts`: the last ones. */
+export type Outbox = { layer: string; count: number; acts: Act[]; isAging: boolean }
+export const outbox = (layer: string): Outbox => ({ layer, count: 0, acts: [], isAging: false })
 
-/** The acts to post once the person did `act` at `now`. Two never have the same time. */
-export const withAct = (acts: Act[], act: Act, now: number): Act[] => [...recent(acts, now), { ...act, at: Math.max(now, (acts.at(-1)?.at ?? 0) + 1) }]
+// Far longer than a frame, and short, because a mod that is loaded anew does what still comes along a second time. No clock tells the age: it can be set, and another device has another.
+const AGE_MS = 250
 
-export const recent = (acts: Act[], now: number) => acts.filter(a => now - a.at! < KEPT_MS)
+/** Posts `what` and the last acts, with `act` as the newest. An act leaves at the second turn of the timer that finds it. */
+export function send(surface: Pick<ClientSurface, 'post' | 'every'>, box: Outbox, what: Pick<Post, 'hover'>, act?: Act) {
+  if (act) box.acts = [...box.acts, { ...act, n: ++box.count }]
+  if (act && !box.isAging) {
+    box.isAging = true
+    let found = 0
+    const stop = surface.every(AGE_MS, () => {
+      box.acts = box.acts.filter(a => a.n! > found)
+      found = box.count
+      if (box.acts.length) return
+      stop()
+      box.isAging = false
+    })
+  }
+  surface.post({ layer: box.layer, ...what, acts: box.acts } satisfies Post)
+}

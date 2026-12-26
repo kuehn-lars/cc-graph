@@ -9,7 +9,7 @@ import { asked, noted, relinked, targetOf, type ImportTarget, type Linked } from
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
 import { withCapNote, withHiddenNote } from './model/notes'
-import { askedFor, layerAfter, withHover, withKeys, type PointerLayer } from './model/pointerLayer'
+import { askedFor, layerAfter, unheard, withHover, withKeys, type PointerLayer } from './model/pointerLayer'
 import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
 import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended, type Pressed } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
@@ -290,8 +290,8 @@ const keep = <T,>(drawn: Map<RenderSurface, T>, surface: RenderSurface, now: T |
 // F10: whether a file was ever picked: from then on nobody has to be told that they can be.
 let hasPicked = false
 
-// F10: when the last act was done that the mod has heard. A post brings those before it along, as one that another overtook is never delivered.
-let heard = 0
+// F10: what each pointer layer was heard doing last. A post brings what came before it along, as one that another overtook is never delivered.
+const heard = new Map<string, number>()
 /** One act after the other: a key right after a click acts on the file that was clicked. */
 const inTurn = oneAtATime()
 async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, surface: RenderSurface, act: Act) {
@@ -782,13 +782,10 @@ export const register: Register = (on, options) => {
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
     const post = postOf(e.data)
-    const hover = post?.hover
+    if (!post) return out
+    const { hover } = post
     if (hover !== undefined) layersNow($, [e.surface], layer => withHover(layer, hover)) // a pointer at rest doesn't have the keyboard
-    for (const act of post?.acts ?? []) {
-      if (act.at !== undefined && act.at <= heard) continue
-      heard = act.at ?? heard
-      void inTurn(() => doAct($, e.surface, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
-    }
+    for (const act of unheard(heard, post)) void inTurn(() => doAct($, e.surface, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
     return out
   }).catch(($, e, next) => next(e))
 

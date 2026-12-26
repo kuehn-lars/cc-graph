@@ -1,5 +1,5 @@
 // Pure: the pointer layer as the pane drew it last (F10): what its posts may ask for, and whether it has the keyboard.
-import type { Act } from '../parse/post'
+import type { Act, Post } from '../parse/post'
 
 type Press = () => Promise<unknown>
 /**
@@ -27,3 +27,15 @@ export const askedFor = (layer: PointerLayer | undefined, act: Act, selected: st
   !layer ? undefined
     : 'key' in act ? layer.presses.get(act.key) ?? (selected === null ? undefined : layer.cardPress(selected, act.key))
       : act.select === null || layer.files.has(act.select) ? () => select(act.select) : undefined
+
+const LAYERS_KEPT = 8 // a layer ends without a word; more than these are never drawn at once
+
+/** The acts of a post that weren't heard before. `heard` holds, for the layers heard last, the number of the last act of each, and takes note of these. */
+export function unheard(heard: Map<string, number>, { layer, acts }: Post): Act[] {
+  if (layer === undefined) return acts
+  const last = heard.get(layer) ?? 0
+  heard.delete(layer)
+  heard.set(layer, Math.max(last, ...acts.map(a => a.n ?? 0)))
+  if (heard.size > LAYERS_KEPT) heard.delete(heard.keys().next().value!)
+  return acts.filter(a => (a.n ?? Infinity) > last)
+}

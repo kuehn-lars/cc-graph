@@ -1,6 +1,6 @@
 // ADR 0003: the module variables of `sources` that hold something and that `resetState` doesn't empty, as `name: file:line`. Pure, so check-calls.mjs and a test share it.
 // What may outlive a conversation, because it is about the folder or the pane.
-const OUTLIVES = ['jobs', 'drawn', 'root', 'bases', 'refreshQueued']
+const OUTLIVES = ['jobs', 'drawn', 'root', 'bases', 'refreshQueued', 'heard']
 const HOLDER = /^(?:let|const) (\w+)(?:: .+)? = (?:null|\[\]|\{\}|new (?:Map|Set)(?:<.*>)?\(\))/gm
 
 export function leftovers(sources) {

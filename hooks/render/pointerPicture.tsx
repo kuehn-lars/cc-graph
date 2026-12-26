@@ -1,8 +1,8 @@
 // The pointer layer (F10) over the pictures of the desktop app, on the drawing thread as `pointer.tsx` is. It counts in cells what the pictures draw in pixels, so it takes where the pointer is as a share of its own size.
 // It frames the file under the pointer and shows its label. It can draw no curves, so the mod lights that file's import lines in the second picture: the layer posts which file it is.
 import type { ClientPointerEvent, ClientSurface } from 'claude-code'
-import type { Act, Post } from '../parse/post'
-import { recent, withAct } from './acts'
+import type { Act } from '../parse/post'
+import { outbox, send, type Outbox } from './acts'
 import { isIn, labelRows, labelSpot, type LabelFacts } from './label'
 import { segLine } from './line'
 import type { Spot } from './place'
@@ -15,9 +15,9 @@ export type PicturePointerProps = { columns: number; rows: number; files: Pictur
 
 /**
  * Where the pointer is on the pictures, in their cells, and the file there. `lit` is the file that is framed: the one under the pointer, or for a moment the one it has just left. `told`: the file the mod was told of last.
- * `pressed`: the file of a click whose card isn't there yet. `acts`: what the person did last.
+ * `pressed`: the file of a click whose card isn't there yet. `box`: what the mod is still told.
  */
-type Pointer = { at: readonly [x: number, y: number] | null; hit: string | null; lit: string | null; told: string | null; pressed: string | null; acts: Act[]; isSettling: boolean }
+type Pointer = { at: readonly [x: number, y: number] | null; hit: string | null; lit: string | null; told: string | null; pressed: string | null; box: Outbox; isSettling: boolean }
 
 // How long the pointer has to stay where it is before a file goes out, and before the mod draws other lines: on its way from one file to the next it crosses the gap between them, and often a third file.
 const SETTLE_MS = 30
@@ -27,10 +27,9 @@ const GAP = 0.4 // the rows between a file and its label or card
 // One object for as long as the layer lives, in a state that is new for each drawing: a timer that began before a redraw goes on with what is true now.
 export default function PointerPictureLayer({ columns, rows, files, card }: PicturePointerProps, surface: ClientSurface<{ now: Pointer }>) {
   const { Box } = surface.elements
-  const { now } = surface.state ?? { now: { at: null, hit: null, lit: null, told: null, pressed: null, acts: [], isSettling: false } }
+  const { now } = surface.state ?? { now: { at: null, hit: null, lit: null, told: null, pressed: null, box: outbox(Math.random().toString(36)), isSettling: false } }
   const draw = () => surface.setState({ now })
-  const post = (acts = recent(now.acts, Date.now())) => surface.post({ hover: now.told, acts: (now.acts = acts) } satisfies Post)
-  const tell = (act: Act) => post(withAct(now.acts, act, Date.now()))
+  const post = (act?: Act) => send(surface, now.box, { hover: now.told }, act)
 
   /** The file whose box holds a point, in cells with their fraction; none under the card. */
   const fileAt = (at: Pointer['at']) => (!at || (card && isIn(card, ...at)) ? null
@@ -60,20 +59,23 @@ export default function PointerPictureLayer({ columns, rows, files, card }: Pict
     now.lit = now.hit ?? now.lit
     if (e.type === 'down' && e.button === 'left' && !isOnCard) {
       now.pressed = now.lit = now.told = now.hit
-      tell({ select: now.hit })
+      post({ select: now.hit })
       return draw()
     }
     if (now.told === null && now.hit !== null) { now.told = now.hit; post() } // nothing is lit yet: at once
     else if (now.told !== now.hit || now.lit !== now.hit) settle()
-    if (now.lit !== before || !surface.state) draw() // only what changes the drawing asks for a new one
+    if (now.lit !== before) draw() // only what changes the drawing asks for a new one
   })
   // Listening is what gives the layer the keyboard on a click, also when the person was typing in the prompt.
   surface.onKey(({ key, ctrl, meta }) => {
     if (ctrl || meta) return
-    if (!surface.state) draw()
-    tell({ key })
+    post({ key })
   })
 
+  if (!surface.state) { // the first drawing: a pane closed with the pointer on a file told nobody that it left
+    draw()
+    post()
+  }
   // Claude's work moves files, and a card comes and goes, under a pointer at rest.
   now.hit = fileAt(now.at)
   now.lit = now.hit ?? now.lit
