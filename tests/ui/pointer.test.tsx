@@ -13,18 +13,18 @@ const TURNS = { turn: 3, timeline: { base: EARLIER, snapshots: [
   { turn: 2, at: 0, diff: { seq: 3, files: GRAPH.files, moved: [], edgesAdded: GRAPH.edges, edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } },
 ] } }
 
-/** Every state the mod writes and every call that leaves it, in order. `holdsAnswer`: the answer to "Ask why" never comes. */
-function effects(on: any, holdsAnswer: boolean) {
+/** Every state the mod writes and every call that leaves it, in order. The answer to "Ask why" comes after `holdsAnswer`. */
+function effects(on: any, holdsAnswer: Promise<void>) {
   const seen: [string, unknown][] = []
   on('state.set', (_$: any, e: any, next: any) => (seen.push([`state ${e.key}`, e.value]), next(e)))
   on('prompt.fill', (_$: any, e: any) => (seen.push(['fill', e.text]), { isFilled: true }))
-  on('model.fork', (_$: any, e: any) => (seen.push(['fork', e.prompt]), holdsAnswer ? new Promise(() => {}) : { value: { isAnswered: true, text: 'Because.', usage: {} } }))
+  on('model.fork', async (_$: any, e: any) => (seen.push(['fork', e.prompt]), await holdsAnswer, { value: { isAnswered: true, text: 'Because.', usage: {} } }))
   on('process.run', (_$: any, e: any) => (seen.push(['run', e.argv]), { value: { exitCode: 0, stdout: '', stderr: '' } }))
   return { seen, of: (what: string) => seen.filter(([w]) => w === what).map(([, value]) => value) }
 }
 
 /** A fullscreen pane with the graph of three files, and what the mod did in it (see `effects`). */
-async function open($: any, on: any, { isFocused = true, holdsAnswer = false, state = {} as Record<string, unknown> } = {}) {
+async function open($: any, on: any, { isFocused = true, holdsAnswer = Promise.resolve(), state = {} as Record<string, unknown> } = {}) {
   const { toasts } = ui(on)
   seedState(on, { graph: GRAPH, ...state })
   const { seen, of } = effects(on, holdsAnswer)
@@ -156,7 +156,7 @@ test('F10-AC10 a key that the pane does not draw just then does nothing: a card\
 
 test('F11-AC6 w pressed twice in the layer while the first answer is on its way makes one model call, and x still closes the card', async ($, on) => {
   const clock = mock.clock(on)
-  const { pane, of } = await open($, on, { holdsAnswer: true })
+  const { pane, of } = await open($, on, { holdsAnswer: new Promise(() => {}) })
   await click(pane, 'a.ts')
   for (const key of ['w', 'w']) { void pane.key({ key }); await clock.settle() }
   expect(of('fork')).toHaveLength(1)
@@ -202,6 +202,22 @@ for (const [sign, act] of [
     await act(pane, $)
     expect(await keysIn(pane)).toEqual(AT_PROMPT)
   })
+
+test('F10 a click on "Ask why" gives the keyboard to the prompt at once, not when the answer comes; and an answer that comes after another click on the graph leaves it with the layer', async ($, on) => {
+  const clock = mock.clock(on)
+  let answer = () => {}
+  const { pane } = await open($, on, { isFocused: false, holdsAnswer: new Promise(resolve => { answer = resolve }) })
+  await click(pane, 'a.ts')
+  const pressed = pane.press({ key: 'card-w' })
+  await clock.settle()
+  expect(await keysIn(pane)).toEqual(AT_PROMPT)
+  await click(pane, 'a.ts')
+  expect(await keysIn(pane)).toEqual(IN_LAYER)
+  answer()
+  await pressed
+  expect(await cardRows(pane)).toContain('  Because.')
+  expect(await keysIn(pane)).toEqual(IN_LAYER)
+})
 
 for (const [what, act] of [
   ['a turn that starts by itself, as one whose prompt waited does', ($: any) => $.turn.start({ text: 'go on', turnId: 't2' })],
