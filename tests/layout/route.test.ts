@@ -1,9 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 import { HIDDEN, route } from '../../hooks/layout/route'
 import type { Edge } from '../../types'
+import { imports } from '../ui/kit'
 
 const COLUMNS = 40, ROWS = 24
-const edge = (from: string, to: string, over: Partial<Edge> = {}): Edge => ({ from, to, kind: 'import', blind: false, guessed: false, ...over })
 
 /** One folder's frame a row, at `left`, `top` and `w` columns wide, each around one box of its own name, 2 columns and a row further in. */
 const folders = (at: Record<string, [left: number, top: number, w: number]>) => ({
@@ -17,23 +17,23 @@ const lines = (at: Parameters<typeof folders>[0], ...edges: Edge[]) => {
 
 test('F09-R26 a line runs from the cell under the importer\'s box to the cell over the box of the file it imports, and says whose it is', () => {
   // The box of `a` is 11 columns wide from column 6, so its middle is column 11; its bottom side is row 3. The box of `b` begins in row 11.
-  expect(lines({ a: [4, 0, 15], b: [4, 10, 15] }, edge('a', 'b'))).toEqual([{ from: 'a', to: 'b', blind: false, isUpward: false, path: [[11, 4], [11, 10]] }])
+  expect(lines({ a: [4, 0, 15], b: [4, 10, 15] }, imports('a', 'b'))).toEqual([{ from: 'a', to: 'b', blind: false, isUpward: false, path: [[11, 4], [11, 10]] }])
 })
 
 test('F09-R26 a line to a file at the side turns twice, in the highest row that is free', () => {
   // Row 4 is the bottom side of the frame of `a`, so the line turns under it, and it enters `b` in the middle, right of the frame's title.
-  expect(lines({ a: [2, 0, 13], b: [20, 10, 13] }, edge('a', 'b'))[0]!.path).toEqual([[8, 4], [8, 5], [26, 5], [26, 10]])
+  expect(lines({ a: [2, 0, 13], b: [20, 10, 13] }, imports('a', 'b'))[0]!.path).toEqual([[8, 4], [8, 5], [26, 5], [26, 10]])
 })
 
 test('F09-R26 a line whose way is blocked goes round: out under its own folder, down a free column, in over the other', () => {
   // `wall` is as wide as the boxes of `a` and `b`, so every straight way crosses it; the nearest column beside its frame is 28, left of it 1.
-  const { path } = lines({ a: [8, 0, 13], wall: [2, 8, 26], b: [8, 16, 13] }, edge('a', 'b'))[0]!
+  const { path } = lines({ a: [8, 0, 13], wall: [2, 8, 26], b: [8, 16, 13] }, imports('a', 'b'))[0]!
   expect(path).toEqual([[14, 4], [14, 5], [1, 5], [1, 15], [14, 15], [14, 16]])
 })
 
 test('F10 the lines of one file can be read without painting a cell: which end is the imported one, and which line is blind', () => {
   const all = lines({ a: [4, 0, 14], b: [4, 8, 14], c: [4, 16, 14] },
-    edge('a', 'b'), edge('b', 'c', { blind: true }), edge('c', 'a'), edge('c', 'gone'), edge('a', 'c', { kind: 'decision' }))
+    imports('a', 'b'), imports('b', 'c', { blind: true }), imports('c', 'a'), imports('c', 'gone'), imports('a', 'c', { kind: 'decision' }))
   expect(all.map(l => [l.from, l.to])).toEqual([['a', 'b'], ['b', 'c'], ['c', 'a']]) // a file without a place has no line, and a decision is no import
   expect(all.filter(l => l.from === 'c' || l.to === 'c')).toEqual([
     { from: 'b', to: 'c', blind: true, isUpward: false, path: [[11, 12], [11, 16]] },
@@ -44,7 +44,7 @@ test('F10 the lines of one file can be read without painting a cell: which end i
 test('F10 between two boxes a single row apart a line is one cell, and says which way it goes', () => {
   const at = (top: number) => ({ left: 4, top, w: 9, h: 3, frame: { top: 0, bottom: 8 } })
   const placed = new Map([['a', at(1)], ['b', at(5)]])
-  const { lines } = route([edge('a', 'b'), edge('b', 'a')], placed, [{ left: 2, top: 0, g: { title: ' src/ ', w: 13, h: 9 } }], COLUMNS, ROWS)
+  const { lines } = route([imports('a', 'b'), imports('b', 'a')], placed, [{ left: 2, top: 0, g: { title: ' src/ ', w: 13, h: 9 } }], COLUMNS, ROWS)
   expect(lines.map(l => [l.path, l.isUpward])).toEqual([[[[8, 4]], false], [[[8, 4]], true]])
 })
 
@@ -68,7 +68,7 @@ test('F09-R26 over 100 graphs every line leaves its importer, turns at each corn
       left += w + 1 + under(6)
     }
     const names = Object.keys(at), { placed } = folders(at)
-    const all = lines(at, ...Array.from({ length: 12 }, () => edge(names[under(names.length)]!, names[under(names.length)]!)))
+    const all = lines(at, ...Array.from({ length: 12 }, () => imports(names[under(names.length)]!, names[under(names.length)]!)))
     drawn += all.length
     for (const { from, to, isUpward, path } of all) {
       const a = placed.get(from)!, b = placed.get(to)!, [x0, y0] = path[0]!, [x1, y1] = path.at(-1)!

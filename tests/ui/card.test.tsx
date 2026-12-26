@@ -1,10 +1,8 @@
 import { expect, test } from 'claude-code/testing'
-import type { Edge, FileNode, ThinkingNote } from '../../types'
-import { cardRows, cols, graphOf, height, mount, node, seedState, start, ui, writes } from './kit'
+import type { FileNode, ThinkingNote } from '../../types'
+import { cardRows, cols, graphOf, height, imports, mount, node, seedState, start, ui, writes } from './kit'
 
 const DRAWN = ['terminal', 'desktop'] as const
-
-const imports = (from: string, to: string, over: Partial<Edge> = {}): Edge => ({ from, to, kind: 'import', blind: false, guessed: false, ...over })
 
 /** The rows under the heading `title`, up to the next one: the indented ones. */
 const under = (rows: string[] | null, title: string) => {

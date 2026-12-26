@@ -54,6 +54,9 @@ export const node = (path: string, touched: number, over: Partial<FileNode> = {}
   readId: null, agents: [], mainLoop: true, firstTurn: 1, lastTurn: 1, touched, ...over,
 })
 
+/** The import of the file `to` in the file `from`. */
+export const imports = (from: string, to: string, over: Partial<Edge> = {}): Edge => ({ from, to, kind: 'import', blind: false, guessed: false, ...over })
+
 /** The graph that holds these nodes and edges. */
 export const graphOf = (nodes: FileNode[], edges: Edge[] = []): Graph =>
   ({ seq: Math.max(0, ...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges, decisions: [], compactions: [] })
@@ -114,7 +117,7 @@ export function decode(raster: any): { char: string; fg: number; bg: number }[] 
 
 /** The test's own `state.get` hook beneath the mod: `view` is `graph`, and `graph`, `layout` and (when given) `memory` hold these. */
 export function viewLaidOut(on: On, nodes: FileNode[], edges: [string, string][], layout: Record<string, { x: number; y: number }>, memory: MemoryNote[] = [], selected: string | null = null) {
-  const graph = graphOf(nodes, edges.map(([from, to]) => ({ from, to, kind: 'import', blind: false, guessed: false })))
+  const graph = graphOf(nodes, edges.map(([from, to]) => imports(from, to)))
   const values: Record<string, unknown> = { view: 'graph', graph, layout, ...(memory.length ? { memory } : {}), ...(selected ? { selected } : {}) }
   seedState(on, values)
 }

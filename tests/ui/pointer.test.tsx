@@ -1,10 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
-import { boxOf, cardCells, cardRows, decode, graphOf, lines, mountFullscreen, node, paneProps, seedState, start, textRows, ui } from './kit'
+import { boxOf, cardCells, cardRows, decode, graphOf, imports, lines, mountFullscreen, node, paneProps, seedState, start, textRows, ui } from './kit'
 
 // F10: the pointer layer over the graph in the fullscreen terminal. It posts what was clicked and which key was pressed.
 
-const link = (from: string, to: string) => ({ from, to, kind: 'import' as const, blind: false, guessed: false })
-const GRAPH = graphOf([node('src/a.ts', 3), node('src/b.ts', 2), node('lib/c.ts', 1)], [link('src/a.ts', 'src/b.ts'), link('src/b.ts', 'lib/c.ts')])
+const GRAPH = graphOf([node('src/a.ts', 3), node('src/b.ts', 2), node('lib/c.ts', 1)], [imports('src/a.ts', 'src/b.ts'), imports('src/b.ts', 'lib/c.ts')])
 
 // Turn 1 ended with src/a.ts alone, turn 2 with all three.
 const EARLIER = graphOf([node('src/a.ts', 1)])

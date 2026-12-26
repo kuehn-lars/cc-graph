@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { upTo } from '../scenarios/kit'
 import type { Graph } from '../../types'
-import { boxOf, cardCells, cardCovers, cardRows, cols, decode, graphOf, height, lines, mount, node, paneFor, seedState, start, ui } from './kit'
+import { boxOf, cardCells, cardCovers, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, seedState, start, ui } from './kit'
 
 // F10: the card floats over the graph. It moves no box and never covers the box of its file.
 
@@ -26,7 +26,7 @@ test('F10-AC8 in the first turn of the reference session, 72 × 34, selecting sr
 /** A graph in which `count` files import `src/a.ts`. */
 const importers = (count: number): Graph => {
   const files = [node('src/a.ts', 100), ...Array.from({ length: count }, (_, i) => node(`src/f${i}.ts`, i + 1))]
-  return graphOf(files, files.slice(1).map(n => ({ from: n.path, to: 'src/a.ts', kind: 'import', blind: false, guessed: false })))
+  return graphOf(files, files.slice(1).map(n => imports(n.path, 'src/a.ts')))
 }
 
 const cardKeys = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
@@ -72,7 +72,7 @@ test('F10-AC8 a selected file without a place in the graph brings no box in and 
 const alone = graphOf([node('src/a.ts', 1, { change: 'edited', added: 3, removed: 1, reason: 'changed by `sed -i s/a/b/ src/a.ts`' })])
 const several = graphOf(
   [node('src/a.ts', 7), node('src/b.ts', 6), node('lib/c.ts', 5), node('lib/d.ts', 4, { state: 'compacted' }), node('src/g.ts', 3, { state: 'ghost', tokens: null, seen: '' }), node('app/e.ts', 2), node('app/f.ts', 1)],
-  [['src/a.ts', 'src/b.ts'], ['src/a.ts', 'src/g.ts'], ['src/b.ts', 'lib/c.ts'], ['lib/c.ts', 'lib/d.ts']].map(([from, to]) => ({ from: from!, to: to!, kind: 'import', blind: false, guessed: false })),
+  [['src/a.ts', 'src/b.ts'], ['src/a.ts', 'src/g.ts'], ['src/b.ts', 'lib/c.ts'], ['lib/c.ts', 'lib/d.ts']].map(([from, to]) => imports(from!, to!)),
 )
 
 // Low panes at every height, because there the card has the least room, and a high one.

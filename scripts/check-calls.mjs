@@ -70,6 +70,7 @@ for (const f of existsSync(testsDir) ? readdirSync(testsDir, { recursive: true }
   const src = readFileSync(join(testsDir, f), 'utf8')
   if (/on\('command\.register', \(_\$[^)]*\) => \(\{ value/.test(src)) problems.push(`${join(testsDir, f)}: answers command.register itself, use \`commands(on)\` (tests/events/kit.ts)`)
   for (const [line] of src.matchAll(/^.*\bstdout: .*\binterrupted: .*$/gm)) if (!/DERIVED/.test(line)) problems.push(`${join(testsDir, f)}: a Bash result typed by hand, use SILENT (tests/events/kit.ts) or say what it is DERIVED from: ${line.trim()}`)
+  if (/^const \w+ = \(.*\bkind: 'import'/m.test(src)) problems.push(`${join(testsDir, f)}: builds import edges itself, use \`imports\` (tests/ui/kit.ts)`)
   if (/\b(performance|Date)\.now\(/.test(src) && !/\bexpectUnder\(/.test(src)) problems.push(`${join(testsDir, f)}: measures time without expectUnder (tests/bench/best.ts)`)
 }
 

@@ -1,12 +1,11 @@
 import { expect, test } from 'claude-code/testing'
-import { cardCells, cardRows, decode, graphOf, layerDraws, mountFullscreen, node, seedState, start, textRows, ui, writes } from './kit'
+import { cardCells, cardRows, decode, graphOf, imports, layerDraws, mountFullscreen, node, seedState, start, textRows, ui, writes } from './kit'
 
 // F10: what the pointer layer draws for the file under the pointer: its box and its import lines lit, and a label.
 
-const link = (from: string, to: string, blind = false) => ({ from, to, kind: 'import' as const, blind, guessed: false })
 const GRAPH = graphOf(
   [node('src/a.ts', 5, { change: 'edited', added: 3, removed: 1 }), node('src/b.ts', 4), node('lib/c.ts', 3, { state: 'compacted' }), node('lib/d.ts', 2, { state: 'ghost', tokens: null, seen: '' }), node('app/e.ts', 1, { state: 'partial' })],
-  [link('src/a.ts', 'src/b.ts'), link('src/b.ts', 'lib/c.ts'), link('app/e.ts', 'src/a.ts'), link('lib/c.ts', 'lib/d.ts')],
+  [imports('src/a.ts', 'src/b.ts'), imports('src/b.ts', 'lib/c.ts'), imports('app/e.ts', 'src/a.ts'), imports('lib/c.ts', 'lib/d.ts')],
 )
 
 /** A fullscreen pane with `graph` in the graph view, and every state the mod wrote since it opened. */
@@ -107,7 +106,7 @@ async function linesOf(pane: any, values: Record<string, unknown>, path: string)
 const BUSY = graphOf(
   ['app/main.ts', 'app/menu.ts', 'lib/log.ts', 'lib/db/pool.ts', 'lib/db/sql.ts', 'src/auth/login.ts', 'src/auth/token.ts', 'src/routes/index.ts', 'src/routes/users.ts', 'test/kit.ts'].map((path, i) => node(path, i + 1, i % 4 === 2 ? { state: 'unread' } : {})),
   [['app/main.ts', 'src/routes/index.ts'], ['app/main.ts', 'app/menu.ts'], ['src/routes/index.ts', 'src/auth/login.ts'], ['src/routes/index.ts', 'src/routes/users.ts'], ['src/routes/users.ts', 'lib/db/sql.ts'], ['src/auth/login.ts', 'src/auth/token.ts'], ['src/auth/login.ts', 'lib/db/pool.ts'],
-    ['src/auth/token.ts', 'lib/log.ts'], ['lib/db/pool.ts', 'lib/db/sql.ts'], ['lib/db/sql.ts', 'lib/log.ts'], ['lib/log.ts', 'app/main.ts'], ['app/menu.ts', 'lib/log.ts']].map(([from, to]) => link(from!, to!)),
+    ['src/auth/token.ts', 'lib/log.ts'], ['lib/db/pool.ts', 'lib/db/sql.ts'], ['lib/db/sql.ts', 'lib/log.ts'], ['lib/log.ts', 'app/main.ts'], ['app/menu.ts', 'lib/log.ts']].map(([from, to]) => imports(from!, to!)),
 )
 for (const [what, graph, columns, rows] of [['a small graph', GRAPH, 72, 34], ['a graph with crossing lines', BUSY, 72, 46], ['the same graph as tags', BUSY, 60, 34]] as const)
   test(`F10 the import lines of the file under the pointer light up, all of them and no other, with the characters the graph has there, in ${what}`, async ($, on) => {
@@ -131,7 +130,7 @@ for (const [what, graph, columns, rows] of [['a small graph', GRAPH, 72, 34], ['
 
 test('F10 a blind line lights up as any other and stays dashed, also where it shares its cells with a line that is not blind', async ($, on) => {
   const nodes = [node('src/a.ts', 9, { change: 'edited', added: 1 }), node('app/b.ts', 2, { state: 'ghost', tokens: null }), ...['api/c.ts', 'web/d.ts', 'cmd/e.ts', 'pkg/f.ts'].map((path, i) => node(path, 3 + i)), node('lib/now.ts', 10)]
-  const importers = ['app/b.ts', 'api/c.ts', 'web/d.ts', 'cmd/e.ts', 'pkg/f.ts'], graph = (isBlind: boolean) => graphOf(nodes, importers.map((path, i) => link(path, 'src/a.ts', isBlind && i === 0)))
+  const importers = ['app/b.ts', 'api/c.ts', 'web/d.ts', 'cmd/e.ts', 'pkg/f.ts'], graph = (isBlind: boolean) => graphOf(nodes, importers.map((path, i) => imports(path, 'src/a.ts', { blind: isBlind && i === 0 })))
   const { pane, values } = await open($, on, { graph: graph(false) }), wanted = new Map<string, string[]>()
   for (const path of ['src/a.ts', ...importers]) wanted.set(path, [...(await linesOf(pane, values, path)).keys()].sort()) // where the lines run, whichever is blind
   values.graph = graph(true)
@@ -259,7 +258,7 @@ test('F10 when the window loses the focus nothing is lit any more, because a ter
 })
 
 test('F10 a tag lights up as a box does, and on an earlier turn the label and the lines are those of that turn', async ($, on) => {
-  const then = graphOf([node('src/a.ts', 1, { state: 'partial' }), node('src/b.ts', 2, { state: 'ghost', tokens: null, seen: '' })], [link('src/a.ts', 'src/b.ts')])
+  const then = graphOf([node('src/a.ts', 1, { state: 'partial' }), node('src/b.ts', 2, { state: 'ghost', tokens: null, seen: '' })], [imports('src/a.ts', 'src/b.ts')])
   const changed = Object.fromEntries(Object.entries(GRAPH.files).filter(([, n]) => n.path !== 'app/e.ts'))
   const none = { moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
   const { pane } = await open($, on, { state: { turn: 3, timeline: { base: then, snapshots: [{ turn: 1, at: 0, diff: { ...none, seq: 2, files: {} } }, { turn: 2, at: 0, diff: { ...none, seq: 5, files: changed } }] } } })
@@ -289,7 +288,7 @@ test('F10 under the floating card nothing lights up, wherever it is and whicheve
 
 test('F10 what is lit follows the graph under a pointer at rest: when boxes move, the file that is under it now lights up', async ($, on) => {
   const { pane, values } = await open($, on), files = () => pane.find({ type: 'Client' }).then((c: any) => c.props.props.files)
-  const more = Array.from({ length: 6 }, (_, i) => node(`new/f${i}.ts`, 10 + i)), wider = graphOf([...Object.values(GRAPH.files), ...more], [...GRAPH.edges, ...more.map(n => link(n.path, 'app/e.ts'))])
+  const more = Array.from({ length: 6 }, (_, i) => node(`new/f${i}.ts`, 10 + i)), wider = graphOf([...Object.values(GRAPH.files), ...more], [...GRAPH.edges, ...more.map(n => imports(n.path, 'app/e.ts'))])
   const draw = async (graph: typeof GRAPH) => { values.graph = graph; await pane.redraw() }
   const before = await files()
   await draw(wider)
@@ -337,7 +336,7 @@ const large = (chars: number) => {
     return node(folder + 'x'.repeat(chars - folder.length - name.length) + name, i + 1, i % 2 ? { change: 'edited', added: i, removed: i % 7 } : {})
   })
   const ends = Array.from({ length: 420 }, (_, i) => [(i * 7) % 200, (i * 13 + 5) % 200].sort((a, b) => a - b) as [number, number]).filter(([a, b]) => a !== b).slice(0, 400)
-  return graphOf(files, ends.map(([a, b]) => link(files[a]!.path, files[b]!.path)))
+  return graphOf(files, ends.map(([a, b]) => imports(files[a]!.path, files[b]!.path)))
 }
 for (const [chars, what, lines, hasLabel] of [[115, 'the hover has everything', 400, true], [260, 'the lines are the first to go', 0, true], [440, 'the whole hover goes', 0, false]] as const)
   test(`F10 with 200 files, 400 imports and paths of ${chars} characters the layer stays within the 100,000 characters its props may have: ${what}, and a click still opens a card`, { timeoutMs: 60_000 }, async ($, on) => {
@@ -357,7 +356,7 @@ for (const [chars, what, lines, hasLabel] of [[115, 'the hover has everything', 
 /** A file that 199 others in `folders` folders import. */
 const hub = (folders: number) => {
   const files = [node('lib/hub.ts', 500), ...Array.from({ length: 199 }, (_, i) => node(`src/d${i % folders}/file${i}.ts`, i + 1))]
-  return graphOf(files, files.slice(1).map(n => link(n.path, 'lib/hub.ts')))
+  return graphOf(files, files.slice(1).map(n => imports(n.path, 'lib/hub.ts')))
 }
 for (const [folders, columns, rows, isLit] of [[25, 300, 120, true], [100, 300, 250, false]] as const)
   test(`F10 a file that 199 others in ${folders} folders import lights up, ${isLit ? 'with all its lines' : 'without its lines, which are too much to draw'}, and the layer stays within the 100,000 characters its drawing may have`, { timeoutMs: 60_000 }, async ($, on) => {

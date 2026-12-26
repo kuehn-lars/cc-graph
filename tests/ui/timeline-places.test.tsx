@@ -4,7 +4,7 @@ import fileEdit from '../../fixtures/tool-results/edit-replace-all'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { commands, complete, engine, git, replayTurns, turn, written } from '../events/kit'
 import { expectUnder } from '../bench/best'
-import { boxOf, cardCovers, cardRows, decode, graphOf, height, lines, mount, node, rowButtons, seedState, start, textRows, turnShown, ui } from './kit'
+import { boxOf, cardCovers, cardRows, decode, graphOf, height, imports, lines, mount, node, rowButtons, seedState, start, textRows, turnShown, ui } from './kit'
 
 // F13: while the person steps through the turns, every file stays where the live graph has it.
 // No recording holds a `turn.complete`: every end of a turn here is DERIVED from the type (`complete` in the events kit).
@@ -65,7 +65,6 @@ const trimmed = (rows: string[]) => {
   const drawn = rows.map(r => r.trimEnd()).filter(Boolean), left = Math.min(...drawn.map(r => r.search(/\S/)))
   return drawn.map(r => r.slice(left))
 }
-const imports = (from: string, to: string): Edge => ({ from, to, kind: 'import', blind: false, guessed: false })
 
 const ghost = { state: 'ghost' as const, tokens: null, seen: '' }
 const edited = { change: 'edited' as const, added: 12, removed: 3 }
