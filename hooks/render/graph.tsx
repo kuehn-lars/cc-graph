@@ -20,9 +20,6 @@ type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Raster' | 'Button' | '
 const METER_ROWS = 1
 const NOW_ROWS = 1
 const LEGEND_ROWS = 2
-// F09-R2
-export const MIN_ROWS = 8
-export const TOO_SHORT = 'Graph needs a taller pane'
 // The raster's rows below which the legend makes room for it.
 const LEGEND_FROM = 14
 // F09-R1: the most a Raster can be.

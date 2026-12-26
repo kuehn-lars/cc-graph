@@ -31,13 +31,14 @@ import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type She
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
 import { BAND, play, stillPlaying } from './render/motion'
-import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } from './render/graph'
+import { POINTER, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { withDrawable } from './render/drawable'
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
 import { pictureOf, type Pictures } from './render/picture'
 import { popoverOf, renderPopover, type Opened } from './render/popover'
+import { MIN_ROWS, POINTER_OFF, shownOn } from './render/shown'
 import { summarize } from './render/summary'
 import { renderToolbar, toolbarRows } from './render/toolbar'
 import { renderPicture } from './render/vector'
@@ -307,9 +308,6 @@ async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, surface: 
   if ('select' in act) return done
   done.catch((err: unknown) => debug($, 'a key of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
 }
-
-// F10: the layer has failed. The footer's note is what keeps it away until a reset empties the notes.
-const POINTER_OFF = 'Pointer selection is off'
 
 // The files whose pulse waits, for one at a time: files touched at once flash at once.
 const touched = new Set<string>()
@@ -825,30 +823,30 @@ export const register: Register = (on, options) => {
     // F08-R10: the renderer follows the table (Raster on terminal: F09, else Svg: F10, else the list), then `view`.
     const vector = e.surface !== 'terminal' && 'Svg' in table ? table : null
     const raster = e.surface === 'terminal' && 'Raster' in table ? table : null
-    const hasGraph = vector !== null || raster !== null, wantsGraph = hasGraph && (await readView($)) === 'graph'
+    const hasGraph = vector !== null || raster !== null, wanted = hasGraph ? await readView($) : 'list'
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
     const viewKeys: Key[] = [
-      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wantsGraph, isIdle: !hasGraph },
-      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: !wantsGraph },
+      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wanted === 'graph', isIdle: !hasGraph },
+      { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: wanted === 'list' },
       { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back), isIdle: isFirst, isApart: true },
       { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
     ]
     const header = isGrid ? headerOf(viewKeys, view.earlier, columns) : null
     const room = graphRoom(bodyRows, header?.rows ?? toolbarRows(columns), notes)
-    const graphShown = wantsGraph && (vector !== null || room.rows >= MIN_ROWS) // a picture that is higher than the pane scrolls with it
-    // In a terminal without fullscreen there is no mouse, and the layer would hide the light. `vscode` and `mobile` have no `Client`.
-    const canPoint = vector ? e.surface === 'desktop' && 'Client' in table : e.viewport?.isFullscreen === true
-    const hasPointer = graphShown && canPoint && !notes.includes(POINTER_OFF)
-    const layout = view.layout ?? (await readLayout($)), hasFiles = Object.keys(view.graph.files).length > 0
-    const size = graphShown && raster ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    const { draws, hasPointer, mayPlay, hint, warning } = shownOn({
+      surface: e.surface, graph: raster ? 'raster' : vector ? 'pictures' : null, hasClient: 'Client' in table, isFullscreen: e.viewport?.isFullscreen === true, columns, rows: room.rows,
+      view: wanted, hasFiles: Object.keys(view.graph.files).length > 0, isEarlier: view.earlier !== null, hasPicked: hasPicked || selected !== null, notes,
+    })
+    const layout = view.layout ?? (await readLayout($))
+    const size = draws === 'raster' ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
     if (isGrid) drawn = size
     const scale = scales.get(e.surface) ?? 1
-    const picture = graphShown && vector && hasFiles ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures, scale) : null
+    const picture = draws === 'pictures' ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures, scale) : null
     const scene = size && paint(view, layout, size.columns, size.rows, selected)
     const record = playing.get(e.surface)
-    if (!picture || view.earlier) record?.clear() // F10: what nobody saw as it happened is not played later
+    if (!mayPlay) record?.clear()
     const under = scene?.boxes ?? picture?.placed
     const layer = under && hasPointer ? layerAfter(layers.get(e.surface), {
       files: new Set(under.keys()), presses: new Map(viewKeys.map(k => [k.hotkey, k.press])), tellsKeys: isGrid,
@@ -865,13 +863,13 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
           {header ? renderHeader(table, header, columns, { isAwake, isInLayer })
-            : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint: hasPointer && hasFiles && !hasPicked && !selected ? (columns < 80 ? 'Click a file to look into it' : 'Click a file to see its imports and ask why') : null, columns })}
-          {card && !graphShown && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderPopover(table, popoverOf(card, Infinity), pick))}
+            : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint, columns })}
+          {card && draws === 'list' && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderPopover(table, popoverOf(card, Infinity), pick))}
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
           : stage ? stage.tree
-          : vector && graphShown ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
+          : vector && draws === 'welcome' ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning, isGrid })}</Box>}
       </Box>
     )
   })
