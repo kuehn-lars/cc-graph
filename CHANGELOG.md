@@ -4,6 +4,7 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 
 ## Unreleased
 
+- F18 CC Graph needs Claude Code 2.1.352, stable on 2026-12-26, or later. The manifest says so, and from 2.1.323 on Claude Code installs the newest CC Graph that fits its version.
 - F06 imports lead to the file they name. Until now the graph guessed `db.ts` for `./db` and kept that file, which didn't exist, also after Claude had read `db/index.ts`; the same for `.tsx`, `.js` and Python packages. Now `git ls-files` says which file is there. Where git can't say (no repository, a submodule, a file outside it) the guess gives way as soon as Claude opens the real one, whichever of the two it reads first.
 - F06 aliases are linked: `@/lib/x`, `~/lib/x`, `#lib/x`, `$lib/x`, `@components/x` and a `baseUrl` path such as `src/lib/x`, to the nearest such file above the importer. So are `./config.json` and `./app.css`, `from pkg import module`, a Python package root that isn't the working directory, a list of names with a comment in it, and `import(/* … */ './x')`. A declaration with many commented lines no longer hides the imports after it.
 - F06 an import that is gone from a file takes its edge away, and a file nobody opened with it.

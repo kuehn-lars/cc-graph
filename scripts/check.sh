@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every check a pull request has to pass. CI runs this file too.
 #   scripts/check.sh            with the Claude Code on this machine
-#   scripts/check.sh 2.1.295    with another version, installed in a temporary folder
+#   scripts/check.sh <version>  with another version, installed in a temporary folder
 cd "$(dirname "$0")/.." || exit 1
 
 if [ -n "$1" ]; then

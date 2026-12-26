@@ -9,6 +9,9 @@
   "repository": "https://github.com/kuehn-lars/cc-graph",
   "license": "MIT",
   "types": "./types/index.d.ts",
+  "engines": {
+    "claude-code": ">=2.1.352"
+  },
   "userConfig": {
     "maxNodes": {
       "type": "number",

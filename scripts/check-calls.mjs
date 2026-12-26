@@ -8,6 +8,7 @@ import { copies } from './copies.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
 import { upward } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
+import { oldestFiles, oldestVersion } from './oldest.mjs'
 import { refusedRuns } from './process-runs.mjs'
 import { renderWrites } from './render-writes.mjs'
 import { avoided } from './wording.mjs'
@@ -82,12 +83,7 @@ if (existsSync(glossary)) {
   problems.push(...avoided(readFileSync(glossary, 'utf8'), read))
 }
 
-// People install on the version the documentation names, so it has to be the oldest one CI runs.
-const ci = join(root, '.github/workflows/ci.yml')
-const oldest = existsSync(ci) && readFileSync(ci, 'utf8').match(/claude: \['([\d.]+)'/)?.[1]
-for (const f of oldest ? ['README.md', 'docs/architecture.md', 'docs/non-functional-requirements.md'] : [])
-  for (const [version] of readFileSync(join(root, f), 'utf8').matchAll(/2\.1\.\d+/g))
-    if (version !== oldest) problems.push(`NFR-C1: ${f} names Claude Code ${version}, but the oldest version CI runs is ${oldest}`)
+for (const p of oldestVersion(Object.fromEntries(oldestFiles.map(f => [f, readFileSync(join(root, f), 'utf8')])))) problems.push(`NFR-C1: ${p}`)
 
 for (const p of problems) console.error(p)
 console.log(`check-calls: ${problems.length} problem${problems.length === 1 ? '' : 's'}`)

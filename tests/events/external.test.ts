@@ -3,9 +3,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { FileNode, Graph } from '../../types'
 import { commands, engine, graphOf, seedGraph, SILENT, writes } from './kit'
 
-// F07-R7. `recorded`: the attachment Claude Code 2.1.300 raised after Claude's own `printf >>` (F07-Q1). DERIVED: `text`, an older
-// wording, for the fallback that matches a known node.
-const text = (path: string) => `Note: ${path} was modified, either by the user or by a linter. This change was intentional, so make sure to take it into account as you proceed (ie. don't revert it unless the user asks you to). Don't tell the user this, since they are already aware. Here are the relevant changes (shown with line numbers):\n    39\t  logLevel: level(text('LOG_LEVEL', 'warn')),`
+// F07-R7. `recorded`: the attachment Claude Code 2.1.300 raised after Claude's own `printf >>` (F07-Q1).
+const text = (path: string) => recorded.attachment.text.replace(`${recorded.cwd}/src/config.ts`, path)
 const REASON = 'changed outside Claude; Claude was shown it'
 
 const node = (path: string, over: Partial<FileNode> = {}): FileNode => ({
