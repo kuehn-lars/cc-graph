@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { upTo } from '../scenarios/kit'
 import type { Graph } from '../../types'
-import { boxOf, cardCells, cardCovers, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, seedState, start, ui } from './kit'
+import { boxOf, cardCells, cardCovers, cardRows, cols, decode, graphOf, height, imports, lines, mount, node, paneFor, pickInList, seedState, start, ui } from './kit'
 
 // F10: the card floats over the graph. It moves no box and never covers the box of its file.
 
@@ -17,7 +17,7 @@ test('F10-AC8 in the first turn of the reference session, 72 × 34, selecting sr
   await pane.press({ key: 'view-graph' })
   const before = await graphIn(pane)
   for (const name of ['login.ts', 'redis.ts', 'sessions.ts', 'package.json']) expect(before.box(name)).toBeDefined()
-  await pane.press({ key: 'src/auth/login.ts' })
+  await pickInList(pane, 'src/auth/login.ts')
   expect((await graphIn(pane)).rows).toEqual(before.rows)
   expect(await cardCells(pane)).not.toBeNull()
   expect(await cardCovers(pane, 'login.ts')).toBe(false)
@@ -124,7 +124,7 @@ test('F10-AC8 no box moves when w is pressed, when the answer arrives, when anot
     expect(await cardCovers(pane, path.split('/').at(-1)!)).toBe(false)
     sizes.push(card.bottom - card.top + 1)
   }
-  await pane.press({ key: 'src/auth/login.ts' })
+  await pickInList(pane, 'src/auth/login.ts')
   await check('src/auth/login.ts')
   const press = pane.press({ key: 'card-w' })
   await clock.settle()
@@ -135,7 +135,7 @@ test('F10-AC8 no box moves when w is pressed, when the answer arrives, when anot
   await check('src/auth/login.ts')
   expect(sizes).toEqual([...sizes].sort((a, b) => a - b))
   expect(new Set(sizes).size).toBe(3) // it grew each time
-  await pane.press({ key: 'package.json' })
+  await pickInList(pane, 'package.json')
   await check('package.json')
   await pane.press({ key: 'card-x' })
   expect(await cardRows(pane)).toBeNull()

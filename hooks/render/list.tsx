@@ -13,15 +13,15 @@ import { cols, cutSegs, dim, segCols, tail, type Seg } from './width'
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
 // F08-R8: the first nine files carry a hotkey 1 to 9, and a plain Button draws "N: " (3 columns) before its text.
-export const HOTKEY_ROWS = 9
+const HOTKEY_ROWS = 9
 const LABEL_COLUMNS = 3
 // F08-R13: every row starts with a 2-column slot, "▸ " on the selected one.
 const MARK = '▸ '
 const MARK_COLUMNS = 2
 const GAP = 2
 
-/** The files in the order of the list and of the keys 1 to 9. */
-export const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
+/** The files in the order of the list. */
+const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
 
 type Changed = Pick<FileNode, 'change' | 'added' | 'removed'>
 /** The change of a file in words, the same in the list, on the card and on the label: `edited +3 −1`. */

@@ -134,7 +134,7 @@ for (const [where, back] of [['at live', 0], ['on an earlier turn', 1]] as const
     }
     await from(async () => {})
     const drawn: any[] = await pane.findAll({ type: 'Button' })
-    expect(drawn.map(b => b.props.hotkey).sort()).toEqual(['0', '1', '2', '3', 'g', 'l', 'm', 'n', 'o', 'p', 'w', 'x'])
+    expect(drawn.map(b => b.props.hotkey).sort()).toEqual(['0', 'g', 'l', 'm', 'n', 'o', 'p', 'w', 'x'])
     const did: string[] = []
     for (const { key, props: { hotkey } } of drawn) {
       const pressed = await from(() => pane.press({ key })), heard = await from(() => pane.key({ key: hotkey }))
@@ -144,10 +144,10 @@ for (const [where, back] of [['at live', 0], ['on an earlier turn', 1]] as const
     expect([...new Set(did)].sort()).toEqual(['fill', 'fork', 'run', 'state selected', 'state view', 'state viewTurn', 'state why'])
   })
 
-test('F10-AC10 a key that the pane does not draw just then does nothing: a card\'s without a card, a number without a file, one with ctrl or meta held, and every other', async ($, on) => {
+test('F10-AC10 a key that the pane does not draw just then does nothing: a card\'s without a card, the list\'s numbers, one with ctrl or meta held, and every other', async ($, on) => {
   const { pane, seen } = await open($, on)
   const before = seen.length
-  for (const key of ['m', 'w', 'o', 'x', '4', '9', 'G', 'q', 'tab', 'return', 'up', 'constructor', '']) await pane.key({ key })
+  for (const key of ['m', 'w', 'o', 'x', '1', '9', 'G', 'q', 'tab', 'return', 'up', 'constructor', '']) await pane.key({ key })
   await pane.key({ key: 'l', ctrl: true })
   await pane.key({ key: 'l', meta: true })
   expect(seen.slice(before)).toEqual([])
@@ -165,10 +165,10 @@ test('F11-AC6 w pressed twice in the layer while the first answer is on its way 
   expect(await cardRows(pane)).toBeNull()
 })
 
-/** What the header says of the keys, and whether a key is dimmed that leads somewhere: one of the header, one under the graph. */
+/** What the header says of the keys, and whether a key is dimmed that leads somewhere: one of the header, one of the card. */
 const keysIn = async (pane: any) => {
   const buttons: any[] = await pane.findAll({ type: 'Button' })
-  return { hint: textRows(await pane.find({ key: 'where' })).at(-1), isDimmed: buttons.some(b => ['view-list', 'src/a.ts'].includes(b.key) && b.props.dimColor) }
+  return { hint: textRows(await pane.find({ key: 'where' })).at(-1), isDimmed: buttons.some(b => ['view-list', 'card-m'].includes(b.key) && b.props.dimColor) }
 }
 const AT_PROMPT = { hint: 'ctrl+x tab for the keys', isDimmed: true }, IN_LAYER = { hint: 'esc for the prompt', isDimmed: false }
 

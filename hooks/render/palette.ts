@@ -15,7 +15,7 @@ const tone = (key: string, rgb: number): Tone => ({ key, rgb })
 export const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, '0')}`
 export const TONE = {
   claude: tone('claude', 0xd77757), inContext: tone('suggestion', 0xb1b9f9), search: tone('planMode', 0x48968c),
-  inactive: tone('inactive', 0x999999), border: tone('promptBorder', 0x888888), subtle: tone('subtle', 0x505050), wire: tone('subtle', 0x6c7086), title: tone('text', 0xc8c8d0), ink: tone('inverseText', 0x1e1e2e), text: tone('text', 0xffffff),
+  inactive: tone('inactive', 0x999999), border: tone('promptBorder', 0x888888), subtle: tone('subtle', 0x505050), wire: tone('subtle', 0x6c7086), title: tone('text', 0xc8c8d0), text: tone('text', 0xffffff),
   edited: tone('warning', 0xffc107), created: tone('success', 0x4eba65), blind: tone('error', 0xff6b80),
 }
 

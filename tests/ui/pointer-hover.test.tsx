@@ -281,7 +281,7 @@ test('F10 a tag lights up as a box does, and on an earlier turn the label and th
   const label = async (name: string) => { await hover(pane, name); return (await layerDraws(pane)).label!.map(says) }
   expect(await label('d.ts')).toEqual(['lib/d.ts', '⋯ never opened'])
   const tag = (await at(pane, 'd.ts'))!, { cells } = await layerDraws(pane), row = Array.from({ length: tag.right - tag.left + 1 }, (_, x) => cells.get(`${tag.left + x},${tag.top}`)!)
-  expect([tag.top, row.map(c => c.char).join(''), row.filter(c => c.underline && c.bold).map(c => c.char).join('')]).toEqual([tag.bottom, '4 ⋯ d.ts ', 'd.ts'])
+  expect([tag.top, row.map(c => c.char).join(''), row.filter(c => c.underline && c.bold).map(c => c.char).join('')]).toEqual([tag.bottom, '  ⋯ d.ts ', 'd.ts'])
   expect(await label('a.ts')).toEqual(['src/a.ts', '● in context · edited +3 −1'])
   await pane.press({ key: 'view-back' })
   await pane.press({ key: 'view-back' })

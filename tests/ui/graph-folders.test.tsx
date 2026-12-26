@@ -57,7 +57,7 @@ test('F09-AC41 a deleted file is a box filled red, its change word in the delete
   ui(on)
   viewLaidOut(on, [node('src/a.ts', 2), node('src/db/redis.ts', 1, { change: 'deleted' })], [], {})
   const box = boxOf(await draw($, 84, 24), 84, 'redis.ts')!
-  expect(box.rows[1]).toBe('2 ● redis.ts  deleted  ')
+  expect(box.rows[1]).toBe('  ● redis.ts  deleted  ')
   expect([box.cell(0, 0).fg, box.cell(1, 1).bg, box.cell(4, 1).fg]).toEqual([DELETED_FILL, DELETED_FILL, INACTIVE])
   expect([...'deleted'].map((_, k) => box.cell(14 + k, 1).fg)).toEqual(Array(7).fill(DELETED))
 })

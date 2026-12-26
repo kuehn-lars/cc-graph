@@ -30,7 +30,7 @@ import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, pickKeys, renderGraph } from './render/graph'
+import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
@@ -241,7 +241,7 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
 
 // F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 // ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
-let drawn: { columns: number; rows: number; picks: string[] } | null = null
+let drawn: { columns: number; rows: number } | null = null
 let pulses = 0
 const PULSE_MS = 60 // between two frames
 
@@ -284,8 +284,8 @@ function pulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, kind:
     // F13: a frame shows the live graph, so it may not land on an earlier turn.
     const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
     if (!(await isWanted())) return
-    const { columns, rows, picks } = size
-    const scene = paint(liveView(await readGraph($)), await readLayout($), columns, rows, (await read($, SELECTED)) ?? null, picks) // anything that changes it draws the pane again, which ends the pulse
+    const { columns, rows } = size
+    const scene = paint(liveView(await readGraph($)), await readLayout($), columns, rows, (await read($, SELECTED)) ?? null) // anything that changes it draws the pane again, which ends the pulse
     const drawFrame = async (step: number): Promise<void> => {
       if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, since the last one
       await $.ui.blit({ requestId: PANE, key: 'graph', columns, rows, cells: encode(light(scene, { kind, paths, step })) }).catch(() => ({}))
@@ -778,15 +778,13 @@ export const register: Register = (on, options) => {
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
     ]
     const header = headerOf(viewKeys, view.earlier, columns)
-    const pick = (path: string) => select($, path)
-    const room = graphRoom(bodyRows, header.rows, notes, Object.keys(view.plan.files).length > 0)
+    const room = graphRoom(bodyRows, header.rows, notes)
     const graphShown = wantsGraph && room.rows >= MIN_ROWS
     const hasPointer = graphShown && e.viewport?.isFullscreen === true && !notes.includes(POINTER_OFF) // without fullscreen there is no mouse, and the layer would hide the light
-    const picks = room.hasPicks ? pickKeys(view.graph, columns, pick) : []
     const layout = view.layout ?? (await readLayout($))
-    drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows, picks: picks.map(k => k.key) } : null
-    const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected, drawn.picks)
-    pointer = scene && hasPointer ? layerAfter(pointer, { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...picks, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
+    drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
+    pointer = scene && hasPointer ? layerAfter(pointer, { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
     const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     return (
@@ -796,8 +794,8 @@ export const register: Register = (on, options) => {
           {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
         {graphShown && scene
-          ? renderGraph(table, { ...shared, graph: view.graph, scene, margin, room, picks, card, hasPointer })
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
+          ? renderGraph(table, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => select($, path), thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )
   })

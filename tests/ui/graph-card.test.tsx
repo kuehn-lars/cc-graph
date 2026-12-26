@@ -20,36 +20,33 @@ test('F09-AC28 an 84 × 24 Raster is drawn on the terminal\'s own background: on
   expect(cells.filter(c => c.char === ' ').every(c => c.fg === DEFAULT)).toBe(true)
 })
 
-test('F09-AC29 an edited login.ts is a box holding its key, glyph, name and change word, filled in Claude\'s colour as the now node; a created file\'s is green', async ($, on) => {
+test('F09-AC29 an edited login.ts is a box holding its glyph, name and change word, filled in Claude\'s colour as the now node; a created file\'s is green', async ($, on) => {
   ui(on)
   viewLaidOut(on, [node('src/auth/login.ts', 2, { tokens: 400, change: 'edited', added: 2 }), node('src/middleware/rateLimit.ts', 1, { change: 'created', added: 12 })], [],
     { 'src/auth/login.ts': { x: 20, y: 10 }, 'src/middleware/rateLimit.ts': { x: 80, y: 50 } })
   const cells = await draw($, 84, 24)
   const login = boxOf(cells, 84, 'login.ts')!
-  expect(login.rows).toEqual(['▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▖', '1 ● login.ts  +2 −0  ', '▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘'])
+  expect(login.rows).toEqual(['▗▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▖', '  ● login.ts  +2 −0  ', '▝▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▘'])
   expect(login.cell(2, 1).fg).toBe(IN_CONTEXT)
   expect([4, 11, 14, 15, 17, 18].map(x => login.cell(x, 1).fg)).toEqual([NAME, NAME, CREATED, CREATED, DELETED, DELETED]) // the name bright on the fill, the counts as a diff colours them
   for (const [x, y] of [[0, 0], [20, 0], [0, 2], [20, 2]]) expect(login.cell(x!, y!).fg).toBe(FOCUS_FILL)
-  for (const x of [1, 4, 20]) expect(login.cell(x, 1).bg).toBe(FOCUS_FILL)
-  expect([login.cell(0, 1).bg, login.cell(1, 2).fg]).toEqual([IN_CONTEXT, IN_CONTEXT]) // the key cap, and the size bar along the bottom
+  for (const x of [0, 4, 20]) expect(login.cell(x, 1).bg).toBe(FOCUS_FILL)
+  expect(login.cell(1, 2).fg).toBe(IN_CONTEXT) // the size bar along the bottom
   const rate = boxOf(cells, 84, 'rateLimit.ts')!
-  expect(rate.rows[1]).toBe('2 ● rateLimit.ts  +12 new  ')
+  expect(rate.rows[1]).toBe('  ● rateLimit.ts  +12 new  ')
   expect([...'+12 new'].map((_, k) => rate.cell(18 + k, 1).fg)).toEqual(Array(7).fill(CREATED))
   expect([[0, 0], [26, 0], [0, 2], [26, 2]].map(([x, y]) => rate.cell(x!, y!).fg)).toEqual(Array(4).fill(CREATED_FILL))
 })
 
-test('F08-R8 the keys on the boxes are those of the row under the graph and of the list: 1 for the file touched last, as many as the row names', async ($, on) => {
+test('F08-R8 the graph has no number keys: none on a box, none in a row under it', async ($, on) => {
   ui(on)
   const nodes = Array.from({ length: 11 }, (_, i) => node(`src/file${String(i).padStart(2, '0')}.ts`, i + 1))
   viewLaidOut(on, nodes, [], {})
   await start($)
-  const pane = await mount($, 'terminal', 84, paneFor(40))
-  const named = (await pane.findAll({ type: 'Button' })).filter((b: any) => /^[1-9]$/.test(b.props.hotkey)).map((b: any) => [b.props.hotkey, b.key])
-  expect(named).toEqual([['1', 'src/file10.ts'], ['2', 'src/file09.ts'], ['3', 'src/file08.ts'], ['4', 'src/file07.ts'], ['5', 'src/file06.ts'], ['6', 'src/file05.ts']]) // 82 columns hold six of 12 and the gaps between them
+  const pane = await mount($, 'terminal', 84, paneFor(40)), buttons: any[] = await pane.findAll({ type: 'Button' })
+  expect(buttons.map(b => b.props.hotkey).sort()).toEqual(['0', 'g', 'l', 'n', 'p'])
   const cells = decode(await pane.find({ type: 'Raster' }))
-  for (const [i, n] of [...nodes].reverse().entries()) expect(boxOf(cells, 84, n.path.slice(4))!.cell(0, 1).char).toBe(i < 6 ? String(i + 1) : ' ')
-  await pane.press({ key: 'src/file09.ts' })
-  expect(await pane.find({ key: 'card' })).toBeDefined()
+  for (const n of nodes) expect(boxOf(cells, 84, n.path.slice(4))!.cell(0, 1).char).toBe(' ')
 })
 
 test('F09-R30 NFR-A3 files without a place are counted in the last row, which says where they are', async ($, on) => {
@@ -68,7 +65,7 @@ test('F09-AC30 a compacted node is a dashed box in the subtle colour, its name i
   const cells = await draw($, 84, 24)
   const b = boxOf(cells, 84, 'b.ts')!
   expect(b.rows[0]).toMatch(/^╭┄+╮$/)
-  expect(b.rows[1]).toBe('2 ○ b.ts ┆')
+  expect(b.rows[1]).toBe('┆ ○ b.ts ┆')
   expect([b.cell(0, 0).fg, b.cell(9, 1).fg, b.cell(4, 1).fg, b.cell(2, 1).fg]).toEqual([SUBTLE, SUBTLE, INACTIVE, INACTIVE])
   const c = boxOf(cells, 84, 'c.ts')!
   expect(c.boxed).toBe(false)

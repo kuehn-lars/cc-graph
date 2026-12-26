@@ -1,5 +1,5 @@
 import { expect, test, tier } from 'claude-code/testing'
-import { boxOf, cardRows, decode, graphOf, mountFullscreen, node, paneProps, seedState, start, textRows, ui } from './kit'
+import { boxOf, cardRows, decode, graphOf, mountFullscreen, pickInList, node, paneProps, seedState, start, textRows, ui } from './kit'
 
 // F10: when the pointer layer fails, it goes and the graph stays.
 const OFF = 'Pointer selection is off'
@@ -42,9 +42,9 @@ test(`F10-AC3 when the layer fails it goes, the graph stays, the footer says "${
 
 test('F10-AC3 after a fault the keys and the list go on, and the layer stays away for the rest of the conversation', { plugins }, async ($, on) => {
   const { pane, footer } = await failed($, on)
-  await pane.press({ key: 'src/a.ts' })
+  await pickInList(pane, 'src/a.ts')
   expect((await cardRows(pane))![0]).toBe('src/a.ts')
-  for (const key of ['view-list', 'view-graph', 'card-x']) await pane.press({ key })
+  await pane.press({ key: 'card-x' })
   expect(await pane.find({ type: 'Client' })).toBeUndefined()
   expect(await footer()).toEqual([OFF])
 })

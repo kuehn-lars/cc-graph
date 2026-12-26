@@ -12,7 +12,7 @@ for (const [path, name] of [['src/日本.ts', '??.ts'], ['src/⚡.ts', '?.ts']] 
     await start($)
     const cells = await raster($)
     expect(cells).toHaveLength(COLUMNS * ROWS)
-    expect(boxOf(cells, COLUMNS, name)?.rows[1]).toBe(`1 ● ${name}  `)
+    expect(boxOf(cells, COLUMNS, name)?.rows[1]).toBe(`  ● ${name}  `)
   })
 
 test('F09-R24 the change words: external reads "changed", blind "changed unseen"', async ($, on) => {
@@ -20,8 +20,8 @@ test('F09-R24 the change words: external reads "changed", blind "changed unseen"
   viewLaidOut(on, [node('a.ts', 1, { change: 'external' }), node('b.ts', 2, { change: 'blind', state: 'compacted' })], [], { 'a.ts': { x: 0, y: 0 }, 'b.ts': { x: 0, y: 40 } })
   await start($)
   const cells = await raster($)
-  expect(boxOf(cells, COLUMNS, 'a.ts')!.rows[1]).toBe('2 ● a.ts  changed  ')
-  expect(boxOf(cells, COLUMNS, 'b.ts')!.rows[1]).toBe('1 ○ b.ts  changed unseen ┆')
+  expect(boxOf(cells, COLUMNS, 'a.ts')!.rows[1]).toBe('  ● a.ts  changed  ')
+  expect(boxOf(cells, COLUMNS, 'b.ts')!.rows[1]).toBe('┆ ○ b.ts  changed unseen ┆')
   expect(boxOf(cells, COLUMNS, 'b.ts')!.cell(10, 1).fg).toBe(0xff6b80)
 })
 

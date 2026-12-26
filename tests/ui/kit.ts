@@ -21,8 +21,8 @@ export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows
 export const mountFullscreen = ($: any, bodyColumns = 72, bodyRows = 34, isFocused = true) =>
   $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: PANE_ID, viewport: { columns: 160, rows: 50, isFullscreen: true }, props: { ...paneProps(bodyColumns, bodyRows), isFocused } })
 
-/** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, the row of files from 10 rows on and the two legend lines from 14 on. */
-export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 10 ? 1 : 0) + (rasterRows >= 14 ? 2 : 0)
+/** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, and the two legend lines from 14 rows on. */
+export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 14 ? 2 : 0)
 
 /** The person typing `/graph` (or `/graph <args>`) in the composer of a 160-column fullscreen terminal. */
 export const run = ($: any, args = '') =>
@@ -78,6 +78,11 @@ export function writes(on: On) {
 
 /** The file row Buttons, in drawn order: the ones keyed neither `view-*` nor `card-*`. */
 export const rowButtons = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Button' })).filter((b: any) => !/^(view|card)-/.test(b.key))
+
+/** Picks a file as a person without a mouse does while the graph is shown: in the list, and back. */
+export async function pickInList(pane: any, path: string) {
+  for (const key of ['view-list', path, 'view-graph']) await pane.press({ key })
+}
 
 const text = (el: any): string => (typeof el === 'string' ? el : el.children.map(text).join(''))
 

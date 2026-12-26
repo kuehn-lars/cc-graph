@@ -39,9 +39,9 @@ const WELCOME: [string, number][] = [['✻', TONE.claude.rgb], ['', DEFAULT], ['
 
 /**
  * `columns × rows` cells on the terminal's own background (F09-R23): the folders' frames, the boxes and the import lines where `place` puts them (R24, R30), the lines in box-drawing characters (R26).
- * The focus, the selected node or else the now node, has a box in Claude's colour and lights its edges (R24, R26). The files of `picks` carry the key that opens them, 1 for the first (F08-R8).
+ * The focus, the selected node or else the now node, has a box in Claude's colour and lights its edges (R24, R26).
  */
-export function paint(view: View, layout: Layout, columns: number, rows: number, selected: string | null, picks: string[]): Scene {
+export function paint(view: View, layout: Layout, columns: number, rows: number, selected: string | null): Scene {
   const cells: Cells = new Uint32Array(columns * rows * 3)
   cells.set([32, DEFAULT, DEFAULT]) // a space on the terminal's own colours, copied over the rest in doubling runs
   for (let n = 3; n < cells.length; n *= 2) cells.copyWithin(n, 0, Math.min(n, cells.length - n))
@@ -121,9 +121,6 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
     }
     // The focus's name is bright on its box; a tag that is not in context has no fill, so its name takes Claude's colour instead.
     text.forEach(([c, fg], k) => set(at(PAD + k, middle), c, isFocus && PAD + k >= from && PAD + k < to ? (fill === null ? TONE.claude.rgb : NAME) : fg, fill ?? DEFAULT))
-    // F08-R8: the key that opens the file's card, as a key cap at its left end.
-    const key = picks.indexOf(node.path) + 1
-    if (key) set(at(0, middle), String(key), TONE.ink.rgb, TONE.inContext.rgb)
   }
   // F09-R26: the line's last cell before the file that is imported is an arrow into it; where a folder's title hides that cell, the one before; where other lines go on from there, the box's own edge. The outline of a file that is not in context joins the line of an importer.
   const arrow = (i: number, c: string, fg: number) => { set(i, c, fg); wires[i] = cells[i * 3]! }

@@ -164,7 +164,7 @@ for (const columns of [20, 30, 40, 64, 100])
     const pane = await mount($, 'terminal', columns, 60)
     const text = columns - (columns >= 56 ? 2 : 0) // the margins
     expect(await pane.find({ key: 'card' })).toBeDefined()
-    expect((await pane.find({ type: 'Raster' })).props.rows).toBe(60 - height(await pane.find({ key: 'header' }), text) - 7) // less the meter, the now line, two notes, the row of files and two legend lines
+    expect((await pane.find({ type: 'Raster' })).props.rows).toBe(60 - height(await pane.find({ key: 'header' }), text) - 6) // less the meter, the now line, two notes and two legend lines
   })
 
 for (const columns of [24, 48, 64, 100])
