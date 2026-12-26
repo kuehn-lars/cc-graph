@@ -13,7 +13,7 @@ A spec has the sections of the `to-spec` skill, kept to one screen or two, plus 
 - **Next step:** Further Notes starts with it. Update it whenever work on the spec stops.
 - **State:** open without a label means the owner hasn't approved it. Add `ready-for-agent` only once they have, also when a skill says to add it at once. Closed as completed means shipped.
 - **API claims** are checked against `.claude-plugin/types/claude-code/index.d.ts`. A question only a probe can answer is settled before approval.
-- **A check by hand** names the size of the window and the Claude Code versions: "100 × 44 and 160 × 45, on 2.1.295 and the newest".
+- **A check by hand** names the size of the window and the Claude Code versions: "100 × 44 and 160 × 45, on the oldest supported version and the newest".
 
 When the code shows a spec is wrong, propose the change to the owner, then edit the issue.
 

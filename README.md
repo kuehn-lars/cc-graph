@@ -5,7 +5,7 @@
 <br><br>
 
 [![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fkuehn-lars%2Fcc-graph%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&prefix=v&style=plastic&color=D97757&logo=semver&logoColor=white)](CHANGELOG.md)
-[![Claude Code](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.295-D97757?style=plastic&logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins/mods/overview)
+[![Claude Code](https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.352-D97757?style=plastic&logo=claude&logoColor=white)](https://code.claude.com/docs/en/plugins/mods/overview)
 [![Surface](https://img.shields.io/badge/surface-terminal-5769F7?style=plastic&logo=gnometerminal&logoColor=white)](#install)
 [![TypeScript](https://img.shields.io/badge/hooks-TypeScript-3178C6?style=plastic&logo=typescript&logoColor=white)](hooks/register.tsx)
 [![CI](https://img.shields.io/github/actions/workflow/status/kuehn-lars/cc-graph/ci.yml?branch=main&style=plastic&label=CI&logo=githubactions&logoColor=white)](https://github.com/kuehn-lars/cc-graph/actions/workflows/ci.yml)
@@ -28,7 +28,7 @@
 /plugin install cc-graph --marketplace kuehn-lars/cc-graph
 ```
 
-<samp>Then type **/graph**. Needs Claude Code v2.1.295 or later, in the terminal.</samp>
+<samp>Then type **/graph**. Needs Claude Code v2.1.352 or later, in the terminal.</samp>
 
 <a name="the-pane"></a>
 <br>
@@ -90,8 +90,8 @@
 ```sh
 git config core.hooksPath .githooks # once per clone: no commits on main, no private text pushed
 claude --plugin-dir .          # run with the mod loaded (use a copy of fixtures/sample-app)
-scripts/check.sh               # every check a pull request has to pass (needs gh, signed in)
-scripts/check.sh 2.1.295       # the same on the oldest supported version
+scripts/check.sh               # every check a pull request has to pass (needs Python 3, and gh, signed in)
+scripts/check.sh 2.1.352       # the same on the oldest supported version
 ```
 
 </details>

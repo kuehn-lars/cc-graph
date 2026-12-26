@@ -27,7 +27,7 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 
 ## What the platform allows
 
-- The Mods API is early access and can change between releases. CC Graph needs Claude Code v2.1.295: older versions lack events it hooks or answer them differently.
+- The Mods API is early access and can change between releases. CC Graph needs Claude Code v2.1.352, which was the stable version when this was last raised, and nothing in it works around older ones.
 - Hooks run in every session that loads the plugin, but only the terminal and the desktop app's Code tab show what a mod draws.
 - `Raster` and `Image` exist only in the terminal; `Svg` on the desktop, VS Code and mobile; `Client` in the terminal and on the desktop. A `Client` module can't draw any of the other three, and neither `Raster` nor `Svg` takes clicks.
 - A `Client` that listens for keys gets the keyboard on a click, also from the prompt. The pane's `isFocused` is false then, and nothing reports that Escape gave the keyboard back. A click on a `Button` gives it to the prompt, and so does a drawing without the `Client`.
@@ -41,8 +41,9 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 
 ## Releasing
 
-1. Bump `version` in `plugin.json` and add a CHANGELOG entry. Without a new version, people keep the cached copy.
-2. Test the install from the folder: `claude plugin marketplace add ./`, `claude plugin install cc-graph@cc-graph`, a fresh session.
-3. After the merge, a GitHub release on the merge commit creates the tag `cc-graph--v<version>`, with the CHANGELOG entry as its notes.
+1. Raise the oldest supported version to what is stable now (`npm view @anthropic-ai/claude-code dist-tags`): change the range in `plugin.json`, and `check-calls.mjs` names the other places.
+2. Bump `version` in `plugin.json` and add a CHANGELOG entry. Without a new version, people keep the cached copy.
+3. Test the install from the folder: `claude plugin marketplace add ./`, `claude plugin install cc-graph@cc-graph`, a fresh session.
+4. After the merge, a GitHub release on the merge commit creates the tag `cc-graph--v<version>`, with the CHANGELOG entry as its notes.
 
 The plugin's name `cc-graph` is permanent. Only `displayName` can change.

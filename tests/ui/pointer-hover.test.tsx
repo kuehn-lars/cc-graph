@@ -261,7 +261,6 @@ test('F10 only the left button on the file under the pointer is a press: another
 
 test('F10 when the window loses the focus nothing is lit any more, because a terminal does not tell that the pointer left it, until the pointer moves again', async ($, on) => {
   const { pane } = await open($, on)
-  if (!('setWindowFocused' in pane)) return // the oldest supported version tells a layer nothing of the focus
   const lit = async () => (await layerDraws(pane)).size > 0
   await hover(pane, 'a.ts')
   await pane.setWindowFocused(false)

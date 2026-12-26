@@ -51,7 +51,7 @@ function runsOf(cells: Map<number, string>, columns: number): Run[] {
 
 export default function PointerLayer({ columns, rows, files, card, hover }: PointerProps, surface: ClientSurface<Pointer>) {
   const { Box, Text } = surface.elements, post = (what: Post) => surface.post(what)
-  const hasFocus = surface.isWindowFocused !== false
+  const hasFocus = surface.isWindowFocused
   let pointer: Pointer = surface.state ?? { at: null, pressed: null, isDown: false, hadFocus: hasFocus }
   if (pointer.hadFocus && !hasFocus) Object.assign(pointer, { at: null, hadFocus: false }) // a terminal doesn't tell that the pointer left it
   if (!pointer.isDown && pointer.pressed === card?.path) pointer.pressed = null // what the press asked for is there
