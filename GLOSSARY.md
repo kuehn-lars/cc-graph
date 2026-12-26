@@ -35,7 +35,7 @@ What lies unseen over the graph in the fullscreen terminal, hears the pointer an
 Everything known about the selected file, with the keys that act on it. It floats over the graph or stands above the list.
 
 **Box**:
-A file in the terminal graph: filled when it is in context, an outline when it is not.
+A file in the graph: filled when it is in context, an outline when it is not.
 _Avoid_: filled card, hollow card, file card
 
 **Side answer**:

@@ -22,7 +22,7 @@
 /plugin install cc-graph --marketplace kuehn-lars/cc-graph
 ```
 
-<samp>Then type **/graph**. Needs Claude Code v2.1.352 or later, in the terminal.</samp>
+<samp>Then type **/graph**. Needs Claude Code v2.1.352 or later, in the terminal or the desktop app's Code tab.</samp>
 
 <br>
 <img src=".github/assets/h-the-pane.svg" alt="the pane" width="100%">

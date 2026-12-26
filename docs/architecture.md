@@ -21,6 +21,8 @@ read path (inside ui.render, reads only)                         render (pure): 
 
 A press of `m` on the card puts the selected path into the prompt (`$.prompt.fill`). A press of `w` asks the model one question (`$.model.fork`), the only call that leaves the machine (NFR-S6). A press of `o` starts the person's editor command (`$.process.run`, NFR-S4).
 
+Where the surface draws vectors, the graph is two pictures of one size, one over the other: the graph, and the halo of the selected file, so that a selection leaves the first as it was. Both take their boxes and lines from the same `place()` as the terminal, on as many rows as it takes to give every file a box (the pane scrolls), and what they were placed on is kept until something moves.
+
 In the fullscreen terminal the pointer layer, a transparent `Client`, lies between the graph and the card. It draws the hover itself, from an excerpt of the painted graph that its props hold, so no state is written and the pane isn't drawn again. It posts what it hears: the file that was clicked, or a key. `ui.message` runs the same press for it as the pane's button, so a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
 
 Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
@@ -30,6 +32,8 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 - The Mods API is early access and can change between releases. CC Graph needs Claude Code v2.1.352, which was the stable version when this was last raised, and nothing in it works around older ones.
 - Hooks run in every session that loads the plugin, but only the terminal and the desktop app's Code tab show what a mod draws.
 - `Raster` and `Image` exist only in the terminal; `Svg` on the desktop, VS Code and mobile; `Client` in the terminal and on the desktop. A `Client` module can't draw any of the other three, and neither `Raster` nor `Svg` takes clicks.
+- An `Svg` takes no height from its markup: without one the desktop app draws it 150 pixels high. Width and height are at most 4096 pixels, the source at most 131,072 characters. A column of the pane is 8.8 pixels wide and a row 20 high (measured on the desktop).
+- An `Svg` without `isInteractive` is a picture: it doesn't flash when its source changes, and it has no hover and no titles.
 - A `Client` that listens for keys gets the keyboard on a click, also from the prompt. The pane's `isFocused` is false then, and nothing reports that Escape gave the keyboard back. A click on a `Button` gives it to the prompt, and so does a drawing without the `Client`.
 - In the terminal a click on what is drawn over a `Client` doesn't reach the `Client`, and the pointer that moves onto it leaves the `Client`. A pointer that leaves the window is reported by nobody.
 - A `Client` whose props or whose drawing take more than 100,000 characters is refused or removed, and so is one that sets its state on each draw.
