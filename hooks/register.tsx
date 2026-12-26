@@ -599,7 +599,6 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     if (e.agentId) return out // F15-R10: a subagent's run is no main-loop turn
     await update($, TURN, n => (n ?? 0) + 1)
-    keysTo($, false) // a prompt was sent
     searched.clear()
     turnCommands.length = 0
     // F07-R5, R20: what changed between turns is not the next command's doing; it was changed outside Claude.
@@ -716,6 +715,13 @@ export const register: Register = (on, options) => {
     if (!opened.isPlaced) $.ui.toast(`CC Graph is waiting for room: ${opened.reason}`)
     else enqueue($, async () => pulse($, 'open')) // F09-R27
     return { text: 'CC Graph opened. Esc closes it.' }
+  }).catch(($, e, next) => next(e))
+
+  // F10: Enter at the prompt, also while Claude works: the prompt has the keyboard, whenever its turn starts. Other origins are no key pressed here.
+  on('prompt.submit', { origin: { kind: 'composer' } }, async ($, e, next) => {
+    const out = await next(e)
+    keysTo($, false)
+    return out
   }).catch(($, e, next) => next(e))
 
   // F10: a button that is clicked takes the keyboard from the pointer layer and gives it to the prompt.

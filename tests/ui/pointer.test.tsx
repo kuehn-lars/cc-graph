@@ -183,20 +183,37 @@ for (const [where, hit] of [['a file', (pane: any) => click(pane, 'a.ts')], ['em
     expect(await keysIn(pane)).toEqual(IN_LAYER)
   })
 
-// Nobody tells when Escape gives the keyboard back to the prompt. What does show it: a button was clicked, a prompt was sent, the conversation was cleared, the pane took the keyboard.
+/** The person pressing Enter at the prompt; `over` for what else submits one. DERIVED from the type: no recording holds a `prompt.submit`. */
+const submit = ($: any, over: object = {}) => $.prompt.submit({ text: 'go on', wait: false, origin: { kind: 'composer' }, ...over })
+
+// Nobody tells when Escape gives the keyboard back to the prompt. What does show it: a button was clicked, the person sent a prompt, the conversation was cleared, the pane took the keyboard.
 for (const [sign, act] of [
   ['a click on a button of the card, which gives it to the prompt', (pane: any) => pane.press({ key: 'card-m' })],
-  ['a prompt that is sent', (_: any, $: any) => $.turn.start({ text: '', turnId: 't1' })],
+  ['a prompt the person sends', (_: any, $: any) => submit($)],
+  ['one they send while Claude works, which waits its turn', (_: any, $: any) => submit($, { wait: true, turnId: 't1' })],
   ['/clear', (_: any, $: any) => $.classic.SessionStart({ source: 'clear' })],
 ] as const)
   test(`F10 the header says that the pane lacks the keyboard again after ${sign}`, async ($, on) => {
-    on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
+    on('prompt.submit', (_$: any, e: any) => ({ text: e.text }))
     on('classic.SessionStart', () => ({}))
     const { pane } = await open($, on, { isFocused: false })
     await click(pane, 'a.ts')
     expect(await keysIn(pane)).toEqual(IN_LAYER)
     await act(pane, $)
     expect(await keysIn(pane)).toEqual(AT_PROMPT)
+  })
+
+for (const [what, act] of [
+  ['a turn that starts by itself, as one whose prompt waited does', ($: any) => $.turn.start({ text: 'go on', turnId: 't2' })],
+  ['a prompt that no key at this terminal sent', async ($: any) => { for (const kind of ['task-notification', 'scheduled-trigger', 'bridge']) await submit($, { origin: { kind } }) }],
+] as const)
+  test(`F10 after a click ${what} leaves the header as it is, because the layer still has the keyboard`, async ($, on) => {
+    on('turn.start', (_$: any, e: any) => ({ turnId: e.turnId }))
+    on('prompt.submit', (_$: any, e: any) => ({ text: e.text }))
+    const { pane } = await open($, on, { isFocused: false })
+    await click(pane, 'a.ts')
+    await act($)
+    expect(await keysIn(pane)).toEqual(IN_LAYER)
   })
 
 test('F10 a pane that takes the keyboard from the layer says that Escape closes it, and does not remember the layer when it loses it', async ($, on) => {
