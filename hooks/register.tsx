@@ -29,8 +29,8 @@ import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
-import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import type { Placings } from './render/place'
+import { MAX_ROWS, PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
+import { bringing, type Placings } from './render/place'
 import { BAND, play, stillPlaying } from './render/motion'
 import { POINTER, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { withDrawable } from './render/drawable'
@@ -79,6 +79,7 @@ let resets = 0
 const resetState = ($: StateDollar) => {
   resets++
   waiting = []
+  pickedInList = null
   cards.clear()
   layers.clear() // here and not below: the first write draws the pane anew, and with it what the new conversation offers
   return settle(async () => {
@@ -130,7 +131,10 @@ const stepTurn = ($: StateDollar, to: typeof back) => {
 /** F17: a graph that scrolls as a render drew it: the first row in view, and the most it can be. */
 type Scrolled = { first: number; last: number }
 /** F17: moves the graph drawn as `at` by `by`, as far as it goes. Once it was moved it counts from where it is by then, so that of two moves at once neither is lost. */
-const scroll = ($: StateDollar, by: number, at: Scrolled) => update($, FIRST_ROW, first => Math.min(Math.max(Math.min(first ?? at.first, at.last) + by, 0), at.last))
+const scroll = ($: StateDollar, by: number, at: Scrolled) => {
+  pickedInList = null
+  return update($, FIRST_ROW, first => Math.min(Math.max(Math.min(first ?? at.first, at.last) + by, 0), at.last))
+}
 /** A page of a graph on `rows` rows: one less, so that no row is skipped. */
 const pageOf = (rows: number) => rows - 1
 
@@ -181,6 +185,25 @@ async function select($: StateDollar, path: string | null) {
   const wasAsking = asking !== null // its first write may not have landed, so `why` can't tell
   asking = null
   if (wasAsking || (await read($, WHY))) await update($, WHY, now => (asking ? now ?? null : null)) // a press since then has `why`
+}
+
+// F17: the file picked in the list, until the person goes back to the graph, scrolls it or opens the pane anew.
+let pickedInList: string | null = null
+/** F17: puts a file in view in the terminal's graph as it was drawn, if that scrolls. It counts as scrolling, so the graph stays there while Claude works. */
+type BringIn = (path: string) => Promise<void>
+
+async function pickInList($: StateDollar, path: string, bringIn: BringIn) {
+  await select($, path)
+  pickedInList = path
+  await bringIn(path)
+}
+
+/** `g`. Claude's work may have moved a file picked in the list since, so it is brought in once more. */
+async function showGraph($: StateDollar, bringIn: BringIn) {
+  const path = pickedInList
+  pickedInList = null
+  if (path !== null && path === (await read($, SELECTED))) await bringIn(path)
+  await setView($, 'graph')
 }
 
 // F11-R2: the path goes in at the prompt's cursor; the person sends it.
@@ -774,6 +797,7 @@ export const register: Register = (on, options) => {
     if (arg === 'list' || arg === 'graph') await setView($, arg) // F08-R2: also where nothing draws
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
+    pickedInList = null
     await update($, FIRST_ROW, () => null) // F17: opened anew, a graph that scrolls shows the file Claude is on
     const since = await timeOf($)
     if (since !== null) for (const record of playing.values()) play(record, [BAND], since) // before the pane is first drawn
@@ -849,8 +873,12 @@ export const register: Register = (on, options) => {
     const hasGraph = vector !== null || raster !== null, wanted = hasGraph ? await readView($) : 'list'
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
+    const bringIn: BringIn = async path => {
+      const to = raster && bringing(path, view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), MAX_ROWS, placings)
+      if (to) await update($, FIRST_ROW, first => to(first ?? null))
+    }
     const viewKeys: Key[] = [
-      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => setView($, 'graph'), isOn: wanted === 'graph', isIdle: !hasGraph },
+      { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => showGraph($, bringIn), isOn: wanted === 'graph', isIdle: !hasGraph },
       { key: 'view-list', hotkey: 'l', label: 'List', press: () => setView($, 'list'), isOn: wanted === 'list' },
       { key: 'view-back', hotkey: 'p', label: 'Back', press: () => stepTurn($, back), isIdle: isFirst, isApart: true },
       { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
@@ -894,7 +922,7 @@ export const register: Register = (on, options) => {
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
           : stage ? stage.tree
           : vector && draws === 'welcome' ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning, isGrid })}</Box>}
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => pickInList($, path, bringIn), thinking: await readThinking(), warning, isGrid })}</Box>}
       </Box>
     )
   })

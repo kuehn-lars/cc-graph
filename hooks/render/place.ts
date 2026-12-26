@@ -350,6 +350,12 @@ function reaching(first: number, { top, h, frame }: Placed, rows: number) {
 const following = (graph: Graph, { placed }: Boxes, rows: number) =>
   touchedFiles(graph).reduceRight((first, n) => { const at = placed.get(n.path); return at ? reaching(first, at, rows) : first }, 0)
 
+/** F17: how a graph that scrolls moves to show the file at `path`: from the first row the person scrolled to, or null while it follows, to another. Null for a graph that doesn't scroll and a file without a place in it. */
+export function bringing(path: string, { graph, plan }: View, layout: Layout, columns: number, rows: number, most: number, known: Placings): ((first: number | null) => number) | null {
+  const placing = placeHigh(plan, layout, columns, rows, most, known), at = graph.files[path] && placing.placed.get(path), last = placing.rows - rows
+  return at && last > 0 ? first => reaching(Math.min(first ?? following(plan, placing, rows), last), at, rows) : null
+}
+
 export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
 
 /**

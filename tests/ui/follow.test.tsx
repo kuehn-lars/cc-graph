@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { complete, turn } from '../events/kit'
-import { boxOf, cardRows, decode, graphOf, imports, mountFullscreen, node, pageKey, run, seedState, shown, start, turnShown, ui, wheel, whole, writes } from './kit'
+import { boxOf, cardRows, decode, graphOf, imports, mountFullscreen, node, pageKey, pickInList, run, seedState, shown, start, turnShown, ui, wheel, whole, writes } from './kit'
 
 // F17: a graph that scrolls shows the file Claude is working on, until the person scrolls. The state here is the mod's own, written by its hooks.
 
@@ -9,6 +9,7 @@ const FILES = Array.from({ length: 16 }, (_, i) => `d${String(i + 1).padStart(2,
 const ROWS = 10 // of the graph that are on the screen
 // Where the layout puts two of them, at the top and further down.
 const HIGH = 'd10/f10.ts', LOW = 'd02/f2.ts'
+const MORE = Array.from({ length: 12 }, (_, i) => `a${i}/new${i}.ts`) // their folders come before the others, so all else moves down
 const nameOf = (path: string) => path.split('/')[1]!
 
 /** A pane with `ROWS` for the graph, after Claude has read `FILES`; `read` reads files as Claude does, and waits for the light to end. */
@@ -205,4 +206,85 @@ test('F17 while the file Claude is on has no place, as its folder is wider than 
   const files = [...CHAIN.map((path, i) => node(path, i + 1)), node(`w/${'x'.repeat(80)}.ts`, 99)]
   const pane = await first($, on, graphOf(files, LINKS))
   expect(await whole(pane, ['c19.ts'], ROWS - 1)).toEqual(['c19.ts'])
+})
+
+test('F17-AC9 src/z.ts, out of view, is in view after it is selected in the list and g is pressed, and no read of Claude moves the graph away from it', { options: { importEdges: false } }, async ($, on) => {
+  const { pane, read } = await working($, on), sees = () => whole(pane, ['z.ts'], ROWS - 1)
+  await read('src/z.ts')
+  expect(await sees()).toEqual(['z.ts'])
+  await read(...FILES.filter(path => path !== HIGH), HIGH)
+  expect(await sees()).toEqual([])
+  await pickInList(pane, 'src/z.ts')
+  expect(await sees()).toEqual(['z.ts'])
+  const { says } = await shown(pane)
+  expect(await follows(pane, read)).toBe(false)
+  expect([await sees(), (await shown(pane)).says]).toEqual([['z.ts'], says])
+})
+
+test('F17 a file picked in the list that is in view already moves nothing, and a read by Claude does not move the graph either', { options: { importEdges: false } }, async ($, on) => {
+  const { pane, read } = await working($, on)
+  await read(LOW)
+  const { says } = await shown(pane), other = (await inView(pane)).find(path => path !== LOW)!
+  await pickInList(pane, other)
+  expect((await shown(pane)).says).toBe(says)
+  await read(HIGH)
+  expect((await shown(pane)).says).toBe(says)
+})
+
+test('F17 a file picked in the list is in view in the graph also when Claude worked on while the list was shown, in the places it has by then', { options: { importEdges: false } }, async ($, on) => {
+  const { pane, read } = await working($, on)
+  await read(HIGH)
+  for (const key of ['view-list', LOW]) await pane.press({ key })
+  await read(...MORE)
+  await pane.press({ key: 'view-graph' })
+  expect(await inView(pane)).toContain(LOW)
+})
+
+for (const [how, pick] of [['clicked', click], ['picked in the list', pickInList]] as const)
+  test(`F17 a graph that was scrolled since a file was ${how} stays there through the list and back`, { options: { importEdges: false } }, async ($, on) => {
+    const { pane, read } = await working($, on)
+    await read(LOW)
+    await pick(pane, LOW)
+    await wheel($, -300)
+    for (const key of ['view-list', 'view-graph']) await pane.press({ key })
+    expect(await above(pane)).toBe(0)
+  })
+
+/** A file at the top is the newest, one further down was picked in the list of a pane too low for the graph, and the pane has become higher since. */
+async function lowered($: any, on: any) {
+  const { pane: before, read } = await working($, on)
+  await read(HIGH)
+  await before.unmount()
+  const low = await mountFullscreen($, 40, 10)
+  await low.press({ key: LOW })
+  await low.unmount()
+  return { pane: await mountFullscreen($, 40, ROWS + 6), read }
+}
+
+test('F17 a file picked in the list of a pane too low for the graph is in view once the pane is higher', { options: { importEdges: false } }, async ($, on) => {
+  const { pane } = await lowered($, on)
+  expect(await inView(pane)).toContain(LOW)
+})
+
+for (const [what, act, isFollowing] of [
+  ['the person scrolled', ($: any) => wheel($, -300), false],
+  ['the card was closed and another file clicked', async (_$: any, pane: any, read: any) => { await pane.key({ key: 'x' }); await click(pane, 'd06/f6.ts'); await read(...MORE) }, false],
+  ['/clear', async ($: any, _pane: any, read: any) => { await $.classic.SessionStart({ hook_event_name: 'SessionStart', source: 'clear' }); await read(...FILES, HIGH) }, true],
+  ['/graph', ($: any) => run($), true],
+] as const)
+  test(`F17 g brings a file picked in the list no longer in view after ${what}`, { options: { importEdges: false } }, async ($, on) => {
+    const { pane, read } = await lowered($, on)
+    await act($, pane, read)
+    const before = await above(pane)
+    expect(await inView(pane)).not.toContain(LOW) // or the test would prove nothing
+    for (const key of ['view-list', 'view-graph']) await pane.press({ key })
+    expect(await above(pane)).toBe(before)
+    expect(await follows(pane, read)).toBe(isFollowing)
+  })
+
+test('F17 a file picked in the list where the graph fits writes no row, as the wheel does not', { options: { importEdges: false } }, async ($, on) => {
+  const all = writes(on), { pane } = await working($, on, 160)
+  expect((await shown(pane)).says).toBe('')
+  await pickInList(pane, LOW)
+  expect(all.map(w => w.key)).not.toContain('firstRow')
 })
