@@ -12,6 +12,7 @@ import { meterSegs } from './meter'
 import { TONE, changeParts, nowNode } from './palette'
 import { MAX_ROWS } from './place'
 import type { PointerProps } from './pointer'
+import { cardRoom } from './scroll'
 import { MIN_ROWS } from './shown'
 import { cols, dim, type Seg } from './width'
 
@@ -86,9 +87,7 @@ type Drawn = Around & { scene: Scene; memory: MemoryNote[]; room: Room; card: Fa
 export function renderGraph(table: Table, { graph, scene, memory, fill, notes, columns, margin, room, selected, card, showBlind, isAwake, hasPointer }: Drawn) {
   const { Box, Raster, Client } = table, width = scene.columns
   const files = Array.from(scene.boxes, ([path, { left, top, columns, rows }]) => ({ path, left, top, columns, rows }))
-  const box = card && files.find(f => f.path === card.file.path)
-  const at = box ? { top: box.top, bottom: box.top + box.rows - 1 } : card && scene.above.has(card.file.path) ? { top: 0, bottom: 0 } : null
-  const over = card && cardOver(card, at, { columns: width, rows: room.rows, margin })
+  const over = card && cardOver(card, cardRoom(scene.stand, scene.boxes.get(card.file.path)), { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
   const legend = room.hasLegend ? legendLines(graph, memory, columns) : []
   return graphView(table, { graph, fill, notes: room.notes ? notes.slice(-room.notes) : [], columns, margin, selected, showBlind }, room.hasMeter, legend, (

@@ -71,6 +71,21 @@ for (const [what, move, by] of [
     expect(await rowsAbove(pane)).toBe(before + by)
   })
 
+test('F17 a file that is whole in view without the title of its folder moves nothing when Claude reads it', { options: { importEdges: false } }, async ($, on) => {
+  const { pane, read } = await working($, on)
+  let untitled = 0
+  for (const path of [...FILES, ...FILES.toReversed()]) {
+    await read(path)
+    const { rows } = await shown(pane), titled = await inView(pane), names = await whole(pane, FILES.map(nameOf), ROWS - 1)
+    for (const other of FILES.filter(f => names.includes(nameOf(f)) && !titled.includes(f))) {
+      untitled++
+      await read(other)
+      expect([path, other, (await shown(pane)).rows]).toEqual([path, other, rows])
+    }
+  }
+  expect(untitled).toBeGreaterThan(0)
+})
+
 /** Whether Claude's reads move the graph: one of a file at the top, and one of a file further down. */
 async function follows(pane: any, read: (...files: string[]) => Promise<void>) {
   const seen: boolean[] = []

@@ -99,6 +99,7 @@ const resetState = ($: StateDollar) => {
     await update($, VIEW_TURN, () => null)
     await update($, FIRST_ROW, () => null)
     placings.clear()
+    stood = null
     pressed = null
     named.clear()
     searched.clear()
@@ -303,6 +304,8 @@ const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(()
 
 // F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and what a move of the graph starts from, with a `maxFirst` of 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 let drawn: ({ columns: number } & Stand) | null = null
+// F17: how that graph stood when it was last on the screen, so that the next drawing leaves it there.
+let stood: Stand | null = null
 // F17: where the last graphs were placed in the terminal.
 const placings: Placings = new Map()
 let pulses = 0
@@ -377,7 +380,7 @@ function pulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, kind:
     const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
     if (!(await isWanted())) return
     const { columns, rows } = size
-    const scene = paint(liveView(await readGraph($)), { columns, rows, layout: await readLayout($), placings }, { selected: (await read($, SELECTED)) ?? null, first: await readFirstRow($) }) // anything that changes it draws the pane again, which ends the pulse
+    const scene = paint(liveView(await readGraph($)), { columns, rows, layout: await readLayout($), placings }, { selected: (await read($, SELECTED)) ?? null, first: await readFirstRow($) }, size) // anything that changes it draws the pane again, which ends the pulse
     const drawFrame = async (step: number): Promise<void> => {
       if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, since the last one
       await $.ui.blit({ requestId: PANE, key: 'graph', columns, rows, cells: encode(light(scene, { kind, paths, step })) }).catch(() => ({}))
@@ -879,7 +882,7 @@ export const register: Register = (on, options) => {
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
     const bringIn: BringIn = async path => {
-      const to = (first: number | null) => pickedRow(first, path, view, canvas)
+      const to = (first: number | null) => pickedRow(first, path, view, canvas, stood)
       if (raster && to(await readFirstRow($)) !== null) await update($, FIRST_ROW, first => to(first ?? null))
     }
     const viewKeys: Key[] = [
@@ -899,7 +902,7 @@ export const register: Register = (on, options) => {
     const canvas = { columns: graphColumns(bodyColumns), rows: room.rows, layout, placings }
     const scale = scales.get(e.surface) ?? 1
     const picture = draws === 'pictures' ? pictureOf(view, layout, canvas.columns, room.rows, pictures, scale) : null
-    const scene = draws === 'raster' ? paint(view, canvas, { selected, first: await readFirstRow($) }) : null
+    const scene = draws === 'raster' ? paint(view, canvas, { selected, first: await readFirstRow($) }, stood) : null
     if (isGrid) drawn = scene && { columns: scene.columns, ...scene.stand }
     // F17: after a click the pointer layer has the keyboard, and Claude Code raises no `ui.scroll` for a page key.
     const at = drawn
@@ -918,6 +921,8 @@ export const register: Register = (on, options) => {
       view, picture, card, opened: cards.get(e.surface) ?? null, select: pick, selected, hasPointer, scale, notes, margin, showBlind: blindSpots, hovered: layer?.hovered ?? null, playing: record?.size ? stillPlaying(record, (await timeOf($)) ?? Infinity) : new Map(),
     })
     keep(cards, e.surface, stage ? stage.opened : null)
+    const graph = raster && scene && renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
+    if (graph) stood = scene!.stand
     return (
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
@@ -925,7 +930,7 @@ export const register: Register = (on, options) => {
             : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint, columns })}
           {card && draws === 'list' && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderAppCard(table, appCardOf(card, Infinity), pick))}
         </Box>
-        {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
+        {graph ? graph
           : stage ? stage.tree
           : vector && draws === 'welcome' ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => pickInList($, path, bringIn), thinking: await readThinking(), warning, isGrid })}</Box>}

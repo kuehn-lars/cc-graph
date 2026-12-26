@@ -3,6 +3,7 @@
 const ALLOWED = {
   pulses: 'a render ends the light that runs over the frame before it',
   drawn: 'the size of the raster it drew, which a frame of the light must have',
+  stood: 'how it drew the graph in the terminal, so that the next render leaves it there',
   layers: 'the pointer layer it drew, which says what a post of that layer may ask for',
   cards: 'where it drew the card, so that the next render leaves it there',
   playing: 'what nobody can see happen is not played later, and what has played out goes',
