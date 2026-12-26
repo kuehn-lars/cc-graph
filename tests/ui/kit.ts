@@ -61,6 +61,26 @@ export const imports = (from: string, to: string, over: Partial<Edge> = {}): Edg
 export const graphOf = (nodes: FileNode[], edges: Edge[] = []): Graph =>
   ({ seq: Math.max(0, ...nodes.map(n => n.touched)), files: Object.fromEntries(nodes.map(n => [n.path, n])), edges, decisions: [], compactions: [] })
 
+/** The graph of docs/reference-session.md ("The golden graph"), decisions off. */
+export const GOLDEN = graphOf([
+  node('src/routes/index.ts', 1, { state: 'compacted' }),
+  node('src/auth/login.ts', 2, { change: 'edited', added: 2 }),
+  node('src/auth/password.ts', 3, { state: 'compacted' }),
+  node('src/auth/sessions.ts', 4),
+  node('src/db/redis.ts', 5),
+  node('src/config.ts', 6),
+  node('src/middleware/rateLimit.ts', 7, { change: 'created', added: 12 }),
+  node('src/api/users.ts', 7, { state: 'ghost', tokens: null }),
+  node('package.json', 8, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `npm install`' }),
+  node('package-lock.json', 9, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `npm install`' }),
+  node('test/login.test.ts', 10, { change: 'created', added: 7 }),
+  node('test/helpers.ts', 11),
+], [
+  imports('src/routes/index.ts', 'src/auth/login.ts'), imports('src/auth/login.ts', 'src/auth/password.ts'), imports('src/auth/login.ts', 'src/auth/sessions.ts'),
+  imports('src/auth/sessions.ts', 'src/db/redis.ts'), imports('src/db/redis.ts', 'src/config.ts'), imports('src/auth/login.ts', 'src/middleware/rateLimit.ts'),
+  imports('src/api/users.ts', 'src/auth/login.ts', { blind: true }), imports('test/login.test.ts', 'src/auth/login.ts'), imports('test/login.test.ts', 'test/helpers.ts'),
+])
+
 /** The test's own `state.get` hook beneath the mod: every read of `graph` answers a graph holding these nodes. */
 export const seed = (on: On, ...nodes: FileNode[]) => seedState(on, { graph: graphOf(nodes) })
 

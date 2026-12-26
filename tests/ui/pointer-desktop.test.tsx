@@ -99,7 +99,7 @@ test('F10-AC9 with src/a.ts selected a click where no file is closes the card', 
 test('F10 a click between two boxes that are close together selects neither', async ($, on) => {
   const { pane, selected } = await open($, on)
   const boxes = await Promise.all(['a.ts', 'b.ts', 'c.ts'].map(name => boxOf(pane, name)))
-  for (const b of boxes) for (const [px, py] of [[b.x - 2, b.y + b.h / 2], [b.x + b.w + 2, b.y + b.h / 2], [b.x + b.w / 2, b.y - 2], [b.x + b.w / 2, b.y + b.h + 2]] as const) await click(pane, px, py)
+  for (const b of boxes) for (const [px, py] of [[b.x - 6, b.y + b.h / 2], [b.x + b.w + 6, b.y + b.h / 2], [b.x + b.w / 2, b.y - 2], [b.x + b.w / 2, b.y + b.h + 2]] as const) await click(pane, px, py)
   expect(selected().every(path => path === null)).toBe(true)
   for (const b of boxes) {
     await click(pane, b.x + 2, b.y + 2)

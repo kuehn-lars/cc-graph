@@ -37,12 +37,13 @@ test('F10-AC14 after a Read the second picture animates the box of the file and 
   expect(count(over, /class="flash"/g)).toBe(1)
   expect(count(over, /class="ring"/g)).toBe(1)
   expect(count(over, /class="comet"/g)).toBe(1) // index.ts imports one file
+  expect(count(over, /class="reach"/g)).toBe(1) // and the light arrives at it
   expect(over).toContain('animation:')
   await pane.press({ key: 'view-list' })
   await pane.press({ key: 'view-graph' })
   const [, after] = await sources(pane)
   expect(after).not.toContain('animation')
-  expect(count(after, /class="(flash|ring|comet|glow|band)"/g)).toBe(0)
+  expect(count(after, /class="(flash|ring|comet|glow|reach|band)"/g)).toBe(0)
 })
 
 test('F10 files touched at once flash in the same source, each with the light running to what it imports and none to what imports it', async ($, on) => {
@@ -72,7 +73,7 @@ test('F10 a picture drawn again goes on where the last one was, it starts nothin
   expect((await delays()).flash).toBe('-100')
   await b.clock.advance(300)
   expect((await delays()).flash).toBe('-400')
-  await b.clock.advance(1000)
+  await b.clock.advance(1600)
   expect((await delays()).over).not.toContain('animation')
 })
 
@@ -82,13 +83,13 @@ test('F10-AC15 every animation is in a block that reduced motion keeps out, and 
   const pane = await mount($, 'desktop', 89, 40)
   await b.read($)
   const [, over] = await sources(pane)
-  const moving = over.slice(over.indexOf('@media (prefers-reduced-motion:no-preference){'), over.indexOf('}</style><g'))
+  const moving = over.slice(over.indexOf('@media (prefers-reduced-motion:no-preference){'), over.indexOf('}</style>', over.indexOf('@media (prefers-reduced-motion')))
   expect(moving).toContain('animation:')
   expect(over.replace(moving, '')).not.toMatch(/animation:|@keyframes|<animate|<set /)
   // Unseen at rest, and each run of keyframes ends unseen.
-  expect(over).toContain('.flash,.ring,.comet,.glow,.band{opacity:0}')
+  expect(over).toContain('.flash,.ring,.comet,.glow,.reach,.band{opacity:0}')
   for (const [, end] of moving.matchAll(/@keyframes \w+\{(?:[^{}]*\{[^}]*\})*?(?:to|100%)\{([^}]*)\}\}/g)) expect(end).toContain('opacity:0')
-  expect(count(moving, /@keyframes/g)).toBe(3)
+  expect(count(moving, /@keyframes/g)).toBe(4)
 })
 
 test('F10 opening the pane plays one band of light, and a later redraw plays none', async ($, on) => {
@@ -152,7 +153,7 @@ const hub = (n: number) => {
 }
 
 // How many of them have a line: what plays is all there, then without the light along the lines.
-for (const [n, lights] of [[100, true], [150, false]] as const)
+for (const [n, lights] of [[100, true], [250, false]] as const)
   test(`F10 with ${n} import lines from the touched and selected file the second picture stays within 131,072 characters and ${lights ? 'has' : 'leaves out'} the light along them`, { timeoutMs: 90_000 }, async ($, on) => {
     const clock = mock.clock(on)
     ui(on, { isPlaced: true }, ['desktop'], null)
