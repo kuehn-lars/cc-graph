@@ -1,7 +1,7 @@
 // Pure: a folder in the pictures of the graph (F10), as markup: a panel under its files, and its title.
-import { COLUMN_PX, ROW_PX } from './box'
 import type { Frame } from './place'
-import { cut, esc, rect, text, textWidth } from './svg'
+import { esc, rect, text } from './svg'
+import { COLUMN_PX, ROW_PX, cut, textWidth } from './width'
 
 /** The panel of a folder, in pixels: a little less than its cells. */
 export const panelRect = ({ g, left, top }: Frame) => ({ x: left * COLUMN_PX + 3, y: top * ROW_PX + 3, w: g.w * COLUMN_PX - 6, h: g.h * ROW_PX - 6 })

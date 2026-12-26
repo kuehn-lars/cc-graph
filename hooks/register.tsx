@@ -23,7 +23,7 @@ import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
 import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
-import { postOf } from './parse/post'
+import { postOf, type Act } from './parse/post'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
@@ -36,8 +36,11 @@ import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
 import { pictureOf, type Pictures } from './render/picture'
-import { renderPicture } from './render/vector'
+import { popoverOf, renderPopover, type Opened } from './render/popover'
 import { summarize } from './render/summary'
+import { renderToolbar, toolbarRows } from './render/toolbar'
+import { renderPicture } from './render/vector'
+import { renderWelcome } from './render/welcome'
 
 const GRAPH = { plugin: 'cc-graph', key: 'graph' } as const
 const PANE = 'cc-graph'
@@ -72,6 +75,7 @@ let resets = 0
 const resetState = ($: StateDollar) => {
   resets++
   waiting = []
+  cardAt = null
   pointer = null // here and not below: the first write draws the pane anew, and with it what the new conversation offers
   return settle(async () => {
     await update($, GRAPH, () => emptyGraph)
@@ -158,6 +162,7 @@ async function askWhy($: StateDollar & Pick<CoreEngineInterface, 'model' | 'ui'>
 /** Picks a file, or closes the card (null). A side answer belongs to one pick, so a move drops it, there or on its way; the same file picked again is no move. */
 async function select($: StateDollar, path: string | null) {
   let before: string | null = null
+  hasPicked ||= path !== null
   await update($, SELECTED, now => ((before = now ?? null), path))
   if (before === path) return
   const wasAsking = asking !== null // its first write may not have landed, so `why` can't tell
@@ -178,6 +183,14 @@ async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file
     .then(r => (r.exitCode === 0 ? null : editorFailure(r.stderr, `exit code ${r.exitCode}`)), (err: unknown) => editorFailure(messageOf(err)))
   if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
 }
+
+/** The keys of the card of `file`. */
+const cardKeys = ($: StateDollar & Pick<CoreEngineInterface, 'prompt' | 'process' | 'model' | 'ui'>, file: FileNode): Key[] => [
+  { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+  { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+  { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+  { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
+]
 
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
@@ -267,6 +280,24 @@ function layerNow($: Pick<CoreEngineInterface, 'ui'>, now: PointerLayer | null) 
 }
 /** Notes who has the keyboard, the layer or the prompt. */
 const keysTo = ($: Pick<CoreEngineInterface, 'ui'>, hasKeys: boolean) => layerNow($, withKeys(pointer, hasKeys))
+
+// F10: where the card over the pictures stood in the last render.
+let cardAt: Opened | null = null
+// F10: whether a file was ever picked: from then on nobody has to be told that they can be.
+let hasPicked = false
+
+// F10: when the last act was done that the mod has heard. A post brings those before it along, as one that another overtook is never delivered.
+let heard = 0
+/** One act after the other: a key right after a click acts on the file that was clicked. */
+const inTurn = oneAtATime()
+async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, act: Act) {
+  const press = askedFor(pointer, act, (await read($, SELECTED)) ?? null, path => select($, path))
+  if (!press) return
+  keysTo($, true)
+  const done = press()
+  if ('select' in act) return done
+  done.catch((err: unknown) => debug($, 'a key of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
+}
 
 // F10: the layer has failed. The footer's note is what keeps it away until a reset empties the notes.
 const POINTER_OFF = 'Pointer selection is off'
@@ -747,14 +778,11 @@ export const register: Register = (on, options) => {
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
     const post = postOf(e.data)
-    if (post && 'hover' in post) layerNow($, withHover(pointer, post.hover)) // a pointer at rest doesn't have the keyboard
-    const act = askedFor(pointer, post, path => {
-      pointer = withHover(pointer, path) // a hover posted just before is lost to this post, so the pointer's file is told here
-      return select($, path)
-    })
-    if (act) {
-      keysTo($, true)
-      act().catch((err: unknown) => debug($, 'a post of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
+    if (post?.hover !== undefined) layerNow($, withHover(pointer, post.hover)) // a pointer at rest doesn't have the keyboard
+    for (const act of post?.acts ?? []) {
+      if (act.at !== undefined && act.at <= heard) continue
+      heard = act.at ?? heard
+      void inTurn(() => doAct($, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
     }
     return out
   }).catch(($, e, next) => next(e))
@@ -784,12 +812,7 @@ export const register: Register = (on, options) => {
     const file = selected === null ? undefined : view.graph.files[selected]
     const card: Facts | null = file ? {
       graph: view.graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
-      keys: [
-        { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-        { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-        { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-        { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
-      ],
+      keys: cardKeys($, file),
     } : null
     // F08-R10: the renderer follows the table (Raster on terminal: F09, else Svg: F10, else the list), then `view`.
     const vector = e.surface !== 'terminal' && 'Svg' in table ? table : null
@@ -804,30 +827,39 @@ export const register: Register = (on, options) => {
       { key: 'view-forward', hotkey: 'n', label: 'Forward', press: () => stepTurn($, forward), isIdle: isLive },
       { key: 'view-live', hotkey: '0', label: 'Live', press: () => goLive($), isIdle: isLive },
     ]
-    const header = headerOf(viewKeys, view.earlier, columns)
-    const room = graphRoom(bodyRows, header.rows, notes)
+    const header = isGrid ? headerOf(viewKeys, view.earlier, columns) : null
+    const room = graphRoom(bodyRows, header?.rows ?? toolbarRows(columns), notes)
     const graphShown = wantsGraph && (vector !== null || room.rows >= MIN_ROWS) // a picture that is higher than the pane scrolls with it
     // In a terminal without fullscreen there is no mouse, and the layer would hide the light. `vscode` and `mobile` have no `Client`.
     const canPoint = vector ? e.surface === 'desktop' && 'Client' in table : e.viewport?.isFullscreen === true
     const hasPointer = graphShown && canPoint && !notes.includes(POINTER_OFF)
-    const layout = view.layout ?? (await readLayout($))
+    const layout = view.layout ?? (await readLayout($)), hasFiles = Object.keys(view.graph.files).length > 0
     drawn = graphShown && !vector ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
-    const picture = graphShown && vector ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
+    const picture = graphShown && vector && hasFiles ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
     const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
     if (!picture || view.earlier) playing.clear() // F10: what nobody saw as it happened is not played later
     const under = scene?.boxes ?? picture?.placed
-    pointer = under && hasPointer ? layerAfter(pointer, { files: new Set(under.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
+    pointer = under && hasPointer ? layerAfter(pointer, {
+      files: new Set(under.keys()), presses: new Map(viewKeys.map(k => [k.hotkey, k.press])), tellsKeys: isGrid,
+      cardPress: (path, key) => { const file = view.graph.files[path]; return file && cardKeys($, file).find(k => k.hotkey === key)?.press },
+    }, isFocused) : null
     const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
-    const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
+    const pick = (path: string) => select($, path), shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
+    const stage = vector && picture && renderPicture(vector, {
+      view, picture, card, opened: cardAt, select: pick, selected, hasPointer, notes, margin, showBlind: blindSpots, hovered: pointer?.hovered ?? null, playing: stillPlaying(playing, (playing.size ? await timeOf($) : null) ?? Infinity),
+    })
+    cardAt = stage ? stage.opened : null
     return (
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
-          {renderHeader(table, header, columns, { isAwake, isInLayer, isGrid })}
-          {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
+          {header ? renderHeader(table, header, columns, { isAwake, isInLayer })
+            : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint: hasPointer && hasFiles && !hasPicked && !selected ? 'Click a file to see its imports and ask why' : null, columns })}
+          {card && !graphShown && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderPopover(table, popoverOf(card, Infinity), pick))}
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
-          : vector && picture ? renderPicture(vector, { ...shared, view, picture, margin, card, hasPointer, hovered: pointer?.hovered ?? null, playing: stillPlaying(playing, (playing.size ? await timeOf($) : null) ?? Infinity) })
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => select($, path), thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
+          : stage ? stage.tree
+          : vector && graphShown ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )
   })

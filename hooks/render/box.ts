@@ -6,10 +6,8 @@ import { STATE_WORD } from './legend'
 import { count } from './meter'
 import { TONE, changeParts, solid } from './palette'
 import type { Placed } from './place'
-import { cut, esc, rect, text, textWidth, type Ink } from './svg'
-
-/** A column and a row of the pane in the desktop app, in CSS pixels (measured there, F10). */
-export const COLUMN_PX = 8.8, ROW_PX = 20
+import { esc, rect, text, type Ink } from './svg'
+import { COLUMN_PX, ROW_PX, cut, textWidth } from './width'
 
 const INSET = 4 // between a box and the cells it has, on every side, for room between it and what is around it
 const TAG_INSET = 1 // the same above and below a tag, which has only a row

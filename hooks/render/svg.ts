@@ -1,6 +1,5 @@
 // Pure: what the pictures of the graph are written with (F10): their colours, text and shapes as markup, and the document around them.
 import { n1 } from '../layout/curves'
-import { cols } from './width'
 
 // The picked look: warm greys like the app's, one orange for what Claude works on, and few others that each mean one thing. Dark, and light where the viewer is.
 const DARK = { ground: '#262624', panel: '#2d2d2b', hair: '#3b3b38', ink: '#f5f4ee', soft: '#b8b5a9', faint: '#8f8c81', wire: '#8a877b', edge: '#4b4b48', rimTop: '#5c5c57', rimLow: '#42423f', boxTop: '#41413e', boxLow: '#363634', nowTop: '#a55a40', nowLow: '#7d4230', claude: '#e08a6b', context: '#a9b1f7', search: '#63bcae', amber: '#f0b429', green: '#63c77c', red: '#ff7a85', flash: '#ffffff', shade: '#000000' }
@@ -19,19 +18,3 @@ export const esc = (s: string) => s.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{
 
 export const text = (x: number, y: number, size: number, ink: Ink, words: string, more = '') => `<text x="${n1(x)}" y="${n1(y)}" font-size="${size}" fill="var(--${ink})"${more}>${words}</text>`
 export const rect = (x: number, y: number, w: number, h: number, rx: number, more: string) => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" rx="${n1(rx)}" ${more}/>`
-
-// ponytail: the width of a letter in the app's font by its class, as nothing can measure it; too wide rather than too narrow.
-const letterWidth = (c: string) => (/[ilj.,:;'|!]/.test(c) ? 0.27 : /[frt()\-/ ]/.test(c) ? 0.36 : /[mwMW@]/.test(c) ? 0.86 : cols(c) > 1 ? 1.2 : /[A-Z≈+−]/.test(c) ? 0.67 : 0.56)
-const LETTERS = Object.fromEntries(Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).map(c => [c, letterWidth(c)])) // once: a picture asks for thousands
-export function textWidth(s: string, size: number, isBold = false) {
-  let w = 0
-  for (const c of s) w += LETTERS[c] ?? letterWidth(c)
-  return w * size * (isBold ? 1.05 : 1)
-}
-/** `s` in at most `room` pixels, its end cut off and closed by "…". */
-export function cut(s: string, size: number, room: number, isBold = false) {
-  if (textWidth(s, size, isBold) <= room) return s
-  const chars = [...s]
-  while (chars.length > 1 && textWidth(`${chars.join('')}…`, size, isBold) > room) chars.pop()
-  return `${chars.join('')}…`
-}

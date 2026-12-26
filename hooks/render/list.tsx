@@ -125,7 +125,7 @@ function thinkingRow(n: ThinkingNote, columns: number): Seg[] {
 
 type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; thinking: ThinkingNote[] | null; warning: string | null; isAwake: boolean; isGrid: boolean }
 
-/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
+/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up; the others have the meter in their toolbar. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
 export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, thinking, warning, isAwake, isGrid }: Drawn) {
   const { Box, Text, Button } = table
   const files = byNewest(graph), rows = fileRows(files, edgeWords(graph), columns - MARK_COLUMNS - LABEL_COLUMNS, isGrid), blind = showBlind ? blindSpots(graph) : []
@@ -133,7 +133,7 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
   const heading = (title: string, aside = '', color?: string) => {
     const room = columns - cols(title) - (aside ? cols(aside) + 1 : 0) - 1
     return (
-      <Box key={`heading-${title}`} gap={1}>
+      <Box key={`heading-${title}`} gap={1} {...(!isGrid && { paddingTop: 0.5 })}>
         <Text bold color={color} wrap="truncate-end">{fit(title, columns)}</Text>
         {!!aside && room >= 0 && <Text dimColor>{aside}</Text>}
         {isGrid && room > 0 && <Text wrap="truncate-end" color={TONE.subtle.key}>{'─'.repeat(room)}</Text>}
@@ -149,17 +149,25 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
   return (
     <Box flexDirection="column">
       {warning && <Text key="warning" color="warning">{fit(warning, columns)}</Text>}
-      {segLine(table, 'meter', meterSegs(graph, fill, showBlind, isGrid), columns)}
+      {isGrid && segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}
       {blind.length > 0 && blindSection}
       {heading('Files', files.length ? String(files.length) : '')}
       {files.length === 0 && none('Nothing read yet.')}
       {files.length === 0 && none('Every file Claude reads, searches or changes appears here.')}
-      {files.map((n, i) => (
+      {files.map((n, i) => isGrid ? (
         // F08-R8: a row without a hotkey leaves the label's columns empty, so all rows line up.
         <Button plain key={n.path} hotkey={i < HOTKEY_ROWS ? String(i + 1) : undefined} dimColor={!isAwake} onPress={() => select(n.path)}>
-          {isGrid && i >= HOTKEY_ROWS && <Text>{' '.repeat(LABEL_COLUMNS)}</Text>}
+          {i >= HOTKEY_ROWS && <Text>{' '.repeat(LABEL_COLUMNS)}</Text>}
           <Text color="claude" bold>{n.path === selected ? MARK : ' '.repeat(MARK_COLUMNS)}</Text>
           <Text>{segTexts(table, rows[i]!)}</Text>
+        </Button>
+      ) : (
+        // With a Box in it the app draws the row as it is, not as a button of its own around it.
+        <Button plain key={n.path} hotkey={i < HOTKEY_ROWS ? String(i + 1) : undefined} label={n.path} onPress={() => select(n.path)}>
+          <Box key={`row-${n.path}`} backgroundColor={n.path === selected ? 'userMessageBackground' : undefined} hover={{ backgroundColor: 'userMessageBackground' }}>
+            <Box width={MARK_COLUMNS}><Text color={n.path === selected ? 'claude' : 'inactive'}>{n.path === selected ? '▸' : i < HOTKEY_ROWS ? String(i + 1) : ' '}</Text></Box>
+            <Text wrap="truncate-end">{segTexts(table, rows[i]!)}</Text>
+          </Box>
         </Button>
       ))}
       {memory.length > 0 && heading('Memory', memoryTotal(memory))}

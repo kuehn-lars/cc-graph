@@ -103,13 +103,13 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
   ))
 }
 
-/** What the view says around its `stage`, whatever draws that: the meter above, and under it the now line, the legend's lines and the notes. */
-export type Around = { graph: Graph; fill: Fill | null; notes: string[]; columns: number; margin: number; selected: string | null; showBlind: boolean; hasBar?: boolean }
-export function graphView(table: Pick<Table, 'Box' | 'Text'>, { graph, fill, notes, columns, margin, selected, showBlind, hasBar = true }: Around, legend: Seg[][], stage: ReturnType<Table['Box']>) {
+/** What the view says around its `stage`: the meter above, and under it the now line, the legend's lines and the notes. */
+type Around = { graph: Graph; fill: Fill | null; notes: string[]; columns: number; margin: number; selected: string | null; showBlind: boolean }
+function graphView(table: Pick<Table, 'Box' | 'Text'>, { graph, fill, notes, columns, margin, selected, showBlind }: Around, legend: Seg[][], stage: ReturnType<Table['Box']>) {
   const { Box, Text } = table
   return (
     <Box flexDirection="column">
-      <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind, hasBar), columns)}</Box>
+      <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>
       {stage}
       <Box key="below" flexDirection="column" paddingX={margin}>
         {segLine(table, 'now', nowSegs(graph, columns, selected), columns)}

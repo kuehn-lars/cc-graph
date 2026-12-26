@@ -112,11 +112,31 @@ export const turnShown = async (pane: any): Promise<string> => text((await pane.
 /** The card's rows of text, top to bottom, without its keys; null where no card is drawn. */
 export async function cardRows(pane: any): Promise<string[] | null> {
   const card = await pane.find({ key: 'card' })
-  return card ? card.children.filter((c: any) => c.type === 'Text').map(text) : null
+  if (!card) return null
+  return (await pane.find({ key: 'card-body' })) ? popoverRows(pane) : card.children.filter((c: any) => c.type === 'Text').map(text)
 }
 
-/** The rows and columns of the graph the card covers, the last ones included; null where no card floats over it. */
+/** What the card says where the surface draws app UI, in the rows the terminal's card has, so that one test reads both. */
+async function popoverRows(pane: any): Promise<string[]> {
+  const at = (key: string) => pane.find({ key }), [name, folder = ''] = textRows(await at('card-what')), rows = [`${folder}${name}`]
+  rows.push(...textRows(await at('card-facts')).map(r => r.replace(/^\S+ /, sign => (/^[●◐◌○!⋯] $/.test(sign) ? '' : sign))))
+  const answer = await at('card-answer')
+  if (answer) { const [heading, words] = textRows(answer); rows.push(heading!, `  ${words}`) }
+  for (const part of (await at('card-body')).children.filter((c: any) => c.props.key.startsWith('card-links-')).flatMap((c: any) => c.children)) {
+    const [title] = textRows(part)
+    rows.push(title!.replace(/ \d+$/, ''))
+    for (const row of part.children.slice(1)) {
+      const [words, aside = ''] = textRows(row), parts = aside.split(' · '), folder = parts.at(-1)!.endsWith('/') ? parts.pop()! : ''
+      rows.push(`  ${row.type === 'Button' ? `${folder}${words}${parts.filter(Boolean).map(m => ` (${m})`).join('')}` : title === 'Thinking' || /^Thinking \d/.test(title!) ? `${parts[0]}  ${words}${parts[1] ? ` of ${parts[1]}` : ''}` : aside ? `${words}: ${aside}` : words}`)
+    }
+  }
+  return rows
+}
+
+/** The rows and columns of the graph the card covers, the last ones included; null where no card floats over it. Where the card is as high as what it holds, they are the ones the pointer layer is told. */
 export async function cardCells(pane: any) {
+  const over = (await pane.find({ key: 'card-stand' })) && (await pane.find({ type: 'Client' }))?.props.props.card
+  if (over) return { left: over.left, top: over.top, right: over.left + over.columns - 1, bottom: over.top + over.rows - 1 }
   const props = (await pane.find({ key: 'card' }))?.props
   return props?.position === 'absolute' ? { left: props.left, top: props.top, right: props.left + props.width - 1, bottom: props.top + props.height - 1 } : null
 }
