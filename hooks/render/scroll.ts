@@ -5,12 +5,14 @@ import { touchedFiles } from './palette'
 import { placingOf, type Boxes, type Canvas, type Placed, type Spot } from './place'
 import { MIN_ROWS } from './shown'
 
+/** Where the card lies: along the top of the rows in view, or along their bottom. */
+export type Side = 'top' | 'bottom'
 /** The part of a graph that is in view: `rows` rows of it from `first` on, 0 at its top; `maxFirst` is the first row at its end, 0 for a graph that doesn't scroll. `placed`: where in all of the graph each file is. */
 type InView = { rows: number; first: number; maxFirst: number; placed: Map<string, Placed> }
 /**
- * That part as it stands in the pane, and what the next drawing needs so that nothing moves without a reason: the file whose card is open; the file the graph went to last while it followed Claude, when Claude touched it and where it was; and whether the card has to leave that one free (`leavesNow`), as Claude touched it since the card was opened.
+ * That part as it stands in the pane, and what the next drawing needs so that nothing moves without a reason: the file whose card is open and the card's side; the file the graph went to last while it followed Claude, when Claude touched it and where it was; and whether the card has to leave that one free (`leavesNow`), as Claude touched it since the card was opened.
  */
-export type Stand = InView & { selected: string | null; now: { path: string; touched: number; top: number } | null; leavesNow: boolean }
+export type Stand = InView & { selected: string | null; side: Side | null; now: { path: string; touched: number; top: number } | null; leavesNow: boolean }
 /** What the person did to the graph: the file they selected, and the first row they scrolled to, null while the graph follows Claude. */
 export type Chosen = { selected: string | null; first: number | null }
 
@@ -31,7 +33,7 @@ function firstShowing(first: number, { top, h, frame }: Placed, rows: number) {
 // The rows the lowest card needs beside its file's box: the path, what else it says or that it leaves out more, and its keys.
 const CARD_ROWS = 3
 // The rows on which it says most of what it knows, which a graph that has to move anyway gives it.
-const GOOD_CARD_ROWS = 7
+export const GOOD_CARD_ROWS = 7
 
 /**
  * The first row in view, moved from `first`, with room for the card of the file at `path`: where neither side of its box has that, the box is at the edge of the rows, at the nearer one, or going down (`way` 1) or up (-1) the graph.
@@ -80,7 +82,7 @@ export function standOf(plan: Graph, { placed, rows: all }: Boxes & { rows: numb
   const maxFirst = all - rows, frame = { rows, maxFirst, placed }, isSamePane = before?.rows === rows && before.maxFirst === maxFirst, isSamePick = before?.selected === selected
   // A row past an end of the graph, where a card has moved it, holds until the graph moves again.
   const inside = (row: number) => (isSamePane && maxFirst && row === before.first ? row : clamp(row, 0, maxFirst))
-  const stand = { ...frame, selected, now: null, leavesNow: false }
+  const stand = { ...frame, selected, side: isSamePick ? before.side : null, now: null, leavesNow: false }
   if (first !== null || !maxFirst) return { ...stand, first: besideCard(inside(first ?? 0), frame, selected) }
   const from = inside(before?.first ?? 0), file = touchedFiles(plan).find(n => placed.has(n.path))
   if (!file) return { ...stand, first: besideCard(from, frame, selected) }
@@ -93,13 +95,13 @@ export function standOf(plan: Graph, { placed, rows: all }: Boxes & { rows: numb
   }
 }
 
-/** The rows a card has above and below what it leaves free, `own`, what is in view of its file's box, and the file Claude is on. */
-export function cardRoom({ rows, first, placed, selected, now, leavesNow }: Stand, own: Spot | undefined): { above: number; below: number } {
+/** The rows a card has above and below what it leaves free, `own`, what is in view of its file's box, and the file Claude is on; and the side it stays at as long as there is room, null where that is decided anew. */
+export function cardRoom({ rows, first, placed, selected, side, now, leavesNow }: Stand, own: Spot | undefined): { above: number; below: number; side: Side | null } {
   const at = leavesNow && now ? placed.get(now.path) : undefined
-  if (own || at) return around([...(own ? [own] : []), ...(at ? [{ top: at.top - first, rows: at.h }] : [])], rows)
-  // The person has scrolled the box out of view. The card is at the side the box left last: below the view that is the top. There it leaves the last row free, which counts what isn't shown.
-  const box = placed.get(selected ?? ''), isAbove = !!box && box.top + box.h <= first
-  return { above: isAbove ? 0 : rows - 1, below: isAbove ? rows - 1 : 0 }
+  if (own || at) return { ...around([...(own ? [own] : []), ...(at ? [{ top: at.top - first, rows: at.h }] : [])], rows), side: own ? null : side }
+  // The person has scrolled the box out of view. Without a side to stay at it is the one the box left last: below the view that is the top. There it leaves the last row free, which counts what isn't shown.
+  const box = placed.get(selected ?? ''), stays = side ?? (box && box.top + box.h <= first ? 'bottom' : 'top')
+  return { above: stays === 'top' ? rows - 1 : 0, below: stays === 'top' ? 0 : rows - 1, side: stays }
 }
 
 /** Where a graph drawn as `stand` is by now, if `first` was written since, so that of two moves at once neither is lost. */

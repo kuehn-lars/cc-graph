@@ -83,14 +83,14 @@ function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[],
 
 type Drawn = Around & { scene: Scene; memory: MemoryNote[]; room: Room; card: Facts | null; isAwake: boolean; hasPointer: boolean }
 
-/** `scene` is what the raster shows. `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
+/** The graph and what lies over it, and the side the card is at, the one from before where none is drawn. `scene` is what the raster shows. `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
 export function renderGraph(table: Table, { graph, scene, memory, fill, notes, columns, margin, room, selected, card, showBlind, isAwake, hasPointer }: Drawn) {
   const { Box, Raster, Client } = table, width = scene.columns
   const files = Array.from(scene.boxes, ([path, { left, top, columns, rows }]) => ({ path, left, top, columns, rows }))
   const over = card && cardOver(card, cardRoom(scene.stand, scene.boxes.get(card.file.path)), { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
   const legend = room.hasLegend ? legendLines(graph, memory, columns) : []
-  return graphView(table, { graph, fill, notes: room.notes ? notes.slice(-room.notes) : [], columns, margin, selected, showBlind }, room.hasMeter, legend, (
+  const tree = graphView(table, { graph, fill, notes: room.notes ? notes.slice(-room.notes) : [], columns, margin, selected, showBlind }, room.hasMeter, legend, (
     <Box key="stage" flexDirection="column">
       {/* Without this Box Claude Code 2.1.352 and 2.1.358 leave the old graph on the screen when only the cells are new, as after a scroll, and the pointer layer has drawn nothing. terminal-check.py sees that. */}
       <Box key="graph-box" flexDirection="column"><Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} /></Box>
@@ -102,6 +102,7 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
       {over && renderCard(table, over.card, isAwake, over.spot)}
     </Box>
   ))
+  return { tree, side: over ? over.side : scene.stand.side }
 }
 
 /** What the view says around its `stage`: the meter above, and under it the now line, the legend's lines and the notes. */

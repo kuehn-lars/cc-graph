@@ -152,6 +152,30 @@ for (const rows of [6, 7, 11])
       expect((await shown(pane)).says).toBe(says)
     })
 
+for (const [way, key] of [[1, 'pagedown'], [-1, 'pageup']] as const)
+  test(`F17 ${key} in 11 rows takes the box of a selected file out of view at once, and the card stays at the side it was on: through the list and back, and until the box is in view again or another file is clicked`, async ($, on) => {
+    on('classic.SessionStart', () => ({}))
+    const { pane } = await open($, on, TALL, { columns: 96, rows: 11 }), side = async () => { const card = (await cardCells(pane))!; return card.top === 0 ? 'top' : card.bottom === 10 ? 'bottom' : card }
+    // Its box is at the edge it leaves last, so the page takes all of it past the card.
+    await clickBox($, pane, way > 0 ? 7 : 1)
+    const was = way > 0 ? 'top' : 'bottom'
+    expect(await side()).toBe(was)
+    await pane.key({ key })
+    expect([(await targets(pane)).some(f => f.path === 'src/a.ts'), await side()]).toEqual([false, was])
+    for (const other of ['view-list', 'view-graph']) await pane.press({ key: other })
+    expect(await side()).toBe(was)
+    await wheel($, way)
+    expect(await side()).toBe(was)
+    await wheel($, -way * 5) // the box comes back at the edge it left by, where the card was
+    await lookAt(pane, 'src/a.ts', 96, 11, 'back')
+    expect(await side()).toBe(way > 0 ? 'bottom' : 'top')
+    await pane.key({ key: way > 0 ? 'pageup' : 'pagedown' })
+    await pane.key({ key: 'x' })
+    const file = (await targets(pane)).find(f => f.path !== 'src/a.ts' && Math.max(f.top, 11 - f.top - f.rows) >= 3)!
+    await click(pane, file)
+    expect(await side()).toBe(file.top >= 11 - file.top - file.rows ? 'top' : 'bottom') // its own place, and not where the other card was
+  })
+
 test('F17 with 6 visible rows the last one counts what a card has pushed out of view, also past an end of the graph and in a graph that fits', { timeoutMs: 60_000 }, async ($, on) => {
   const { pane, values } = await open($, on, TALL, { columns: 96 }), seen = new Set<string>()
   // The graph with the box of a file in its last folder, then in its first one.

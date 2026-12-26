@@ -304,7 +304,7 @@ const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(()
 
 // F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and what a move of the graph starts from, with a `maxFirst` of 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 let drawn: ({ columns: number } & Stand) | null = null
-// F17: how that graph stood when it was last on the screen, so that the next drawing leaves it there.
+// F17: how that graph stood when it was last on the screen, so that the next drawing leaves it and its card there.
 let stood: Stand | null = null
 // F17: where the last graphs were placed in the terminal.
 const placings: Placings = new Map()
@@ -922,7 +922,7 @@ export const register: Register = (on, options) => {
     })
     keep(cards, e.surface, stage ? stage.opened : null)
     const graph = raster && scene && renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
-    if (graph) stood = scene!.stand
+    if (graph) stood = { ...scene!.stand, side: graph.side }
     return (
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
@@ -930,7 +930,7 @@ export const register: Register = (on, options) => {
             : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint, columns })}
           {card && draws === 'list' && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderAppCard(table, appCardOf(card, Infinity), pick))}
         </Box>
-        {graph ? graph
+        {graph ? graph.tree
           : stage ? stage.tree
           : vector && draws === 'welcome' ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => pickInList($, path, bringIn), thinking: await readThinking(), warning, isGrid })}</Box>}
