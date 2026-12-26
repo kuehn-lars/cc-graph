@@ -806,7 +806,7 @@ export const register: Register = (on, options) => {
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
     pickedInList = null
-    await update($, FIRST_ROW, () => null) // F17: opened anew, a graph that scrolls shows the file Claude is on
+    if ((await readFirstRow($)) !== null) await update($, FIRST_ROW, () => null) // F17: opened anew, a graph that scrolls shows the file Claude is on
     const since = await timeOf($)
     if (since !== null) for (const record of playing.values()) play(record, [BAND], since) // before the pane is first drawn
     const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }) // rows: a pane above the prompt is a third of the terminal else, too short for the graph

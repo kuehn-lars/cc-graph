@@ -116,6 +116,14 @@ for (const args of ['', 'graph'])
     expect(await follows(pane, read)).toBe(true)
   })
 
+// NFR-P3: a write draws the pane, also one of what is there already, and this one would do it in the first frame of the light.
+test('F17 /graph writes no row where nobody has scrolled', { options: { importEdges: false } }, async ($, on) => {
+  const all = writes(on)
+  await working($, on)
+  await run($)
+  expect(all.map(w => w.key)).not.toContain('firstRow')
+})
+
 /** The person clicks the file at `path`, which is in view. */
 async function click(pane: any, path: string) {
   const { cells, columns } = await shown(pane), box = boxOf(cells, columns, nameOf(path))!
