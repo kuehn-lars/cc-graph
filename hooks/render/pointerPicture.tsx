@@ -2,7 +2,7 @@
 // It frames the file under the pointer and shows its label. It can draw no curves, so the mod lights that file's import lines in the second picture: the layer posts which file it is.
 import type { ClientPointerEvent, ClientSurface } from 'claude-code'
 import { isScale, type Act } from '../parse/post'
-import { outbox, send, type Outbox } from './acts'
+import { hearKeys, outbox, send, type Outbox } from './acts'
 import { withDrawable } from './drawable'
 import { isIn, labelRows, labelSpot, type LabelFacts } from './label'
 import { segLine } from './line'
@@ -29,7 +29,7 @@ const GAP = 0.4 // the rows between a file and its label or card
 // One object for as long as the layer lives, in a state that is new for each drawing: a timer that began before a redraw goes on with what is true now.
 export default function PointerPictureLayer({ columns, rows, scale, files, card }: PicturePointerProps, surface: ClientSurface<{ now: Pointer }>) {
   const elements = withDrawable(surface.elements), { Box } = elements
-  const { now } = surface.state ?? { now: { at: null, hit: null, lit: null, told: null, pressed: null, across: 0, box: outbox(Math.random().toString(36)), isSettling: false } }
+  const { now } = surface.state ?? { now: { at: null, hit: null, lit: null, told: null, pressed: null, across: 0, box: outbox(), isSettling: false } }
   const draw = () => surface.setState({ now })
   const post = (act?: Act) => send(surface, now.box, { hover: now.told, scale: now.scale }, act)
 
@@ -68,11 +68,7 @@ export default function PointerPictureLayer({ columns, rows, scale, files, card 
     else if (now.told !== now.hit || now.lit !== now.hit) settle()
     if (now.lit !== before) draw() // only what changes the drawing asks for a new one
   })
-  // Listening is what gives the layer the keyboard on a click, also when the person was typing in the prompt.
-  surface.onKey(({ key, ctrl, meta }) => {
-    if (ctrl || meta) return
-    post({ key })
-  })
+  hearKeys(surface, post)
 
   if (!surface.state) { // the first drawing: a pane closed with the pointer on a file told nobody that it left
     draw()

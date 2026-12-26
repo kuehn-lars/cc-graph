@@ -41,7 +41,7 @@ export function renderPicture(table: Table, { view, picture, card, opened: befor
           <Box key="pictures" flexDirection="column" alignSelf="flex-start">
             <Svg key="graph" source={drawn.source} alt={altText(graph, showBlind)} width={width} height={height} />
             <Box key="over-box" position="absolute" left={0} top={0} width={columns} height={rows}>
-              <Svg key="over" source={overSource(picture, selected, drawn.cut.get(selected ?? ''), playing, drawn.lines, hovered)} alt={selected !== null && graph.files[selected] ? `Selected: ${selected}` : 'No file selected'} width={width} height={height} />
+              <Svg key="over" source={overSource(picture, { selected, hovered, full: drawn.cut.get(selected ?? '') ?? '', playing, drawn: drawn.lines })} alt={selected !== null && graph.files[selected] ? `Selected: ${selected}` : 'No file selected'} width={width} height={height} />
             </Box>
             {pointer && Client && JSON.stringify(pointer).length <= MAX_PROPS && (
               <Box key="pointer-box" position="absolute" left={0} right={0} top={0} height={rows}>

@@ -1,7 +1,7 @@
 // The pointer layer (F10): a transparent `Client` over the graph. It runs on the drawing thread, without `$`: it lights up what is under the pointer by itself, and posts what it hears.
 import type { ClientPointerEvent, ClientSurface } from 'claude-code'
 import type { Act } from '../parse/post'
-import { outbox, send, type Outbox } from './acts'
+import { hearKeys, outbox, send, type Outbox } from './acts'
 import { withDrawable } from './drawable'
 import { boxIn, wiresOf, type Hover, type Ink, type Target } from './hover'
 import { isIn, labelRows, labelSpot } from './label'
@@ -54,7 +54,7 @@ function runsOf(cells: Map<number, string>, columns: number): Run[] {
 export default function PointerLayer({ columns, rows, files, card, hover }: PointerProps, surface: ClientSurface<Pointer>) {
   const elements = withDrawable(surface.elements), { Box } = elements, Wire = surface.elements.Text // a column of a line is one text with a break after each character
   const hasFocus = surface.isWindowFocused
-  let pointer: Pointer = surface.state ?? { at: null, pressed: null, isDown: false, hadFocus: hasFocus, box: outbox(Math.random().toString(36)) }
+  let pointer: Pointer = surface.state ?? { at: null, pressed: null, isDown: false, hadFocus: hasFocus, box: outbox() }
   if (pointer.hadFocus && !hasFocus) Object.assign(pointer, { at: null, hadFocus: false }) // a terminal doesn't tell that the pointer left it
   if (!pointer.isDown && pointer.pressed === card?.path) pointer.pressed = null // what the press asked for is there
   const tell = (act: Act) => send(surface, pointer.box, {}, act)
@@ -74,11 +74,9 @@ export default function PointerLayer({ columns, rows, files, card, hover }: Poin
     else surface.setState((pointer = next))
     if (e.type === 'down' && e.button === 'left' && !(card && isIn(card, e.x, e.y))) tell({ select: files[fileAt(next)]?.path ?? null }) // the terminal gives a click on the card to the card; elsewhere it may arrive here as well
   })
-  // Listening is what gives the layer the keyboard on a click, also when the person was typing in the prompt.
-  surface.onKey(({ key, ctrl, meta }) => {
-    if (ctrl || meta) return
+  hearKeys(surface, act => {
     if (!surface.state) surface.setState(pointer)
-    tell({ key })
+    tell(act)
   })
 
   const hit = fileAt(pointer), file = hit < 0 ? null : files[hit]

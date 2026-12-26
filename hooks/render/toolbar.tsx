@@ -2,6 +2,7 @@
 import type { Elements } from 'claude-code'
 import type { Fill, Graph } from '../../types'
 import { fileName } from '../layout/seed'
+import { inContext } from '../model/compacted'
 import type { EarlierTurn } from '../model/timeline'
 import { plural } from '../parse/measure'
 import { blindSpots } from './blind'
@@ -39,7 +40,7 @@ export function renderToolbar(table: Table, { keys, earlier, turn, graph, fill, 
   const isNarrow = columns < NARROW
   const { Box, Text, Button } = table
   const by = (hotkey: string) => keys.find(k => k.hotkey === hotkey)!, [now, ...notes] = earlier ? turnWords(earlier).split(' · ') : []
-  const { files, tokens, unknown } = held(graph), compacted = Object.values(graph.files).filter(n => n.state === 'compacted').length, blind = showBlind ? blindSpots(graph).length : 0
+  const hasHeld = Object.values(graph.files).some(inContext), compacted = Object.values(graph.files).filter(n => n.state === 'compacted').length, blind = showBlind ? blindSpots(graph).length : 0
   const step = (k: Key, words: string) => <Button key={k.key} hotkey={k.hotkey} label={k.label} dimColor={k.isIdle} onPress={k.press}>{words}</Button>
   return (
     <Box key="header" flexDirection="column" rowGap={0.4} paddingBottom={0.4}>
@@ -65,7 +66,7 @@ export function renderToolbar(table: Table, { keys, earlier, turn, graph, fill, 
             <Text key="percent" tabular><Text weight="semibold">{`${fill.percent}%`}</Text><Text color={TONE.inactive.key}>{` of ${count(fill.window)} context`}</Text></Text>
           </Box>
         )}
-        {files + unknown > 0 && <Text key="held" {...QUIET}>{`≈${count(tokens)} in ${plural(files, 'file')}${unknown ? ` (+${unknown} unknown)` : ''}`}</Text>}
+        {hasHeld && <Text key="held" {...QUIET}>{held(graph).join('')}</Text>}
         {blind > 0 && <Text key="blind" size="footnote" weight="medium" color={CHANGE_TONE.blind.key}>{plural(blind, 'blind spot')}</Text>}
         {compacted > 0 && <Text key="compacted" {...QUIET}>{`${compacted} compacted`}</Text>}
       </Box>

@@ -4,10 +4,15 @@ import type { Act, Post } from '../parse/post'
 
 /** `layer`: a name no other instance has, as each counts its acts from 1. `acts`: the last ones. */
 export type Outbox = { layer: string; count: number; acts: Act[]; isAging: boolean }
-export const outbox = (layer: string): Outbox => ({ layer, count: 0, acts: [], isAging: false })
+export const outbox = (): Outbox => ({ layer: Math.random().toString(36), count: 0, acts: [], isAging: false })
 
 // Far longer than a frame, and short, because a mod that is loaded anew does what still comes along a second time. No clock tells the age: it can be set, and another device has another.
 const AGE_MS = 250
+
+/** Hands every key to `tell` but those held with Ctrl or Cmd, which are the app's or the terminal's own. Listening is what gives a layer the keyboard on a click, also when the person was typing in the prompt. */
+export const hearKeys = (surface: Pick<ClientSurface, 'onKey'>, tell: (act: Act) => void) => surface.onKey(({ key, ctrl, meta }) => {
+  if (!ctrl && !meta) tell({ key })
+})
 
 /** Posts `what` and the last acts, with `act` as the newest. An act leaves at the second turn of the timer that finds it. */
 export function send(surface: Pick<ClientSurface, 'post' | 'every'>, box: Outbox, what: Pick<Post, 'hover' | 'scale'>, act?: Act) {
