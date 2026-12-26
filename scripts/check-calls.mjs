@@ -3,8 +3,8 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { callSites } from './call-sites.mjs'
 import { copies } from './copies.mjs'
-import { forkCalls } from './fork-calls.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
 import { upward } from './layers.mjs'
 import { leftovers } from './leftovers.mjs'
@@ -54,8 +54,10 @@ for (const { file, src } of sources) {
   for (const i of fullBreakdowns(src)) problems.push(`NFR-S6: ${at(i)}: $.session.usage with breakdown 'full'`)
 }
 for (const at of refusedRuns(sources)) problems.push(`NFR-S4: ${at}: process.run takes a git list written out at the call, or editorArgs(…)`)
-const forks = forkCalls(sources)
+const forks = callSites(sources, 'model', 'fork')
 if (forks.length > 1) problems.push(`NFR-S6: $.model.fork has ${forks.length} call sites (only the "Ask why" press may call it): ${forks.join(', ')}`)
+const redraws = callSites(sources, 'ui', 'invalidate')
+if (redraws.length > 1) problems.push(`NFR-P4: $.ui.invalidate has ${redraws.length} call sites (only a change of who has the keyboard may call it; a write of $.state draws by itself): ${redraws.join(', ')}`)
 for (const c of copies(sources)) problems.push(`written more than once in hooks/, share it: ${c}`)
 for (const u of upward(sources)) problems.push(`the model and the parsers import from no layer above them: ${u}`)
 for (const l of leftovers(sources)) problems.push(`ADR 0003: resetState leaves this as it is, though it may hold the old conversation: ${l}`)
