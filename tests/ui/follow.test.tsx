@@ -255,7 +255,7 @@ async function lowered($: any, on: any) {
   const { pane: before, read } = await working($, on)
   await read(HIGH)
   await before.unmount()
-  const low = await mountFullscreen($, 40, 10)
+  const low = await mountFullscreen($, 40, 9)
   await low.press({ key: LOW })
   await low.unmount()
   return { pane: await mountFullscreen($, 40, ROWS + 6), read }

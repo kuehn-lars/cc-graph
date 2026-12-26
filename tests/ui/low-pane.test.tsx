@@ -1,8 +1,43 @@
 import { expect, test } from 'claude-code/testing'
+import { upTo } from '../scenarios/kit'
 import type { Graph } from '../../types'
-import { TALL, cardCells, cardRows, height, mountFullscreen, seedState, shown, start, ui, wheel, writes } from './kit'
+import { TALL, cardCells, cardRows, graphOf, height, mount, mountFullscreen, node, pickInList, seedState, shown, start, textRows, ui, wheel, writes } from './kit'
 
 // F17: the graph and the card in a pane that has only a few rows for them.
+
+/** The first turn of the reference session in a fullscreen pane 96 columns wide, with the graph asked for. */
+async function firstTurn($: any, on: any, bodyRows: number, columns = 96) {
+  await upTo($, on, 99)
+  const pane = await mountFullscreen($, columns, bodyRows)
+  await pane.press({ key: 'view-graph' })
+  return pane
+}
+
+test('F17-AC14 at 96 columns 9 rows are enough for the graph, and with room for only 5 rows of it the list is drawn and says "Graph needs a taller pane"', async ($, on) => {
+  const pane = await firstTurn($, on, 9)
+  expect((await shown(pane)).rows).toHaveLength(6)
+  expect(height(await pane.drawn(), 96)).toBe(9)
+  expect(textRows(await pane.drawn())).not.toContain('Graph needs a taller pane')
+  await pane.unmount()
+  const lower = await mountFullscreen($, 96, 8)
+  expect(await lower.find({ type: 'Raster' })).toBeUndefined()
+  expect(textRows(await lower.drawn())).toContain('Graph needs a taller pane')
+})
+
+for (const [bodyRows, rows, drawn] of [
+  [9, 6, []], [10, 6, ['meter']], [11, 6, ['meter', 'note 2']], [12, 6, ['meter', 'note 1', 'note 2']],
+  [13, 7, ['meter', 'note 1', 'note 2']], [21, 15, ['meter', 'note 1', 'note 2']], [22, 14, ['meter', 'legend', 'note 1', 'note 2']],
+] as const)
+  test(`F17 a pane ${bodyRows} rows high has ${rows} rows of graph with ${drawn.join(', ') || 'neither meter, legend nor notes'}: the legend gives way first, then the notes, the oldest before the newest, then the meter`, async ($, on) => {
+    ui(on)
+    seedState(on, { view: 'graph', graph: graphOf([node('src/a.ts', 1)]), notes: ['note 1', 'note 2'] })
+    await start($)
+    const pane = await mountFullscreen($, 96, bodyRows), texts = textRows(await pane.drawn())
+    const kinds = texts.flatMap(t => (/^≈100 in 1 file/.test(t) ? 'meter' : / in context /.test(t) ? 'legend' : /^note \d$/.test(t) ? t : []))
+    expect([(await shown(pane)).rows.length, kinds]).toEqual([rows, [...drawn]])
+    expect(texts.some(t => t.includes(' now '))).toBe(true)
+    expect(height(await pane.drawn(), 96)).toBe(bodyRows)
+  })
 
 type Target = { path: string; left: number; top: number; columns: number; rows: number }
 /** The files in view, each with the cells of the part of its box or tag that is. */
@@ -11,6 +46,8 @@ const click = (pane: any, { left, top }: Pick<Target, 'left' | 'top'>) => pane.p
 const rowsAbove = async (pane: any) => Number(/↑ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
 const cardKeys = async (pane: any) => (await pane.findAll({ type: 'Button' })).map((b: any) => b.key).filter((k: string) => k.startsWith('card-'))
 const KEYS = ['card-m', 'card-w', 'card-o', 'card-x']
+
+const ALONE = graphOf([node('src/a.ts', 1)]) // fits in six rows
 
 /** `graph` in a fullscreen pane that has `rows` for it. */
 async function open($: any, on: any, graph: Graph, { columns = 72, rows = 6 } = {}) {
@@ -40,6 +77,39 @@ async function lookAt(pane: any, path: string, columns: number, rows: number, wh
   return { card, file }
 }
 
+/** At every scroll position clicks each file in view, and looks at its card; what was in view of them. */
+async function clickAll($: any, pane: any, columns: number, rows: number) {
+  const seen = new Set<string>()
+  await wheel($, -300)
+  for (let at = 0, before = -1; at !== before; await wheel($, 1), before = at, at = await rowsAbove(pane))
+    for (const file of await targets(pane)) {
+      await click(pane, file)
+      const where = `${file.path} from ${file.top} on with ${at} rows above`, now = (await lookAt(pane, file.path, columns, rows, where)).file!
+      // It moved only where a card of three rows had no room on either side, and then to the nearer edge.
+      const hadRoom = Math.max(file.top, rows - file.top - file.rows) >= 3, edge = file.top <= rows - file.top - file.rows ? 0 : rows - file.rows
+      expect([where, now.top, now.rows]).toEqual([where, hadRoom ? file.top : edge, file.rows])
+      seen.add(!hadRoom ? `moved ${now.top > file.top ? 'down' : 'up'}` : file.rows === 1 ? 'one row' : file.rows === 2 ? 'cut' : 'whole')
+      await pane.key({ key: 'x' })
+      await wheel($, -300)
+      await wheel($, at)
+      expect(await rowsAbove(pane)).toBe(at)
+    }
+  return [...seen].sort()
+}
+
+test('F17-AC6 with 6 visible rows a click on any file of the first turn that is in view draws its card whole within them, with all its keys, and beside the file', { timeoutMs: 60_000 }, async ($, on) => {
+  await clickAll($, await firstTurn($, on, 9), 96, 6)
+})
+
+for (const [what, graph, columns, seen] of [
+  ['scrolls', TALL, 96, ['cut', 'moved down', 'moved up', 'one row', 'whole']], ['scrolls', TALL, 24, ['one row']],
+  ['fits', ALONE, 96, ['moved up']], ['fits', ALONE, 40, ['moved up']], ['fits', ALONE, 24, ['moved up']],
+] as const)
+  test(`F17-AC6 with 6 visible rows, ${columns} columns wide, a click on any file in view of a graph that ${what} draws its card whole within them, with all its keys, beside what is in view of its box`, { timeoutMs: 60_000 }, async ($, on) => {
+    const { pane } = await open($, on, graph, { columns })
+    expect(await clickAll($, pane, columns, 6)).toEqual([...seen])
+  })
+
 /** Scrolls `TALL` until the box of `src/a.ts` starts in row `top` of those in view, and clicks it; how many rows are above then. */
 async function clickBox($: any, pane: any, top: number) {
   await wheel($, -300)
@@ -50,7 +120,24 @@ async function clickBox($: any, pane: any, top: number) {
   return rowsAbove(pane)
 }
 
-for (const rows of [11])
+test('F17 after a card has moved the graph no read of Claude does, and the graph stays there when the card is closed', async ($, on) => {
+  const { pane, values, all } = await open($, on, TALL, { columns: 96 })
+  /** Claude reads a file: it is the now node after that. */
+  const read = async (path: string) => { const { graph } = values as { graph: Graph }; values.graph = { ...graph, seq: graph.seq + 1, files: { ...graph.files, [path]: { ...graph.files[path]!, touched: graph.seq + 1 } } }; await pane.redraw() }
+  const [HIGH, LOW] = ['d02/f2.ts', 'd13/f13.ts']
+  await read('src/a.ts')
+  const { top } = (await targets(pane)).find(f => f.path === 'src/a.ts')! // nobody has scrolled: the graph follows
+  expect(top).toBe(2)
+  const before = all.length
+  await click(pane, (await targets(pane)).find(f => f.path === 'src/a.ts')!)
+  expect(all.slice(before).map(w => w.key)).toEqual(['selected', 'firstRow'])
+  const { says } = await shown(pane)
+  for (const path of [HIGH, LOW]) { await read(path); expect((await shown(pane)).says).toBe(says) }
+  await pane.key({ key: 'x' })
+  expect([await cardRows(pane), (await shown(pane)).says]).toEqual([null, says])
+})
+
+for (const rows of [6, 7, 11])
   for (const [way, side] of [[1, 'bottom'], [-1, 'top']] as const)
     test(`F17 in ${rows} rows a tick ${way > 0 ? 'down' : 'up'} at a time scrolls the box of a selected file out of view: the card is beside it on the way, then stays at the ${side}, and its keys still work`, { timeoutMs: 60_000 }, async ($, on) => {
       const filled: string[] = []
@@ -79,3 +166,48 @@ for (const rows of [11])
       expect(await cardRows(pane)).toBeNull()
       expect((await shown(pane)).says).toBe(says)
     })
+
+test('F17 a file picked in the list has its card beside its box in 6 rows, and stays where it is when the card is closed', async ($, on) => {
+  const { pane } = await open($, on, TALL, { columns: 96 })
+  await wheel($, -300)
+  await pickInList(pane, 'src/a.ts')
+  const { file } = await lookAt(pane, 'src/a.ts', 96, 6, 'picked'), { says } = await shown(pane)
+  expect([0, 3]).toContain(file!.top)
+  await pane.press({ key: 'card-x' })
+  expect((await shown(pane)).says).toBe(says)
+  await wheel($, 1)
+  expect((await targets(pane)).find(f => f.path === 'src/a.ts')!.top).toBe(file!.top - 1)
+})
+
+test('F17 a pane that becomes lower while a card is open keeps the card beside its box, and each tick of the wheel moves the graph on from there', async ($, on) => {
+  const { pane } = await open($, on, TALL, { columns: 96, rows: 11 })
+  await clickBox($, pane, 2)
+  await pane.unmount()
+  const low = await mountFullscreen($, 96, 9), { file } = await lookAt(low, 'src/a.ts', 96, 6, 'lower')
+  expect([file!.top, file!.rows]).toEqual([3, 3])
+  await wheel($, -1)
+  expect((await lookAt(low, 'src/a.ts', 96, 6, 'a tick up')).file!.top).toBe(4) // counted from what is on the screen, not from the row written before
+  await wheel($, 2)
+  expect((await lookAt(low, 'src/a.ts', 96, 6, 'two on')).file!.top).toBe(0)
+  await wheel($, -1)
+  expect((await lookAt(low, 'src/a.ts', 96, 6, 'and back')).file!.top).toBe(3)
+})
+
+test('F17 with a card open in 6 rows, a turn before the file was there leaves the graph where it is, though it has no card then', async ($, on) => {
+  const live = { ...TALL, files: { ...TALL.files, 'src/a.ts': node('src/a.ts', 99) } }, { 'src/a.ts': _, ...before } = live.files
+  const { pane, values } = await open($, on, live, { columns: 96 })
+  const empty = { seq: 98, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
+  Object.assign(values, { selected: 'src/a.ts', turn: 2, timeline: { base: { ...live, files: before }, snapshots: [{ turn: 1, at: 0, diff: empty }] } })
+  await pane.redraw()
+  const { file } = await lookAt(pane, 'src/a.ts', 96, 6, 'live'), { says } = await shown(pane)
+  expect(file!.top).toBe(3) // moved for the card, as it follows Claude to row 2
+  await pane.press({ key: 'view-back' })
+  expect([await cardRows(pane), (await shown(pane)).says]).toEqual([null, says])
+})
+
+test('F17 on the desktop, whose pane scrolls by itself, a graph in a low pane keeps the 8 rows it had', async ($, on) => {
+  ui(on, { isPlaced: true }, ['desktop'])
+  seedState(on, { view: 'graph', graph: ALONE })
+  await start($)
+  expect((await (await mount($, 'desktop', 96, 8)).find({ type: 'Svg' })).props.height).toBe(8 * 20)
+})

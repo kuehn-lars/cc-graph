@@ -11,6 +11,7 @@ import { FOOTER_NOTES, edgeWords, fit } from './list'
 import { meterSegs } from './meter'
 import { TONE, changeParts, nowNode } from './palette'
 import type { PointerProps } from './pointer'
+import { MIN_ROWS } from './shown'
 import { cols, dim, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Raster' | 'Button' | 'Client'>
@@ -29,14 +30,17 @@ export const MAX_PROPS = 100_000
 /** F10: the `key` of the pointer layer, by which its posts and faults name it. */
 export const POINTER = 'pointer'
 
-/** The rows the raster gets, and what is drawn under it. */
-export type Room = { rows: number; hasLegend: boolean }
+/** The rows the raster gets, and what is drawn around it: of the `notes` that many, the newest. */
+export type Room = { rows: number; hasLegend: boolean; hasMeter: boolean; notes: number }
 
-/** How the graph view shares `bodyRows`, less `above`, the rows of the header (F13): in a short pane the raster comes first. Below `MIN_ROWS` the list is drawn. */
+/**
+ * How the graph view shares `bodyRows`, less `above`, the rows of the header (F13): in a short pane the raster comes first.
+ * F17: so that it has `MIN_ROWS`, the legend gives way, then the notes, then the meter. With fewer the list is drawn.
+ */
 export function graphRoom(bodyRows: number, above: number, notes: string[]): Room {
-  const left = bodyRows - above - METER_ROWS - NOW_ROWS - Math.min(notes.length, FOOTER_NOTES)
-  const hasLegend = left - LEGEND_ROWS >= LEGEND_FROM
-  return { rows: Math.min(left - (hasLegend ? LEGEND_ROWS : 0), MAX_ROWS), hasLegend }
+  const all = bodyRows - above - NOW_ROWS, hasMeter = all - METER_ROWS >= MIN_ROWS, left = all - (hasMeter ? METER_ROWS : 0)
+  const shown = Math.min(notes.length, FOOTER_NOTES, Math.max(left - MIN_ROWS, 0)), hasLegend = left - shown - LEGEND_ROWS >= LEGEND_FROM
+  return { rows: Math.min(left - shown - (hasLegend ? LEGEND_ROWS : 0), MAX_ROWS), hasLegend, hasMeter, notes: shown }
 }
 
 /** The columns the raster gets of `bodyColumns`. */
@@ -86,7 +90,7 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
   const over = card && cardOver(card, at, { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
   const legend = room.hasLegend ? legendLines(graph, memory, columns) : []
-  return graphView(table, { graph, fill, notes, columns, margin, selected, showBlind }, legend, (
+  return graphView(table, { graph, fill, notes: room.notes ? notes.slice(-room.notes) : [], columns, margin, selected, showBlind }, room.hasMeter, legend, (
     <Box key="stage" flexDirection="column">
       {/* Without this Box Claude Code 2.1.352 and 2.1.358 leave the old graph on the screen when only the cells are new, as after a scroll, and the pointer layer has drawn nothing. terminal-check.py sees that. */}
       <Box key="graph-box" flexDirection="column"><Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} /></Box>
@@ -102,16 +106,16 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
 
 /** What the view says around its `stage`: the meter above, and under it the now line, the legend's lines and the notes. */
 type Around = { graph: Graph; fill: Fill | null; notes: string[]; columns: number; margin: number; selected: string | null; showBlind: boolean }
-function graphView(table: Pick<Table, 'Box' | 'Text'>, { graph, fill, notes, columns, margin, selected, showBlind }: Around, legend: Seg[][], stage: ReturnType<Table['Box']>) {
+function graphView(table: Pick<Table, 'Box' | 'Text'>, { graph, fill, notes, columns, margin, selected, showBlind }: Around, hasMeter: boolean, legend: Seg[][], stage: ReturnType<Table['Box']>) {
   const { Box, Text } = table
   return (
     <Box flexDirection="column">
-      <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>
+      {hasMeter && <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>}
       {stage}
       <Box key="below" flexDirection="column" paddingX={margin}>
         {segLine(table, 'now', nowSegs(graph, columns, selected), columns)}
         {legend.map((segs, i) => segLine(table, `legend-${i + 1}`, segs, columns))}
-        {notes.slice(-FOOTER_NOTES).map((n, i) => <Text key={`note-${i}`} dimColor>{fit(n, columns)}</Text>)}
+        {notes.map((n, i) => <Text key={`note-${i}`} dimColor>{fit(n, columns)}</Text>)}
       </Box>
     </Box>
   )

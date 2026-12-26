@@ -1,8 +1,10 @@
 // Pure: what the pane shows, from where it is drawn and what there is to draw: the graph or the list, whether it hears the pointer, what may play, and what a person who is new to it is told.
 import type { RenderSurface } from 'claude-code'
 
-// F09-R2: of the graph.
-export const MIN_ROWS = 8
+/** F17: the visible rows from which the terminal draws the graph: a box and the lowest card beside it. */
+export const MIN_ROWS = 6
+/** The fewest rows a graph drawn as pictures is placed on, however low its pane is, as that scrolls. */
+export const PICTURE_ROWS = 8
 /** F10: the note after which no pointer layer is drawn. */
 export const POINTER_OFF = 'Pointer selection is off'
 

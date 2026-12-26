@@ -3,7 +3,7 @@
 
     python3 scripts/terminal-check.py [claude]      needs the package pyte; scripts/check.sh brings its own
 
-Starts Claude Code in a pseudo terminal, once with the pane above the prompt and once beside the conversation. It opens the
+Starts Claude Code in a pseudo terminal, with the pane above the prompt, also in a low window, and beside the conversation. It opens the
 graph, moves the pointer onto a file and out of the pane, and looks for the graph each time. Above the prompt there is no room
 for all files, so there it turns the wheel until each was on the screen (F17). A stand-in on localhost plays the
 model, so it needs no account. The plugin is a copy, because Claude Code writes its API types into the folder it loads.
@@ -14,7 +14,7 @@ import pyte
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLAUDE = shutil.which(sys.argv[1] if len(sys.argv) > 1 else 'claude')
-PLACES = {'above the prompt': (100, 44), 'beside the conversation': (160, 45)}
+PLACES = {'above the prompt': (100, 44), 'above the prompt in a low window': (100, 34), 'beside the conversation': (160, 45)}
 # Of fixtures/sample-app. The last one is the newest.
 FILES = ['src/config.ts', 'src/db/redis.ts', 'src/auth/sessions.ts', 'src/auth/password.ts', 'src/routes/index.ts', 'src/api/users.ts', 'test/helpers.ts', 'package.json', 'src/auth/login.ts']
 FAKE_KEY = 'not-a-key-the-model-is-played-on-localhost'
@@ -145,6 +145,7 @@ def problem(t, is_beside):
     t.say('/graph')
     if not t.run(15, HEADER): return 'the pane did not open'
     t.run(3)
+    if any('↑ ' in r for r in look(t)[2]): t.page_up()  # it follows Claude to a file further down
     top, left, opened = look(t)
     if (left > t.screen.columns // 4) != is_beside: return f'the pane is not there but at column {left}'
     if any('Graph needs a taller pane' in r for r in opened): return 'the list is drawn, so this checks nothing: give it more rows'
@@ -193,7 +194,7 @@ def check(folder):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     failed = False
     for place, (columns, rows) in PLACES.items():
-        config = f'{folder}/config-{columns}'
+        config = f'{folder}/config-{columns}-{rows}'
         os.mkdir(config)
         with open(f'{config}/.claude.json', 'w') as f:
             json.dump({'hasCompletedOnboarding': True, 'customApiKeyResponses': {'approved': [FAKE_KEY[-20:]]}, 'projects': {project: {'hasTrustDialogAccepted': True}}}, f)

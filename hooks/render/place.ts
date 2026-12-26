@@ -18,8 +18,8 @@ export type Group = { folder: string; title: string; w: number; h: number; slots
 export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
 export type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
-/** Where everything of a graph goes, in whole cells, and on how many `rows`: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node, and `followed` the first row in view while the graph follows (`following`). */
-export type Places = Boxes & { rows: number; lines: Line[]; taken: Uint8Array; focus: string | null; followed: number }
+/** Where everything of a graph goes, in whole cells, and on how many `rows`: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node, and `followed` the first row in view while the graph follows (`following`). `live`: the files where the live graph has them. */
+export type Places = Boxes & { rows: number; lines: Line[]; taken: Uint8Array; focus: string | null; followed: number; live: Map<string, Placed> }
 
 /** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
 export const PAD = 2
@@ -343,6 +343,18 @@ function reaching(first: number, { top, h, frame }: Placed, rows: number) {
   return Math.min(Math.max(first, from), frame.top < from ? top : frame.top)
 }
 
+// The rows the lowest card needs beside its file's box: the path, what else it says or that it leaves out more, and its keys.
+const CARD_ROWS = 3
+/**
+ * F17: the first row in view, moved from `first` just so far that the box at `at` is at the edge of the `rows` rows, where neither side of it has room for its card: at the nearer edge, or going down (`way` 1) or up (-1) the graph.
+ * The box can be so near an end of the graph that this leads past it. Without a box, or with one out of view, nothing moves.
+ */
+export function besideCard(first: number, at: Pick<Placed, 'top' | 'h'> | undefined, rows: number, way = 0) {
+  if (!at || Math.max(at.top - first, first + rows - at.top - at.h) >= CARD_ROWS) return first
+  const [down, up] = [at.top, at.top + at.h - rows]
+  return way > 0 || (!way && down - first <= first - up) ? down : up
+}
+
 /**
  * F17: the first row in view on `rows` rows while nobody has scrolled: from the top, the graph went to each file as Claude touched it, and moved only for one that wasn't in view.
  * It is worked out from the order of the touches, so nothing is kept of what was drawn before. Another touch of a file in view changes nothing, wherever it was in that order.
@@ -350,10 +362,13 @@ function reaching(first: number, { top, h, frame }: Placed, rows: number) {
 const following = (graph: Graph, { placed }: Boxes, rows: number) =>
   touchedFiles(graph).reduceRight((first, n) => { const at = placed.get(n.path); return at ? reaching(first, at, rows) : first }, 0)
 
-/** F17: how a graph that scrolls moves to show the file at `path`: from the first row the person scrolled to, or null while it follows, to another. Null for a graph that doesn't scroll and a file without a place in it. */
+/** A first row that leaves no row empty: from 0 to `last`. */
+export const within = (first: number, last: number) => Math.min(Math.max(first, 0), last)
+
+/** F17: how a graph that scrolls moves to show the file at `path`: from the first row the person scrolled to, or null while it follows, to another, with room for its card. Null for a graph that doesn't scroll and a file without a place in it. */
 export function bringing(path: string, { graph, plan }: View, layout: Layout, columns: number, rows: number, most: number, known: Placings): ((first: number | null) => number) | null {
   const placing = placeHigh(plan, layout, columns, rows, most, known), at = graph.files[path] && placing.placed.get(path), last = placing.rows - rows
-  return at && last > 0 ? first => reaching(Math.min(first ?? following(plan, placing, rows), last), at, rows) : null
+  return at && last > 0 ? first => within(besideCard(reaching(Math.min(first ?? following(plan, placing, rows), last), at, rows), at, rows), last) : null
 }
 
 export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
@@ -365,5 +380,5 @@ export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
 export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, most: number, selected: string | null, known: Placings): Places {
   const placing = placeHigh(plan, layout, columns, rows, most, known), { placed, frames } = inPlaces(placing, graph) // also at live: a placing kept from before has the files as they were then
   const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
-  return { placed, frames, rows: placing.rows, ...route(graph.edges, placed, frames, columns, placing.rows), focus, followed: placing.rows > rows ? following(plan, placing, rows) : 0 }
+  return { placed, frames, rows: placing.rows, ...route(graph.edges, placed, frames, columns, placing.rows), focus, followed: placing.rows > rows ? following(plan, placing, rows) : 0, live: placing.placed }
 }

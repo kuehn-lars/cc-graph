@@ -30,7 +30,7 @@ import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { MAX_ROWS, PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import { bringing, type Placings } from './render/place'
+import { besideCard, bringing, within, type Placed, type Placings } from './render/place'
 import { BAND, play, stillPlaying } from './render/motion'
 import { POINTER, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { withDrawable } from './render/drawable'
@@ -39,7 +39,7 @@ import type { Key } from './render/keys'
 import { renderList } from './render/list'
 import { pictureOf, type Pictures } from './render/picture'
 import { appCardOf, renderAppCard, type Opened } from './render/appCard'
-import { MIN_ROWS, POINTER_OFF, shownOn } from './render/shown'
+import { MIN_ROWS, PICTURE_ROWS, POINTER_OFF, shownOn } from './render/shown'
 import { summarize } from './render/summary'
 import { renderToolbar, toolbarRows } from './render/toolbar'
 import { renderPicture } from './render/vector'
@@ -128,12 +128,19 @@ const stepTurn = ($: StateDollar, to: typeof back) => {
   })
 }
 
-/** F17: a graph that scrolls as a render drew it: the first row in view, and the most it can be. */
-type Scrolled = { first: number; last: number }
-/** F17: moves the graph drawn as `at` by `by`, as far as it goes. Once it was moved it counts from where it is by then, so that of two moves at once neither is lost. */
+/** F17: a graph as a render drew it in the terminal: on how many rows, the first one in view, the most that can be, where each file is, and the one whose card was open. */
+type Scrolled = { rows: number; first: number; last: number; placed: Map<string, Placed>; selected: string | null }
+/** Where such a graph is by now, if `first` was written since, so that of two moves at once neither is lost. */
+const nowAt = (first: number | null | undefined, { rows, first: before, last, placed, selected }: Scrolled) => within(besideCard(within(first ?? before, last), placed.get(selected ?? ''), rows), last)
+/** F17: moves the graph drawn as `at` by `by`, as far as it goes, and on past the places where the card has no room beside its file. */
 const scroll = ($: StateDollar, by: number, at: Scrolled) => {
   pickedInList = null
-  return update($, FIRST_ROW, first => Math.min(Math.max(Math.min(first ?? at.first, at.last) + by, 0), at.last))
+  return update($, FIRST_ROW, first => within(besideCard(within(nowAt(first, at) + by, at.last), at.placed.get(at.selected ?? ''), at.rows, by), at.last))
+}
+/** F17: moves the graph drawn as `at` where a clicked file's card has no room beside it. That counts as scrolling, so the graph stays there while Claude works. */
+async function makeRoom($: StateDollar, path: string, at: Scrolled) {
+  const move = (first: number | null | undefined) => besideCard(nowAt(first, at), at.placed.get(path), at.rows), before = await readFirstRow($)
+  if (move(before) !== nowAt(before, at)) await update($, FIRST_ROW, first => within(move(first), at.last)) // a click that moves nothing writes nothing
 }
 /** A page of a graph on `rows` rows: one less, so that no row is skipped. */
 const pageOf = (rows: number) => rows - 1
@@ -300,8 +307,8 @@ const playing = new Map((['desktop', 'vscode', 'mobile'] as const).map((surface)
 /** The clock, null where it can't be read: that costs what plays, never a node or the pane. */
 const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(() => null)
 
-// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and how far the graph is scrolled, with `last` 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
-let drawn: ({ columns: number; rows: number } & Scrolled) | null = null
+// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and what a move of the graph starts from, with `last` 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
+let drawn: ({ columns: number } & Scrolled) | null = null
 // F17: where the last graphs were placed in the terminal.
 const placings: Placings = new Map()
 let pulses = 0
@@ -337,7 +344,11 @@ const heard = new Map<string, number>()
 /** One act after the other: a key right after a click acts on the file that was clicked. */
 const inTurn = oneAtATime()
 async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, surface: RenderSurface, act: Act) {
-  const press = askedFor(layers.get(surface), act, (await read($, SELECTED)) ?? null, path => select($, path))
+  const press = askedFor(layers.get(surface), act, (await read($, SELECTED)) ?? null, async path => {
+    const at = surface === 'terminal' ? drawn : null
+    await select($, path)
+    if (at && path !== null) await makeRoom($, path, at)
+  })
   if (!press) return
   layersNow($, [surface], layer => withKeys(layer, true))
   const done = press()
@@ -893,11 +904,12 @@ export const register: Register = (on, options) => {
     const layout = view.layout ?? (await readLayout($))
     const size = draws === 'raster' ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
     const scale = scales.get(e.surface) ?? 1
-    const picture = draws === 'pictures' ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures, scale) : null
+    const picture = draws === 'pictures' ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, PICTURE_ROWS), pictures, scale) : null
     const scene = size && paint(view, layout, { ...size, selected, first: await readFirstRow($) }, placings)
-    if (isGrid) drawn = size && scene && { ...size, first: scene.first, last: scene.last }
+    if (isGrid) drawn = size && scene && { ...size, first: scene.first, last: scene.last, placed: scene.placed, selected }
     // F17: after a click the pointer layer has the keyboard, and Claude Code raises no `ui.scroll` for a page key.
-    const pageKeys = scene?.last ? ([['pageup', -1], ['pagedown', 1]] as const).map(([key, way]) => [key, () => scroll($, way * pageOf(room.rows), scene)] as const) : []
+    const at = drawn
+    const pageKeys = scene?.last && at ? ([['pageup', -1], ['pagedown', 1]] as const).map(([key, way]) => [key, () => scroll($, way * pageOf(at.rows), at)] as const) : []
     const record = playing.get(e.surface)
     if (!mayPlay) record?.clear()
     const under = scene?.boxes ?? picture?.placed
