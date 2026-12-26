@@ -1,4 +1,4 @@
-// CODING_STANDARDS.md, Modules: what `sources` declare or spell out in more than one place, as `text: file:line, file:line`. Pure, so check-calls.mjs and a test share it.
+// A helper is declared once in hooks/ and imported from there: what `sources` declare or spell out in more than one place, as `text: file:line, file:line`. Pure, so check-calls.mjs and a test share it.
 // Any one-line top-level declaration, and what a review found copied inside other code: the text of an error, the folder of the worktrees.
 const PATTERNS = [/^(?:export )?((?:const|(?:async )?function) \w+.*)$/gm, /\b(instanceof Error)\b/g, /(\.claude\/worktrees\/)[\w-]*\$\{/g]
 

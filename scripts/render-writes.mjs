@@ -1,4 +1,4 @@
-// CODING_STANDARDS.md, Hooks: the module variables a `ui.render` hook of `sources` writes, as `name: file:line`, but for its records of what it drew. Pure, so check-calls.mjs and a test share it.
+// A render only reads, and records what it drew: the module variables a `ui.render` hook of `sources` writes, as `name: file:line`, but for its records of what it drew. Pure, so check-calls.mjs and a test share it.
 const RECORDS = ['pulses', 'drawn', 'pointer']
 
 export function renderWrites(sources) {
