@@ -81,6 +81,7 @@ declare module 'claude-code' {
       notes: string[]                  // one-line footer notes, e.g. "blind spots need git"
       view: 'graph' | 'list'           // UI: kept across /clear
       selected: string | null          // UI
+      firstRow: number | null          // UI: the first row of a graph that scrolls in the terminal's pane, null until the person scrolls
       viewTurn: number | null          // UI: null means live
       why: Why | null                  // UI: the "Ask why" side answer
     }

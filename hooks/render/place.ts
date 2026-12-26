@@ -18,8 +18,8 @@ export type Group = { folder: string; title: string; w: number; h: number; slots
 export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
 export type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
-/** Where everything of a graph goes, in whole cells: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node. */
-export type Places = Boxes & { lines: Line[]; taken: Uint8Array; focus: string | null }
+/** Where everything of a graph goes, in whole cells, and on how many `rows`: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node. */
+export type Places = Boxes & { rows: number; lines: Line[]; taken: Uint8Array; focus: string | null }
 
 /** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
 export const PAD = 2
@@ -262,11 +262,55 @@ function placer(graph: Graph, layout: Layout, columns: number, now: string | nul
       const shift = framed.length ? (rows - Math.max(...framed.map(f => f.top + f.g.h))) >> 1 : 0
       return filesIn(framed.map(f => ({ ...f, top: f.top + shift })))
     },
+    /**
+     * F17: the fewest rows from `rows` to `most` on which `on` leaves no folder out but the ones that have no place on `most` rows either, as they are wider than the raster; `most` where there are none.
+     * What the folders need changes only with their shapes, so it is worked out once for each set of those, not for each number of rows.
+     */
+    fewest(rows: number, most: number) {
+      const placeable = folders.filter(f => tagsOf.get(f)!(most))
+      let before: (Group | null)[] = [], need = Infinity
+      for (; rows < most; rows++) {
+        const shape = shapesOn(rows), tags = folders.map(f => tagsOf.get(f)!(rows)), now = [...shape.values(), ...tags]
+        if (now.some((g, i) => g !== before[i]) || !before.length) {
+          before = now
+          need = Infinity
+          if (placeable.every(f => shape.get(f)))
+            do {
+              const framed = build(shape, need - 1, 0)
+              if (framed) need = Math.max(0, ...framed.map(f => f.top + f.g.h))
+            } while (shrink(shape, rows))
+        }
+        if (need <= rows) return rows
+      }
+      return most
+    },
   }
 }
 
 /** Where the files go on `columns × rows` cells; null with `isWhole` where not every opened one fits in a box. */
 export const placeBoxes = (graph: Graph, layout: Layout, columns: number, rows: number, now: string | null, isWhole = false) => placer(graph, layout, columns, now).on(rows, isWhole)
+
+/** How many graphs a cache of where they went holds. */
+export const KEPT = 4
+/** Where the graphs before went, by all that decides it: a scroll, a selection or a frame of the light places none again. */
+export type Placings = Map<string, Boxes & { rows: number }>
+
+/** F17: where the files go in a pane with `rows` for them, and on how many rows that is: more than the pane has only where a file would be left out. */
+function placeHigh(graph: Graph, layout: Layout, columns: number, rows: number, most: number, known: Placings) {
+  const key = JSON.stringify([columns, rows, placedBy(graph), layout]), before = known.get(key)
+  if (before) return before
+  const at = placer(graph, layout, columns, nowOf(graph)), high = at.fewest(rows, most), placing = { ...at.on(high)!, rows: high }
+  if (known.size >= KEPT) known.delete(known.keys().next().value!)
+  known.set(key, placing)
+  return placing
+}
+
+/** All that decides where the files and lines of `graph` go, but for its layout. */
+export const placedBy = (graph: Graph) => [
+  nowOf(graph),
+  Object.values(graph.files).map(n => [n.path, n.state === 'ghost', n.change, n.added, n.removed]),
+  graph.edges.map(e => [e.from, e.to, e.kind, e.blind]),
+]
 
 /** F13: what the box of a node holds in `room` columns: a change word too long for them is cut and closed by "…" in its colour. */
 function contentIn(n: FileNode, room: number) {
@@ -293,11 +337,11 @@ export function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
 export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
 
 /**
- * Where everything of `view` goes on `columns × rows` cells. F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns.
+ * Where everything of `view` goes in a pane with `columns × rows` cells for it, and on how many rows, `most` at most (F17). F13: an earlier turn's graph is in the places of the live one, the `plan`, so that no box moves while the person steps through the turns.
  * Only `focus` reads what is `selected`: selecting a file moves no box and no line (F10-AC8).
  */
-export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
-  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan))!, { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
+export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, most: number, selected: string | null, known: Placings): Places {
+  const placing = placeHigh(plan, layout, columns, rows, most, known), { placed, frames } = inPlaces(placing, graph) // also at live: a placing kept from before has the files as they were then
   const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
-  return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus }
+  return { placed, frames, rows: placing.rows, ...route(graph.edges, placed, frames, columns, placing.rows), focus }
 }

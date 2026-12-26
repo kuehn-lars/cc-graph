@@ -27,11 +27,11 @@ test('F03-AC8 a graph with nodes and view graph, then source clear: the graph is
 })
 
 for (const source of ['resume', 'fork'] as const) {
-  test(`F03-AC8 source ${source} empties graph, turn, selected, fill, agents, memory, notes, layout, thinking, why, timeline and viewTurn, and leaves view`, async ($, on) => {
+  test(`F03-AC8 source ${source} empties graph, turn, selected, fill, agents, memory, notes, layout, thinking, why, timeline, viewTurn and firstRow, and leaves view`, async ($, on) => {
     setup(on)
     await $.classic.SessionStart({ source })
-    expect(written).toEqual({ graph: emptyGraph, turn: 0, selected: null, fill: null, agents: {}, memory: [], notes: [], layout: {}, thinking: [], why: null, timeline: { base: emptyGraph, snapshots: [] }, viewTurn: null })
-    expect(writes).toEqual(['graph', 'turn', 'selected', 'fill', 'agents', 'memory', 'notes', 'layout', 'thinking', 'why', 'timeline', 'viewTurn'])
+    expect(written).toEqual({ graph: emptyGraph, turn: 0, selected: null, fill: null, agents: {}, memory: [], notes: [], layout: {}, thinking: [], why: null, timeline: { base: emptyGraph, snapshots: [] }, viewTurn: null, firstRow: null })
+    expect(writes).toEqual(['graph', 'turn', 'selected', 'fill', 'agents', 'memory', 'notes', 'layout', 'thinking', 'why', 'timeline', 'viewTurn', 'firstRow'])
   })
 }
 

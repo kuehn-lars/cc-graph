@@ -270,8 +270,8 @@ test('F10 the layer covers the graph cell for cell, over the picture and under t
   const { pane } = await open($, on)
   expect(await pane.drawn({ in: 'pointer' })).toEqual({ type: 'Box', props: { width: '100%', height: '100%' } }) // a text, of spaces too, would hide the graph
   await click(pane, 'a.ts')
-  const stage: any[] = (await pane.find({ key: 'stage' })).children.filter(Boolean), raster = stage[0].props
-  expect(stage.map(c => [c.type, (c.children ?? []).map((inner: any) => inner.type).includes('Client')])).toEqual([['Raster', false], ['Box', true], ['Box', false]])
+  const stage: any[] = (await pane.find({ key: 'stage' })).children.filter(Boolean), raster = stage[0].children[0].props
+  expect(stage.map(c => c.children.map((inner: any) => inner.type).filter((type: string) => /Raster|Client/.test(type)))).toEqual([['Raster'], ['Client'], []])
   expect(stage[1].props).toMatchObject({ position: 'absolute', left: 0, top: 0, width: raster.columns, height: raster.rows })
   expect((await pane.find({ type: 'Client' })).props).toMatchObject({ width: raster.columns, height: raster.rows })
 })

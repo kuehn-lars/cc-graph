@@ -157,14 +157,15 @@ test('F10 the lines of a file whose card is open are left to the graph, which ha
   expect(drawn.size).toBe((box.right - box.left + 1) * (box.bottom - box.top + 1))
 })
 
-for (const [columns, rows, name, card, label] of [
-  [30, 16, 'b.ts', ['src/b.ts', '… 6 more lines in the list'], ['src/b.ts', '● in context']],
-  [40, 14, 'a.ts', ['src/a.ts', 'in context · ≈100 tokens · 10 lines', '… 5 more lines in the list'], ['src/a.ts', '● in context · edited +3 −1']],
-  [40, 14, 'b.ts', ['src/b.ts', 'in context · ≈100 tokens · 10 lines', '… 4 more lines in the list'], null],
-  [72, 12, 'a.ts', ['src/a.ts', 'in context · ≈100 tokens · 10 lines', 'edited +3 −1', '… 4 more lines in the list'], null],
+// Where the graph scrolls (F17), `first` is a row that leaves the card less room on both sides of the box.
+for (const [columns, rows, first, name, card, label] of [
+  [30, 16, 2, 'b.ts', ['src/b.ts', '… 6 more lines in the list'], ['src/b.ts', '● in context']],
+  [40, 14, 0, 'a.ts', ['src/a.ts', 'in context · ≈100 tokens · 10 lines', '… 5 more lines in the list'], ['src/a.ts', '● in context · edited +3 −1']],
+  [40, 14, 2, 'b.ts', ['src/b.ts', 'in context · ≈100 tokens · 10 lines', '… 4 more lines in the list'], null],
+  [72, 12, 0, 'a.ts', ['src/a.ts', 'in context · ≈100 tokens · 10 lines', 'edited +3 −1', '… 4 more lines in the list'], null],
 ] as const)
   test(`F10-AC12 in a pane of ${columns} × ${rows} the card of ${name} is cut ${label ? 'before it says the state and the change, so the file has its label' : 'after the state and the change, so the file has no label'}`, async ($, on) => {
-    const { pane } = await open($, on, { columns, rows, state: { selected: `src/${name}` } })
+    const { pane } = await open($, on, { columns, rows, state: { selected: `src/${name}`, firstRow: first } })
     expect(await cardRows(pane)).toEqual([...card])
     await hover(pane, name)
     const { label: drawn } = await layerDraws(pane)
@@ -175,9 +176,10 @@ type Area = { left: number; top: number; right: number; bottom: number }
 const overlaps = (a: Area, b: Area) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top
 const LONG = 'packages/platform/observability/internal/tracing/exporters/spanExporterForRequests.ts'
 
-for (const [columns, rows] of [[24, 20], [40, 14], [57, 16], [72, 14], [40, 24], [57, 30], [72, 34], [120, 46]] as const)
+// The low ones scroll (F17), and are looked at where a file has as little room above as below.
+for (const [columns, rows, first] of [[24, 20, 0], [40, 14, 3], [57, 15, 21], [57, 16, 0], [72, 14, 4], [40, 24, 0], [57, 30, 0], [72, 34, 0], [120, 46, 0]] as const)
   test(`F10 the label is whole in a pane of ${columns} × ${rows}, for every file and with every card open: inside the graph, off the box of its file and off the card, and a long path loses its start`, { timeoutMs: 60_000 }, async ($, on) => {
-    const { pane, values } = await open($, on, { graph: graphOf([...Object.values(BUSY.files), node(LONG, 11, { state: 'search', change: 'blind', mainLoop: false }), node('docs/設計.md', 12)], BUSY.edges), columns, rows })
+    const { pane, values } = await open($, on, { graph: graphOf([...Object.values(BUSY.files), node(LONG, 11, { state: 'search', change: 'blind', mainLoop: false }), node('docs/設計.md', 12)], BUSY.edges), columns, rows, state: { firstRow: first } })
     const paths = Object.keys((values.graph as typeof GRAPH).files), placed: string[] = []
     for (const path of paths) if (await at(pane, path.slice(path.lastIndexOf('/') + 1))) placed.push(path)
     expect(placed.length).toBeGreaterThan(2)
@@ -202,7 +204,7 @@ for (const [columns, rows] of [[24, 20], [40, 14], [57, 16], [72, 14], [40, 24],
         expect([where, label.slice(1).map(says).join(' ')]).toEqual([where, words])
       }
     }
-    expect([rows, briefs > 0]).toEqual([rows, rows < 17]) // a low pane cuts a card before the state and the change
+    expect([rows, briefs > 0]).toEqual([rows, rows < 16]) // a low pane cuts a card before the state and the change
     expect([columns, without <= (columns < 57 ? 40 : 6)]).toEqual([columns, true])
   })
 

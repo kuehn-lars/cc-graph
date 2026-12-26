@@ -170,6 +170,6 @@ test('F10 the card is drawn after the graph, so over it, and has a ground that h
   const pane = await mount($, 'terminal', 72, 34)
   expect((await pane.find({ key: 'card' })).props).not.toHaveProperty('backgroundColor')
   await pane.press({ key: 'view-graph' })
-  expect((await pane.find({ key: 'stage' })).children.filter(Boolean).map((c: any) => c.type)).toEqual(['Raster', 'Box'])
+  expect((await pane.find({ key: 'stage' })).children.filter(Boolean).map((c: any) => c.children[0].type)).toEqual(['Raster', 'Text']) // the graph, then the card's first line
   expect((await pane.find({ key: 'card' })).props.backgroundColor).toBe('userMessageBackground')
 })

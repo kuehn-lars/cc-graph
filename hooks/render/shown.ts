@@ -16,7 +16,7 @@ type Shown = { draws: 'raster' | 'pictures' | 'welcome' | 'list'; hasPointer: bo
 
 export function shownOn({ surface, graph, hasClient, isFullscreen, columns, rows, view, hasFiles, isEarlier, hasPicked, notes }: Found): Shown {
   const isWanted = graph !== null && view === 'graph'
-  // A picture that is higher than the pane scrolls with it, a raster doesn't.
+  // A picture that is higher than the pane scrolls with it. A raster shows a part of its graph (F17), which needs some rows.
   const draws = !isWanted || (graph === 'raster' && rows < MIN_ROWS) ? 'list' : graph === 'pictures' && !hasFiles ? 'welcome' : graph
   // In a terminal without fullscreen there is no mouse, and the layer would hide the light. `vscode` and `mobile` have no `Client`.
   const hasPointer = draws !== 'list' && !notes.includes(POINTER_OFF) && (graph === 'raster' ? isFullscreen : surface === 'desktop' && hasClient)

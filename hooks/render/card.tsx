@@ -109,7 +109,7 @@ function cardWithin(facts: Facts, rows: number): Card {
 
 /**
  * F10-AC8: the card over a graph of `columns × rows`, `margin` columns in from each side: above or below its file's box, which takes the rows `top` to `bottom`, wherever there is more room, and at the far edge there.
- * `box` is null for a file without a place in the graph: the last row counts it, so the card leaves that one free.
+ * `box` is null for a file without a place in the graph, or out of view: the last row counts it, so the card leaves that one free.
  */
 export function cardOver(facts: Facts, box: { top: number; bottom: number } | null, { columns, rows, margin }: { columns: number; rows: number; margin: number }): { card: Card; spot: Spot } {
   const above = box ? box.top : rows - 1, below = box ? rows - box.bottom - 1 : 0, inside = columns - 2 * margin

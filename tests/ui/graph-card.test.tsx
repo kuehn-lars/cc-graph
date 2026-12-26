@@ -51,7 +51,7 @@ test('F08-R8 the graph has no number keys: none on a box, none in a row under it
 
 test('F09-R30 NFR-A3 files without a place are counted in the last row, which says where they are', async ($, on) => {
   ui(on)
-  viewLaidOut(on, Array.from({ length: 40 }, (_, i) => node(`src/d${i}/f.ts`, i + 1)), [], {})
+  viewLaidOut(on, Array.from({ length: 40 }, (_, i) => node(`src/d${i}/${i % 8 ? 'wider than the pane '.repeat(4) : ''}f.ts`, i + 1)), [], {}) // for the five others there is room: a graph that is only too high scrolls (F17)
   const rows = lines(await draw($, 64, 14), 64)
   expect(rows.at(-1)).toMatch(/ \+\d+ more in the list $/)
   const missing = Number(/\+(\d+) more/.exec(rows.at(-1)!)![1])

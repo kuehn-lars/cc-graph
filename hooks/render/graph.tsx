@@ -3,14 +3,13 @@ import type { Elements } from 'claude-code'
 import type { Fill, Graph, MemoryNote } from '../../types'
 import { fileName } from '../layout/seed'
 import { cardOver, renderCard, type Facts } from './card'
-import { encode, type Scene } from './cells'
+import { MAX_ROWS, encode, type Scene } from './cells'
 import { hoverOf, type Target } from './hover'
 import { legendLines } from './legend'
 import { pathSegs, segLine } from './line'
 import { FOOTER_NOTES, edgeWords, fit } from './list'
 import { meterSegs } from './meter'
 import { TONE, changeParts, nowNode } from './palette'
-import { spotOf } from './place'
 import type { PointerProps } from './pointer'
 import { cols, dim, type Seg } from './width'
 
@@ -22,9 +21,8 @@ const NOW_ROWS = 1
 const LEGEND_ROWS = 2
 // The raster's rows below which the legend makes room for it.
 const LEGEND_FROM = 14
-// F09-R1: the most a Raster can be.
+// F09-R1: the most columns a Raster can have.
 const MAX_COLUMNS = 512
-const MAX_ROWS = 256
 // The most characters of props a Client can have: with more, Claude Code refuses the whole pane.
 export const MAX_PROPS = 100_000
 
@@ -82,14 +80,15 @@ type Drawn = Around & { scene: Scene; memory: MemoryNote[]; room: Room; card: Fa
 /** `scene` is what the raster shows. `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
 export function renderGraph(table: Table, { graph, scene, memory, fill, notes, columns, margin, room, selected, card, showBlind, isAwake, hasPointer }: Drawn) {
   const { Box, Raster, Client } = table, width = scene.columns
-  const files = Array.from(scene.boxes, ([path, box]) => ({ path, ...spotOf(box) }))
+  const files = Array.from(scene.boxes, ([path, { left, top, columns, rows }]) => ({ path, left, top, columns, rows }))
   const box = card && files.find(f => f.path === card.file.path)
   const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
   const legend = room.hasLegend ? legendLines(graph, memory, columns) : []
   return graphView(table, { graph, fill, notes, columns, margin, selected, showBlind }, legend, (
     <Box key="stage" flexDirection="column">
-      <Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} />
+      {/* Without this Box Claude Code 2.1.352 and 2.1.358 leave the old graph on the screen when only the cells are new, as after a scroll, and the pointer layer has drawn nothing. terminal-check.py sees that. */}
+      <Box key="graph-box" flexDirection="column"><Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} /></Box>
       {pointer && (
         <Box key="pointer-box" position="absolute" left={0} top={0} width={width} height={room.rows}>
           <Client key={POINTER} module="./pointer.tsx" width={width} height={room.rows} props={pointer} />

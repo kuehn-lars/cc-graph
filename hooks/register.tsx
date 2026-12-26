@@ -30,6 +30,7 @@ import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
+import type { Placings } from './render/place'
 import { BAND, play, stillPlaying } from './render/motion'
 import { POINTER, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { withDrawable } from './render/drawable'
@@ -59,6 +60,7 @@ const THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
 const WHY = { plugin: 'cc-graph', key: 'why' } as const
 const TIMELINE = { plugin: 'cc-graph', key: 'timeline' } as const
 const VIEW_TURN = { plugin: 'cc-graph', key: 'viewTurn' } as const
+const FIRST_ROW = { plugin: 'cc-graph', key: 'firstRow' } as const
 
 /** Runs what it is given one at a time, in the order it came. One that fails doesn't keep the next from running. */
 function oneAtATime() {
@@ -93,6 +95,8 @@ const resetState = ($: StateDollar) => {
     await update($, WHY, () => null)
     await update($, TIMELINE, () => emptyTimeline)
     await update($, VIEW_TURN, () => null)
+    await update($, FIRST_ROW, () => null)
+    placings.clear()
     pressed = null
     named.clear()
     searched.clear()
@@ -122,6 +126,11 @@ const stepTurn = ($: StateDollar, to: typeof back) => {
     await update($, VIEW_TURN, viewTurn => (resets === mine ? next : viewTurn ?? null))
   })
 }
+
+/** F17: moves a graph with `last` rows more than its raster by `by`, as far as it goes. It counts from where the graph is by then, so that of two moves at once neither is lost. */
+const scroll = ($: StateDollar, by: number, last: number) => update($, FIRST_ROW, first => Math.min(Math.max(Math.min(first ?? 0, last) + by, 0), last))
+/** A page of a graph on `rows` rows: one less, so that no row is skipped. */
+const pageOf = (rows: number) => rows - 1
 
 /** `0`. */
 const goLive = ($: StateDollar) => inOrder(() => update($, VIEW_TURN, () => null))
@@ -266,8 +275,10 @@ const playing = new Map((['desktop', 'vscode', 'mobile'] as const).map((surface)
 /** The clock, null where it can't be read: that costs what plays, never a node or the pane. */
 const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(() => null)
 
-// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry. Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
-let drawn: { columns: number; rows: number } | null = null
+// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and the most rows of the graph that can be above it, 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
+let drawn: { columns: number; rows: number; last: number } | null = null
+// F17: where the last graphs were placed in the terminal.
+const placings: Placings = new Map()
 let pulses = 0
 const PULSE_MS = 60 // between two frames
 
@@ -336,7 +347,7 @@ function pulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, kind:
     const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
     if (!(await isWanted())) return
     const { columns, rows } = size
-    const scene = paint(liveView(await readGraph($)), await readLayout($), columns, rows, (await read($, SELECTED)) ?? null) // anything that changes it draws the pane again, which ends the pulse
+    const scene = paint(liveView(await readGraph($)), await readLayout($), { columns, rows, selected: (await read($, SELECTED)) ?? null, first: await readFirstRow($) }, placings) // anything that changes it draws the pane again, which ends the pulse
     const drawFrame = async (step: number): Promise<void> => {
       if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, since the last one
       await $.ui.blit({ requestId: PANE, key: 'graph', columns, rows, cells: encode(light(scene, { kind, paths, step })) }).catch(() => ({}))
@@ -358,6 +369,7 @@ const readLayout = async ($: StateDollar) => (await read($, LAYOUT)) ?? {}
 const readTurn = async ($: StateDollar) => (await read($, TURN)) ?? 0
 const readTimeline = async ($: StateDollar) => (await read($, TIMELINE)) ?? emptyTimeline
 const readViewTurn = async ($: StateDollar) => (await read($, VIEW_TURN)) ?? null
+const readFirstRow = async ($: StateDollar) => (await read($, FIRST_ROW)) ?? null
 const readFill = async ($: StateDollar) => (await read($, FILL)) ?? null
 
 // I4: the working directory is kept here; the state contract has no key for it. A reload refills it (session.start fires again).
@@ -781,6 +793,14 @@ export const register: Register = (on, options) => {
     return out
   }).catch(($, e, next) => next(e))
 
+  // F17: a graph that scrolls moves its own rows, under a header that stays. Claude Code scrolls the list, and a pane whose tree is higher than its body, as the desktop app's can be.
+  on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if (!drawn?.last || e.contentRows > e.bodyRows) return next(e)
+    // Without a pointer it was a key, which asks for the rows of the whole pane.
+    await scroll($, e.pointer ? e.by : Math.sign(e.by) * Math.min(Math.abs(e.by), pageOf(drawn.rows)), drawn.last)
+    return {}
+  }).catch(($, e, next) => next(e))
+
   // F10: a click on the graph, or a key pressed after one. A key does what its button in the pane does.
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
@@ -841,15 +861,17 @@ export const register: Register = (on, options) => {
     })
     const layout = view.layout ?? (await readLayout($))
     const size = draws === 'raster' ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
-    if (isGrid) drawn = size
     const scale = scales.get(e.surface) ?? 1
     const picture = draws === 'pictures' ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures, scale) : null
-    const scene = size && paint(view, layout, size.columns, size.rows, selected)
+    const scene = size && paint(view, layout, { ...size, selected, first: await readFirstRow($) }, placings)
+    if (isGrid) drawn = size && scene && { ...size, last: scene.last }
+    // F17: after a click the pointer layer has the keyboard, and Claude Code raises no `ui.scroll` for a page key.
+    const pageKeys = scene?.last ? ([['pageup', -1], ['pagedown', 1]] as const).map(([key, way]) => [key, () => scroll($, way * pageOf(room.rows), scene.last)] as const) : []
     const record = playing.get(e.surface)
     if (!mayPlay) record?.clear()
     const under = scene?.boxes ?? picture?.placed
     const layer = under && hasPointer ? layerAfter(layers.get(e.surface), {
-      files: new Set(under.keys()), presses: new Map(viewKeys.map(k => [k.hotkey, k.press])), tellsKeys: isGrid,
+      files: new Set(under.keys()), presses: new Map([...viewKeys.map(k => [k.hotkey, k.press] as const), ...pageKeys]), tellsKeys: isGrid,
       cardPress: (path, key) => { const file = view.graph.files[path]; return file && cardKeys($, file).find(k => k.hotkey === key)?.press },
     }, isFocused) : null
     keep(layers, e.surface, layer)

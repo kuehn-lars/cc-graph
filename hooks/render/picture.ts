@@ -6,7 +6,7 @@ import { plural } from '../parse/measure'
 import { blindSpots, isUnseenIn } from './blind'
 import { BOX_DEFS, fileSvg, insetOf, shapeOf, type Shape, type Told, type Words } from './box'
 import { panel, panelRect, title, titleRect } from './folder'
-import { PAD, content, inPlaces, nowOf, placeBoxes, spotOf, type Boxes } from './place'
+import { KEPT, PAD, content, inPlaces, nowOf, placeBoxes, placedBy, spotOf, type Boxes } from './place'
 import type { PictureTarget } from './pointerPicture'
 import { counts } from './summary'
 import { svg } from './svg'
@@ -23,14 +23,6 @@ export const MAX_SOURCE = 131_072
 export type Picture = Boxes & { shapes: Map<string, Shape>; lines: Curve[]; columns: number; rows: number; width: number; height: number; layout: string | null; drawn?: { of: string; drawing: Drawing } }
 /** The pictures drawn before, by all that decides where things go in them. */
 export type Pictures = Map<string, Picture>
-const KEPT = 4
-
-/** All that decides where a file, a folder or a line goes, and nothing else: a selection, a size or a read that changes none of it works out no line again. */
-const placedBy = ({ graph, plan }: View) => [plan, ...(graph === plan ? [] : [graph])].map(g => [
-  nowOf(g),
-  Object.values(g.files).map(n => [n.path, n.state === 'ghost', n.change, n.added, n.removed]),
-  g.edges.map(e => [e.from, e.to, e.kind, e.blind]),
-])
 
 /** Where the terminal has the files, if every one has its place there and each that was opened a box: null where that takes more than `rows`. */
 function placeFitting(graph: Graph, layout: Layout, columns: number, rows: number): Boxes | null {
@@ -45,7 +37,7 @@ function placeFitting(graph: Graph, layout: Layout, columns: number, rows: numbe
 export function pictureOf(view: View, layout: Layout, bodyColumns: number, minRows: number, known: Pictures, scale = 1): Picture {
   const [mostColumns, most] = [COLUMN_PX, ROW_PX].map(px => Math.floor(MAX_PX / px / scale)) as [number, number]
   const { graph, plan } = view, columns = Math.min(bodyColumns, mostColumns), room = Math.min(minRows, most)
-  const key = JSON.stringify([columns, room, most, placedBy(view)]), at = JSON.stringify(layout), before = known.get(key)
+  const key = JSON.stringify([columns, room, most, placedBy(plan), graph === plan ? null : placedBy(graph)]), at = JSON.stringify(layout), before = known.get(key)
   if (before && (before.layout === null || before.layout === at)) return before
   const fitting = placeFitting(plan, layout, columns, room), { rows, ...all } = fitting ? { ...fitting, rows: room } : placeTall(plan, columns, room, most)
   const { placed, frames } = graph === plan ? all : inPlaces(all, graph) // F13: an earlier turn is drawn in the live graph's places

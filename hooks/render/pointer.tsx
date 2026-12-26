@@ -81,8 +81,7 @@ export default function PointerLayer({ columns, rows, files, card, hover }: Poin
 
   const hit = fileAt(pointer), file = hit < 0 ? null : files[hit]
   if (!file || !hover) return <Box width="100%" height="100%" /> // empty: anything drawn here, a space too, would hide the graph
-  const { rows: box, facts } = boxIn(hover, hit), isDown = isPressed(pointer), isSelected = file.path === card?.path
-  const fill = box.flat().find(([[, , isName]]) => isName)?.[0][1] ?? DEFAULT
+  const { rows: box, ground: fill, facts } = boxIn(hover, hit), isDown = isPressed(pointer), isSelected = file.path === card?.path
   const wires = wiresOf(hover, hit, columns)
   // The card says more than the label could, so its file has none, but for a card that is cut too short for that: it is there until the card is.
   const words = isSelected && !card.isBrief ? [] : labelRows(file.path, facts, columns - 2), inside = Math.max(...words.map(segCols))

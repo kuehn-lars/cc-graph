@@ -21,6 +21,12 @@ export const mount = ($: any, surface: RenderSurface, bodyColumns = 64, bodyRows
 export const mountFullscreen = ($: any, bodyColumns = 72, bodyRows = 34, isFocused = true) =>
   $.ui.mount({ plugin: 'cc-graph', surface: 'terminal', component: 'Pane', requestId: PANE_ID, viewport: { columns: 160, rows: 50, isFullscreen: true }, props: { ...paneProps(bodyColumns, bodyRows), isFocused } })
 
+/** Claude Code raising `ui.scroll` over a pane whose tree is as high as its body: the wheel, `by` rows. */
+export const wheel = ($: any, by: number, over: object = {}) =>
+  $.ui.scroll({ component: 'Pane', requestId: PANE_ID, offset: 0, by, bodyRows: 34, contentRows: 34, origin: { kind: 'person' }, pointer: { column: 3, row: 8 }, ...over })
+/** Page Down (`way` 1) or Page Up (-1) in the pane: Claude Code asks for as many rows as the whole pane has, and names no pointer. */
+export const pageKey = ($: any, way: 1 | -1, bodyRows = 34) => wheel($, way * bodyRows, { bodyRows, contentRows: bodyRows, pointer: undefined })
+
 /** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, and the two legend lines from 14 rows on. */
 export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 14 ? 2 : 0)
 

@@ -7,6 +7,7 @@ const ALLOWED = {
   cards: 'where it drew the card, so that the next render leaves it there',
   playing: 'what nobody can see happen is not played later, and what has played out goes',
   pictures: 'a cache of what a picture was placed on',
+  placings: 'a cache of where a graph was placed',
 }
 const CHANGES = 'set|clear|delete|add|push|pop|shift|unshift|splice|sort|reverse|fill'
 
