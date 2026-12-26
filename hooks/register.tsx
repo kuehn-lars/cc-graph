@@ -37,7 +37,7 @@ import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
 import { pictureOf, type Pictures } from './render/picture'
-import { popoverOf, renderPopover, type Opened } from './render/popover'
+import { appCardOf, renderAppCard, type Opened } from './render/appCard'
 import { MIN_ROWS, POINTER_OFF, shownOn } from './render/shown'
 import { summarize } from './render/summary'
 import { renderToolbar, toolbarRows } from './render/toolbar'
@@ -864,7 +864,7 @@ export const register: Register = (on, options) => {
         <Box key="top" flexDirection="column" paddingX={margin}>
           {header ? renderHeader(table, header, columns, { isAwake, isInLayer })
             : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint, columns })}
-          {card && draws === 'list' && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderPopover(table, popoverOf(card, Infinity), pick))}
+          {card && draws === 'list' && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderAppCard(table, appCardOf(card, Infinity), pick))}
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
           : stage ? stage.tree

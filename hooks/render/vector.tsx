@@ -8,7 +8,7 @@ import { overSource } from './over'
 import { altText, graphSource, targetsOf, type Picture } from './picture'
 import { spotOf } from './place'
 import type { PicturePointerProps } from './pointerPicture'
-import { listedIn, popoverOf, popoverSpot, renderPopover, type Opened } from './popover'
+import { listedIn, appCardOf, cardSpot, renderAppCard, type Opened } from './appCard'
 import type { View } from '../model/timeline'
 
 // `vscode` and `mobile` have no `Client`.
@@ -25,10 +25,10 @@ export function renderPicture(table: Table, { view, picture, card, opened: befor
   const { Box, Text, Svg, Client } = table, { columns, rows } = picture, width = Math.round(picture.width * scale), height = Math.round(picture.height * scale), { graph } = view
   const drawn = graphSource(picture, view), targets = targetsOf(picture, graph)
   const placed = card ? picture.placed.get(card.file.path) : undefined
-  const popover = card && popoverOf(card)
+  const own = card && appCardOf(card)
   // A file without a place in the graph has its card at the graph's top.
   const box = placed ? spotOf(placed) : { left: margin, top: 0, columns: 0, rows: 0 }
-  const over = popover && popoverSpot(popover, card.file.path, box, targets, listedIn(popover), { columns, rows, margin }, before)
+  const over = own && cardSpot(own, card.file.path, box, targets, listedIn(own), { columns, rows, margin }, before)
   // A file the picture had no room for takes no click, except the selected one, which the second picture draws.
   const pointer: PicturePointerProps | null = hasPointer ? { columns, rows, scale, files: targets.filter(t => drawn.shown.has(t.path) || t.path === selected), card: over ? { path: card!.file.path, ...over.spot } : null } : null
   const all = drawn.missing ? [...notes, `+${drawn.missing} more in the list`] : notes
@@ -49,7 +49,7 @@ export function renderPicture(table: Table, { view, picture, card, opened: befor
               </Box>
             )}
           </Box>
-          {over && renderPopover(table, popover!, select, { spot: over.spot, isOver: over.opened.isOver, graphRows: rows })}
+          {over && renderAppCard(table, own!, select, { spot: over.spot, isOver: over.opened.isOver, graphRows: rows })}
         </Box>
         {renderNotes({ Box, Text }, all, margin)}
       </Box>

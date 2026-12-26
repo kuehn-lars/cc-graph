@@ -1,4 +1,4 @@
-// Pure: the card of the selected file (F11) in the terminal: above the list, or floating over the graph (F10). What it says is what the desktop's card (`popover.tsx`) says too.
+// Pure: the card of the selected file (F11) in the terminal: above the list, or floating over the graph (F10). What it says is what the desktop's card (`appCard.tsx`) says too.
 import type { Elements } from 'claude-code'
 import type { Agent, FileNode, Graph, ThinkingNote, Why } from '../../types'
 import { plural } from '../parse/measure'

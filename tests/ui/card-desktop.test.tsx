@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { cardCells, cardRows, graphOf, imports, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
 
-// F10, F11: the card on the desktop is a popover at its file.
+// F10, F11: the card on the desktop is small and at its file.
 
 /** `hub.ts` imports two files and is imported by two. */
 const HUB = graphOf([

@@ -1,4 +1,4 @@
-// Pure: the card of the selected file (F11) where the surface draws app UI: a popover at its file in the graph (F10), or the same card above the list. The terminal's is in `card.tsx`.
+// Pure: the card of the selected file (F11) where the surface draws app UI: small and at its file in the graph (F10), or the same card above the list. The terminal's is in `card.tsx`.
 // The app's font is proportional and wraps by itself: the widths here are estimates, for the card's own width and for where it goes. Nothing depends on two rows lining up.
 import type { Elements } from 'claude-code'
 import type { FileNode, Graph } from '../../types'
@@ -17,7 +17,7 @@ type Table = Pick<Elements['desktop'], 'Box' | 'Text' | 'Button'>
 type Entry = { key: string; text: string; aside: string; path?: string }
 type Section = { title: string; entries: Entry[]; more: number }
 /** `sections`: what stands beside each other, by rows. */
-export type Popover = { file: FileNode; name: string; folder: string; facts: Seg[][]; answer: { text: string; isFailure: boolean; isPending: boolean } | null; sections: Section[][]; keys: Key[]; columns: number; rows: number }
+export type AppCard = { file: FileNode; name: string; folder: string; facts: Seg[][]; answer: { text: string; isFailure: boolean; isPending: boolean } | null; sections: Section[][]; keys: Key[]; columns: number; rows: number }
 
 const MIN_COLUMNS = 34, MAX_COLUMNS = 48 // the keys in one row, and about 60 characters a line
 const SIDES = 1.5 // the columns of room at each side of the text
@@ -48,7 +48,7 @@ function linesIn(text: string, room: number, size = 14, isBold = false) {
 }
 
 /** What the card says of a file, and the cells it takes in a pane of `columns`. `max`: the entries it shows of a section. */
-export function popoverOf({ graph, file, agents, thinking, why, keys, columns: pane }: Facts, max = MAX_ENTRIES): Popover {
+export function appCardOf({ graph, file, agents, thinking, why, keys, columns: pane }: Facts, max = MAX_ENTRIES): AppCard {
   const name = fileName(file.path), folder = file.path.slice(0, -name.length)
   const change = changeSegs(file), facts = [[{ text: `${GLYPH[file.state]} `, color: STATE_TONE[file.state].key }, ...contextSegs(file)], ...(change.length ? [change] : [])]
   const section = (title: string, entries: Entry[]): Section[] => (entries.length ? [{ title: entries.length > 1 ? `${title} ${entries.length}` : title, entries: entries.slice(0, max), more: Math.max(0, entries.length - max) }] : [])
@@ -84,7 +84,7 @@ const ALIGNS: Align[] = ['start', 'middle', 'end', 'before', 'after'], CORNER = 
  * F10: the card directly under its file or directly above it, in the place that hides the least: of the files it lists before all, then of the others.
  * Under the file there is always room, as the pane scrolls: past the graph's foot the card makes the pane longer.
  */
-export function popoverSpot({ columns, rows }: Pick<Popover, 'columns' | 'rows'>, path: string, box: Spot, files: ({ path: string } & Spot)[], listed: Set<string>, graph: { columns: number; rows: number; margin: number }, before: Opened | null): { spot: Spot; opened: Opened } {
+export function cardSpot({ columns, rows }: Pick<AppCard, 'columns' | 'rows'>, path: string, box: Spot, files: ({ path: string } & Spot)[], listed: Set<string>, graph: { columns: number; rows: number; margin: number }, before: Opened | null): { spot: Spot; opened: Opened } {
   const end = box.left + box.columns
   const lefts: Record<Align, number> = { start: box.left, middle: box.left + ((box.columns - columns) >> 1), end: end - columns, before: box.left + CORNER - columns, after: end - CORNER }
   const place = ({ isOver, align }: Omit<Opened, 'path'>): Spot => ({ left: Math.max(graph.margin, Math.min(lefts[align], graph.columns - graph.margin - columns)), top: isOver ? box.top - rows : box.top + box.rows, columns, rows })
@@ -97,7 +97,7 @@ export function popoverSpot({ columns, rows }: Pick<Popover, 'columns' | 'rows'>
 }
 
 /** The files a card lists with their places in the graph, by the entries it shows. */
-export const listedIn = (p: Popover) => new Set(p.sections.flat().flatMap(s => s.entries.flatMap(e => e.path ?? [])))
+export const listedIn = (p: AppCard) => new Set(p.sections.flat().flatMap(s => s.entries.flatMap(e => e.path ?? [])))
 
 /** In `columns`: the quiet words give way first, then the name. */
 function entryRow({ Box, Text, Button }: Table, e: Entry, columns: number, select: (path: string) => Promise<unknown>) {
@@ -114,7 +114,7 @@ function entryRow({ Box, Text, Button }: Table, e: Entry, columns: number, selec
  * The card: the name and what closes it, the folder, the state and the change, the answer to "Ask why", the files it is linked to, each a button that leads there, and the keys with one main action.
  * At `opened` it floats over a graph of `graphRows`: under its file from that row down, or above it up from there, as high as what it holds and not as an estimate says. Without it the card has its place among the rows of the pane.
  */
-export function renderPopover(table: Table, card: Popover, select: (path: string) => Promise<unknown>, over?: { spot: Spot; isOver: boolean; graphRows: number }) {
+export function renderAppCard(table: Table, card: AppCard, select: (path: string) => Promise<unknown>, over?: { spot: Spot; isOver: boolean; graphRows: number }) {
   const { Box, Text, Button } = table, { file, name, folder, facts, answer, sections, keys, columns } = card
   const widthIn = (row: Section[]) => Math.floor((columns - 2 * SIDES - (row.length - 1) * BETWEEN) / row.length)
   const close = keys.find(k => k.hotkey === 'x'), actions = keys.filter(k => k !== close)

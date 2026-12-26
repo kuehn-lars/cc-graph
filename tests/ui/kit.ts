@@ -113,11 +113,11 @@ export const turnShown = async (pane: any): Promise<string> => text((await pane.
 export async function cardRows(pane: any): Promise<string[] | null> {
   const card = await pane.find({ key: 'card' })
   if (!card) return null
-  return (await pane.find({ key: 'card-body' })) ? popoverRows(pane) : card.children.filter((c: any) => c.type === 'Text').map(text)
+  return (await pane.find({ key: 'card-body' })) ? appCardRows(pane) : card.children.filter((c: any) => c.type === 'Text').map(text)
 }
 
 /** What the card says where the surface draws app UI, in the rows the terminal's card has, so that one test reads both. */
-async function popoverRows(pane: any): Promise<string[]> {
+async function appCardRows(pane: any): Promise<string[]> {
   const at = (key: string) => pane.find({ key }), [name, folder = ''] = textRows(await at('card-what')), rows = [`${folder}${name}`]
   rows.push(...textRows(await at('card-facts')).map(r => r.replace(/^\S+ /, sign => (/^[●◐◌○!⋯] $/.test(sign) ? '' : sign))))
   const answer = await at('card-answer')
