@@ -70,16 +70,17 @@ function titleOf(folder: string, room: number) {
 
 /**
  * F09-R30: a folder's nodes in lines, at most `k` to a line and a new line for each layer of the imports inside the folder, in order of layer, then position, then path; each line centred, 2 columns between boxes and a row between lines; the frame 2 columns wider each side and a row taller each end.
+ * With `clamp`, a node wider than the pane takes the pane, and its name is cut where it is drawn.
  * Of every `k` whose frame fits `maxW × maxH`, the one whose shape is nearest 1.5 × maxW / maxH (2 to 6); null when none fits. `boxed` false draws every node as a tag.
  */
-function arrange(folder: string, members: Member[], boxed: boolean, maxW: number, maxH: number): Group | null {
+function arrange(folder: string, members: Member[], boxed: boolean, maxW: number, maxH: number, clamp = false): Group | null {
   const aspect = Math.min(6, Math.max(2, (1.5 * maxW) / maxH)) * (boxed ? 1 : 2) // F09-R30: the shape the lines aim for, columns per row: wider in a wide pane, and for tags, a row each
   let best: Group | null = null, bestScore = Infinity
   for (let k = 1; k <= members.length; k++) {
     const lines: { w: number; h: number; slots: { m: Member; w: number; h: number; boxed: boolean }[] }[] = []
     for (const m of members) {
       const box = boxed && m.node.state !== 'ghost' // F09-R24: a ghost is never opened, so it has no box
-      const slot = { m, w: m.text.length + PAD + (box ? PAD : 1), h: box ? 3 : 1, boxed: box }
+      const wide = m.text.length + PAD + (box ? PAD : 1), slot = { m, w: clamp ? Math.min(wide, maxW - 4) : wide, h: box ? 3 : 1, boxed: box }
       const line = lines[lines.length - 1]
       if (line && line.slots.length < k && line.slots[0]!.m.layer === m.layer) { line.slots.push(slot); line.w += 2 + slot.w; line.h = Math.max(line.h, slot.h) }
       else lines.push({ slots: [slot], w: slot.w, h: slot.h })
@@ -121,16 +122,11 @@ function fit(values: number[], lo: number, hi: number, span: number) {
 
 const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where the lines run
 
-/**
- * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
- * What does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
- */
-function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null): Boxes {
-  const files = Object.values(graph.files)
-  // One group a folder; its nodes in layers of the imports inside it, then by position.
+/** The file nodes by folder, each folder's in order of the layers of the imports inside it, then of position (F09-R30). */
+function membersOf(graph: Graph, layout: Layout) {
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
   const byFolder = new Map<string, Member[]>()
-  for (const n of files) {
+  for (const n of Object.values(graph.files)) {
     const f = folderOf(n.path)
     byFolder.set(f, [...(byFolder.get(f) ?? []), { node: n, text: content(n), at: layout[n.path] ?? seedPoint(f), layer: 0 }])
   }
@@ -140,6 +136,27 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
     for (const m of ms) m.layer = inner.get(m.node.path)!
     ms.sort((a, b) => a.layer - b.layer || a.at.x - b.at.x || (a.node.path < b.node.path ? -1 : 1))
   }
+  return { links, byFolder, folders }
+}
+
+/** Every file of `frames` in its place. */
+function filesIn(frames: Frame[]): Boxes {
+  const placed = new Map<string, Placed>()
+  for (const { g, left, top } of frames)
+    g.slots.forEach((s, k) => {
+      const { node, text } = g.members[k]!
+      placed.set(node.path, { ...s, node, text, left: left + s.left, top: top + s.top, frame: { top, bottom: top + g.h - 1 } })
+    })
+  return { placed, frames }
+}
+
+/**
+ * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
+ * What does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
+ * F10: with `isTall`, for a drawing that scrolls, nothing is left out: null where not every folder has a place.
+ */
+function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null, isTall = false): Boxes | null {
+  const { links, byFolder, folders } = membersOf(graph, layout)
   // The folders in layers too: one that imports from another sits above it; a folder with no import either way sits apart, in free space.
   const folderLinks = links.map(([a, b]) => [folderOf(a), folderOf(b)] as [string, string]).filter(([a, b]) => a !== b)
   const linked = new Set(folderLinks.flat())
@@ -149,7 +166,7 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
   const mapX = fit([...byFolder.values()].flat().map(m => m.at.x), 0, columns, 40)
   const meanX = (f: string) => byFolder.get(f)!.reduce((s, m) => s + mapX(m.at.x), 0) / byFolder.get(f)!.length
 
-  const shape = new Map(folders.map(f => [f, arrange(f, byFolder.get(f)!, true, columns, rows) ?? arrange(f, byFolder.get(f)!, false, columns, rows)]))
+  const shape = new Map(folders.map(f => [f, arrange(f, byFolder.get(f)!, true, columns, rows, isTall) ?? arrange(f, byFolder.get(f)!, false, columns, rows, isTall)]))
   let shown = folders.filter(f => shape.get(f))
   /** Where each shown folder's frame goes with `extra` more rows between rows, from the top; null when it does not fit. */
   const build = (extra: number): Frame[] | null => {
@@ -215,10 +232,30 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
     return ms.some(m => m.node.path === now) ? Infinity : (ms.some(m => m.node.change) ? 1e9 : 0) + Math.max(...ms.map(m => m.node.touched))
   }
   // Each folder boxed while the whole fits; else the tallest boxed folder becomes tags, one at a time; else a folder is left out, one at a time (keep).
+  const tallest = () => shown.filter(f => shape.get(f)!.slots.some(s => s.boxed)).sort((a, b) => shape.get(b)!.h - shape.get(a)!.h || (a < b ? -1 : 1))
+  const asTags = (f: string) => arrange(f, byFolder.get(f)!, false, columns, rows, isTall)
   let framed: Frame[] | null = null
-  while (shown.length && !(framed = build(0))) {
-    const boxed = shown.filter(f => shape.get(f)!.slots.some(s => s.boxed)).sort((a, b) => shape.get(b)!.h - shape.get(a)!.h || (a < b ? -1 : 1))[0]
-    const tags = boxed === undefined ? null : arrange(boxed, byFolder.get(boxed)!, false, columns, rows) // the root folder is ''
+  if (isTall) {
+    // Many folders may have to give way here, and each try costs a whole placement: how many of the tallest become tags is halved into.
+    if (shown.length < folders.length) return null
+    framed = build(0)
+    if (!framed) {
+      const boxed = new Map(shape), lower = tallest().flatMap(f => { const tags = asTags(f); return tags && tags.h < shape.get(f)!.h ? [{ f, tags }] : [] })
+      const buildWith = (n: number) => (lower.forEach(({ f, tags }, i) => shape.set(f, i < n ? tags : boxed.get(f)!)), build(0))
+      let lo = 0, hi = lower.length, best = buildWith(hi)
+      if (!best) return null
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1, tried = buildWith(mid)
+        if (tried) [hi, best] = [mid, tried]
+        else lo = mid
+      }
+      buildWith(hi) // the shapes of the placement kept, for the airier ones below
+      framed = best
+    }
+  }
+  while (!isTall && shown.length && !(framed = build(0))) {
+    const boxed = tallest()[0]
+    const tags = boxed === undefined ? null : asTags(boxed) // the root folder is ''
     if (boxed !== undefined && tags && tags.h < shape.get(boxed)!.h) shape.set(boxed, tags)
     else {
       const stale = shown.reduce((a, b) => (keep(b) < keep(a) ? b : a))
@@ -228,14 +265,42 @@ function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number,
   // With as much room between rows as fits, at most 3 more rows; centred down the raster.
   for (let extra = 3; framed && extra > 0; extra--) { const airy = build(extra); if (airy) { framed = airy; break } }
   const shift = framed?.length ? (rows - Math.max(...framed.map(f => f.top + f.g.h))) >> 1 : 0
-  const frames = (framed ?? []).map(f => ({ ...f, top: f.top + shift }))
+  return filesIn((framed ?? []).map(f => ({ ...f, top: f.top + shift })))
+}
+
+/**
+ * F10: every file in as little height as it takes, where the layered placement can't hold them all in `most` rows: the imports decide nothing about where a file is.
+ * Each folder is a frame of tags, each frame as high up as it goes. Where even that is too high, the frames go and the files are tags in rows, the changed ones first; only what is past `most` rows of those is left out.
+ */
+function packed(graph: Graph, layout: Layout, columns: number, most: number): Boxes {
+  const { byFolder, folders } = membersOf(graph, layout)
+  const filled = new Int32Array(columns) // by column, the first row that is free
+  const frames: Frame[] = []
+  for (const f of folders) {
+    const g = arrange(f, byFolder.get(f)!.map(m => ({ ...m, layer: 0 })), false, columns, most, true)
+    if (!g) break
+    let left = 0, top = Infinity
+    for (let x = 0; x + g.w <= columns; x++) {
+      let y = 0
+      for (let c = Math.max(0, x - GAP_X); c < Math.min(columns, x + g.w + GAP_X); c++) y = Math.max(y, filled[c]!)
+      if (y < top) [left, top] = [x, y]
+    }
+    if (top + g.h > most) break
+    frames.push({ g, left, top })
+    filled.fill(top + g.h + GAP_Y, left, left + g.w)
+  }
+  if (frames.length === folders.length) return filesIn(frames)
   const placed = new Map<string, Placed>()
-  for (const { g, left, top } of frames)
-    g.slots.forEach((s, k) => {
-      const { node, text } = g.members[k]!
-      placed.set(node.path, { ...s, node, text, left: left + s.left, top: top + s.top, frame: { top, bottom: top + g.h - 1 } })
-    })
-  return { placed, frames }
+  let left = 0, top = 0
+  const all = folders.flatMap(f => byFolder.get(f)!).sort((a, b) => Number(!a.node.change) - Number(!b.node.change))
+  for (const { node, text } of all) {
+    const w = Math.min(text.length + PAD + 1, columns)
+    if (left && left + w > columns) [left, top] = [0, top + 1]
+    if (top >= most) break
+    placed.set(node.path, { node, text, left, top, w, h: 1, boxed: false, frame: { top, bottom: top } })
+    left += w + 2
+  }
+  return { placed, frames: [] }
 }
 
 /** F13: what the box of a node holds in `room` columns: a change word too long for them is cut and closed by "…" in its colour. */
@@ -255,7 +320,7 @@ function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
     if (!node) continue
     const text = contentIn(node, p.text.length + 1)
     const at = p.boxed && node.state === 'ghost' ? { ...p, top: p.top + 1, h: 1, boxed: false } : p // F09-R24
-    then.set(path, { ...at, node, text, w: at.boxed ? p.w : text.length + PAD + 1 })
+    then.set(path, { ...at, node, text, w: at.boxed || p.w < p.text.length + PAD + 1 ? p.w : text.length + PAD + 1 }) // a box cut to the pane stays in it
   }
   return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
 }
@@ -265,7 +330,7 @@ function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
  * Only `focus` reads what is `selected`: selecting a file moves no box and no line (F10-AC8).
  */
 export function place(view: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
-  return routed(view, placeBoxes(view.plan, layout, columns, rows, nowOf(view.plan)), columns, rows, selected)
+  return routed(view, placeBoxes(view.plan, layout, columns, rows, nowOf(view.plan))!, columns, rows, selected) // only a tall placement gives up
 }
 
 const nowOf = (g: Graph) => nowNode(g)?.path ?? null
@@ -278,18 +343,29 @@ function routed({ graph, plan }: View, boxes: Boxes, columns: number, rows: numb
 
 /**
  * F10: `place` for a drawing that the pane can scroll: from `rows` on as many as it takes to give every file its place, a box for each one that was opened, `most` at the most. A graph that fits `rows` is where the terminal has it.
- * One that doesn't is placed on `most` rows and then on what its frames take there, so the lines are worked out once. What doesn't fit `most` becomes tags, then is left out, as in the terminal.
+ * One that doesn't is placed on `most` rows and then on what its frames take there, so the lines are worked out once. There a folder may become tags, but none is left out: where the layers of the imports are too high for that, the files are `packed`.
  */
 export function placeTall(view: View, layout: Layout, columns: number, rows: number, most: number): Places & { rows: number } {
   const files = Object.values(view.plan.files), boxed = files.filter(n => n.state !== 'ghost').length, now = nowOf(view.plan)
-  const isWhole = ({ placed }: Boxes) => placed.size === files.length && [...placed.values()].filter(p => p.boxed).length === boxed
-  let high = Math.min(rows, most), boxes = placeBoxes(view.plan, layout, columns, high, now)
-  if (!isWhole(boxes) && high < most) {
-    boxes = placeBoxes(view.plan, layout, columns, (high = most), now)
-    if (isWhole(boxes)) {
-      const low = Math.max(rows, Math.max(...boxes.frames.map(f => f.top + f.g.h)) - Math.min(...boxes.frames.map(f => f.top)))
-      const tight = placeBoxes(view.plan, layout, columns, low, now)
-      if (isWhole(tight)) [boxes, high] = [tight, low]
+  const isWhole = (b: Boxes | null): b is Boxes => !!b && b.placed.size === files.length && [...b.placed.values()].filter(p => p.boxed).length === boxed
+  const height = ({ placed, frames }: Boxes) => {
+    const spans = frames.length ? frames.map(f => [f.top, f.top + f.g.h]) : [...placed.values()].map(p => [p.top, p.top + p.h])
+    return Math.max(...spans.map(s => s[1]!)) - Math.min(...spans.map(s => s[0]!))
+  }
+  let high = Math.min(rows, most)
+  // Where the boxes alone take more cells than there are, no placement on `high` rows is whole, and finding that out folder by folder is slow.
+  const cells = files.reduce((sum, n) => sum + (n.state === 'ghost' ? content(n).length + PAD + 1 : (content(n).length + 2 * PAD) * 3), 0)
+  let boxes = cells > columns * high ? null : placeBoxes(view.plan, layout, columns, high, now)
+  if (!isWhole(boxes)) {
+    boxes = placeBoxes(view.plan, layout, columns, most, now, true)
+    high = most
+    if (!boxes) {
+      boxes = packed(view.plan, layout, columns, most)
+      high = Math.min(most, Math.max(rows, height(boxes)))
+    } else {
+      const low = Math.max(rows, height(boxes))
+      const tight = low < most ? placeBoxes(view.plan, layout, columns, low, now, true) : null
+      if (tight) [boxes, high] = [tight, low]
     }
   }
   return { ...routed(view, boxes, columns, high, null), rows: high }

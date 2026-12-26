@@ -173,3 +173,30 @@ for (const [n, lights] of [[100, true], [150, false]] as const)
     expect(count(over, /class="comet"/g)).toBe(lights ? n : 0)
     expect(count(over, /class="flash"/g)).toBe(1)
   })
+
+/** The file the first Read reads, importing ten files never opened, beside so many changed files that a picture has no room for those ten. */
+const crowded = () => {
+  const never = Array.from({ length: 10 }, (_, i) => node(`src/never/f${i}.ts`, i + 1, { state: 'ghost', tokens: null }))
+  const changed = Array.from({ length: 150 }, (_, i) => node(`src/part${i % 8}/changed-file-number-${i}.ts`, i + 11, { change: 'edited', added: 120, removed: 45 }))
+  return graphOf([node(index.input.file_path, 200, { change: 'edited' }), ...never, ...changed], [...never.map(f => imports(index.input.file_path, f.path)), ...changed.flatMap((f, i) => [1, 7].map(k => imports(f.path, changed[(i + k) % changed.length]!.path)))])
+}
+
+test('F10 the light runs only along lines the graph has: where a big graph has left files and their lines out, none runs there', { timeoutMs: 90_000 }, async ($, on) => {
+  const clock = mock.clock(on)
+  ui(on, { isPlaced: true }, ['desktop'], null)
+  let isSeeded = false // the graph once, then what the mod wrote over it
+  on('state.get', async (_$, e: any, next) => {
+    if (e.key !== 'graph' || isSeeded) return next(e)
+    isSeeded = true
+    return { value: { value: crowded(), version: 0 } } as any
+  })
+  // DERIVED from the type: a subagent's Read of a file that is as it was touches it and leaves its imports alone.
+  on('tool.call', () => ({ ref: 0, result: { type: 'file_unchanged', file: { filePath: index.input.file_path } }, text: '' }) as any)
+  await start($)
+  await $.tool.call({ ...index.input, agentId: 'a1' })
+  await clock.advance(100)
+  const [graph, over] = await sources(await mount($, 'desktop', 122, 40))
+  expect(graph).not.toContain('>f0.ts<')
+  expect(count(over, /class="flash"/g)).toBe(1)
+  expect(count(over, /class="comet"/g)).toBe(0)
+})
