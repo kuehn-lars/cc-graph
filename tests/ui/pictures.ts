@@ -31,10 +31,13 @@ export type Rect = { x: number; y: number; w: number; h: number }
 const RECT = /<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="([\d.]+)"/g
 const rects = (source: string, ...rx: string[]) => [...source.matchAll(RECT)].filter(m => rx.includes(m[5]!)).map(m => { const [x, y, w, h] = m.slice(1, 5).map(Number) as [number, number, number, number]; return { at: m.index, isBox: m[5] === '10', x, y, w, h } })
 
-/** The files a picture has a box or a tag for, each with the name written in it, "" for none. */
-export function filesIn(source: string): (Rect & { name: string; isBox: boolean })[] {
+/** The files a picture has a box or a tag for, each with what is written in it, the name first, and that name, "" for none. */
+export function filesIn(source: string): (Rect & { name: string; says: string[]; isBox: boolean })[] {
   const all = rects(source, '10', '9')
-  return all.map(({ at, ...r }, i) => ({ ...r, name: /<text [^>]*>([^<]*)</.exec(source.slice(at, all[i + 1]?.at))?.[1] ?? '' }))
+  return all.map(({ at, ...r }, i) => {
+    const says = [...source.slice(at, all[i + 1]?.at).matchAll(/<text [^>]*>(.*?)<\/text>/g)].flatMap(([, words]) => { const [first, ...more] = words!.split(/<[^>]*>/).filter(w => w.trim()); return first === undefined ? [] : words!.startsWith('<') ? [[first, ...more].join(' ')] : [first, ...(more.length ? [more.join(' ')] : [])] })
+    return { ...r, name: says[0] ?? '', says }
+  })
 }
 /** The panels of its folders. */
 export const foldersIn = (source: string): Rect[] => rects(source, '13').map(({ x, y, w, h }) => ({ x, y, w, h }))

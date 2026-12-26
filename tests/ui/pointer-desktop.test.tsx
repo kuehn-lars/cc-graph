@@ -1,7 +1,7 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { observe } from '../events/kit'
-import { cardCells, cardRows, graphOf, imports, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
+import { GOLDEN, cardCells, cardRows, graphOf, imports, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
 
 // F10: the pointer layer over the two pictures of the desktop app. A layer counts in cells and a picture in pixels, so these tests read the pixels from the picture.
 
@@ -138,6 +138,16 @@ test('F10-AC16 F10-AC17 the layer has exactly as many rows as the pictures are h
     for (const { props } of boxes) for (const n of [props.left, props.top, props.width, props.height]) expect(Number.isInteger(n)).toBe(true)
   }
 })
+
+for (const columns of [57, 89, 122])
+  test(`F10-AC17 in a pane ${columns} columns wide the card over the pictures starts at a whole cell and is whole cells wide, for every file`, async ($, on) => {
+    const state: Record<string, unknown> = { graph: GOLDEN }, { pane } = await open($, on, { columns, state })
+    for (const path of Object.keys(GOLDEN.files)) {
+      await pane.post({ select: path })
+      const { position, left, width, top, bottom } = (await pane.find({ key: 'card' })).props
+      expect([position, [left, width, top ?? bottom].every(Number.isInteger), left + width <= columns]).toEqual(['absolute', true, true])
+    }
+  })
 
 test('F10 a layer whose pane is resized many times in a row stays, and still hears a click at the bottom of the graph', async ($, on) => {
   const { pane, selected } = await open($, on)

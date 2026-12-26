@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 import type { Change, FileNode, Graph, NodeState } from '../../types'
 import { expectUnder } from '../bench/best'
-import { GOLDEN, SURFACES, cardCells, graphOf, imports, mount, node, pickInList, seedState, start, textRows, ui, viewGraph } from './kit'
+import { LIMIT, filesIn, linesIn, open } from './pictures'
+import { GOLDEN, SURFACES, cardCells, graphOf, imports, mount, node, pickInList, rowButtons, seedState, start, textRows, ui, viewGraph } from './kit'
 
 /** The pictures of the pane, bottom to top: the graph, and what changes over it. */
 const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
@@ -67,28 +68,57 @@ test('F13 an earlier turn without files says so on desktop, with no example and 
   expect(await pictures(pane)).toEqual([])
 })
 
+test('NFR-A3 on desktop the list says all that the picture says of a file: its name, state, change and size, whether only a subagent has it, its imports, and what Claude has not seen', async ($, on) => {
+  const nodes = STATES.flatMap((state, i) => [null, ...CHANGES].map((change, k) => node(`src/${state}/${state}-${change}.ts`, 10 * i + k + 1, { state, change, tokens: state === 'ghost' ? null : 100 * (i + 1) + k, added: change === 'edited' || change === 'created' ? 3 + k : 0, removed: change === 'edited' ? 1 + i : 0, ...(k === 1 ? { mainLoop: false, agents: ['a1'] } : {}) })))
+  const graph = graphOf(nodes, [imports('src/read/read-null.ts', 'src/read/read-edited.ts'), imports('src/read/read-null.ts', 'src/partial/partial-null.ts'), imports('src/ghost/ghost-null.ts', 'src/read/read-edited.ts', { blind: true })])
+  const { pane, drawn } = await open($, on, { graph }, 122), source = (await drawn()).graph, files = filesIn(source)
+  expect([files.length, linesIn(source).length]).toEqual([nodes.length, 3])
+  const now = files.find(f => f.says.some(s => s.startsWith('working on it')))!.name
+  await pane.press({ key: 'view-list' })
+  const rows = new Map((await rowButtons(pane)).map(b => [b.key as string, b.text as string])), said = textRows(await pane.drawn())
+  const GLYPH = { 'in context': '●', 'partly read': '◐', 'search hits only': '◌', compacted: '○', unread: '!', 'never opened': '⋯' } as Record<string, string>
+  for (const n of nodes) {
+    const row = rows.get(n.path)!, { says } = files.find(f => f.name === n.path.split('/').at(-1))!, [name, ...more] = says
+    expect(row).toContain(name)
+    for (const words of more.flatMap(w => w.split(' · '))) {
+      if (words === 'working on it') continue
+      if (GLYPH[words]) expect([n.path, row.includes(`${GLYPH[words]} `)]).toEqual([n.path, true])
+      else for (const word of words.replace('new', 'created').split(/\s+/)) expect([n.path, word, row.includes(word)]).toEqual([n.path, word, true])
+    }
+    expect(row.includes('agent')).toBe(!n.mainLoop)
+  }
+  expect(said.some(t => t.startsWith(`● Claude is on ${now}`))).toBe(true)
+  expect(rows.get('src/read/read-null.ts')).toContain('imports 2')
+  expect(said.some(t => t.includes('ghost-null.ts') && t.includes('imports read-edited.ts, never opened'))).toBe(true)
+})
+
 /** Sixty files in `folders` folders, each changed, joined by 120 imports. */
 const sixty = (folders = 6) => {
   const nodes = Array.from({ length: 60 }, (_, i) => node(`src/features/section${i % folders}/component-number-${i}.tsx`, i + 1, { change: 'edited', added: 120, removed: 45, tokens: 4000 }))
   return graphOf(nodes, Array.from({ length: 120 }, (_, i) => imports(nodes[i % 60]!.path, nodes[(i * 7 + 1) % 60]!.path)))
 }
 
-test('F10-AC1 for a 60-node graph each source is under 131,072 characters, and no file is left out for height', async ($, on) => {
-  const [graph, over] = await pictures(await desktop($, on, { graph: sixty(), selected: 'src/features/section0/component-number-0.tsx' }, 122))
-  expect(graph.source.length).toBeLessThan(131_072)
-  expect(over.source.length).toBeLessThan(131_072)
-  for (let i = 0; i < 60; i++) expect(graph.source).toMatch(new RegExp(`>component-number-${i}(\\.tsx)?<|>component-n[^<]*…<`))
-  expect(graph.source).not.toContain('more in the list')
+test('F10-AC1 for a 60-node graph each source is under 131,072 characters, and every file is in it, by its own name', async ($, on) => {
+  // The number comes first, so that a name that is cut still says which file it is.
+  const nodes = Array.from({ length: 60 }, (_, i) => node(`src/features/section${i % 6}/${i}-component.tsx`, i + 1, { change: 'edited', added: 120, removed: 45, tokens: 4000 }))
+  const { drawn } = await open($, on, { graph: graphOf(nodes, Array.from({ length: 120 }, (_, i) => imports(nodes[i % 60]!.path, nodes[(i * 7 + 1) % 60]!.path))), selected: nodes[0]!.path }, 122), { graph, over, missing } = await drawn()
+  for (const source of [graph, over]) expect(source.length).toBeLessThan(LIMIT)
+  const names = filesIn(graph).map(f => f.name)
+  expect(names.every(n => /^\d+-c/.test(n))).toBe(true)
+  expect(names.map(n => parseInt(n)).sort((a, b) => a - b)).toEqual(Array.from({ length: 60 }, (_, i) => i))
+  expect(missing).toBe(0) // what the footer says of files without room
 })
 
 for (const columns of [57, 89, 122])
-  test(`F10-AC16 in a pane ${columns} columns wide both pictures have one size, a whole number of rows high, and the markup says it too`, async ($, on) => {
+  test(`F10-AC16 in a pane ${columns} columns wide both pictures have one size, a whole number of rows high, the markup says it too, and the layer has as many rows`, async ($, on) => {
     const pane = await desktop($, on, { graph: GOLDEN, selected: 'src/auth/login.ts' }, columns)
     const [graph, over] = await pictures(pane)
     expect([over.width, over.height]).toEqual([graph.width, graph.height])
     expect(graph.width).toBe(Math.floor(columns * 8.8))
     expect(graph.height % 20).toBe(0)
     for (const picture of [graph, over]) expect(picture.source).toContain(`width="${picture.width}" height="${picture.height}"`)
+    const layer = (await pane.find({ type: 'Client' })).props
+    expect([layer.height, layer.props.columns, layer.props.rows]).toEqual([graph.height / 20, columns, graph.height / 20])
     const box = (await pane.find({ key: 'over-box' })).props
     expect([box.left, box.top, box.width, box.height]).toEqual([0, 0, columns, graph.height / 20])
   })
