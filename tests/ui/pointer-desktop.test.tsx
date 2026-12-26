@@ -220,3 +220,70 @@ test('F10-AC14 a hover draws the second picture again, which goes on with what p
   expect(await playedFor()).toBe(300) // as long ago as the Read, so nothing starts over
   expect(linesOf((await pictures(pane))[1].source)).toBe(2) // login.ts imports two files
 })
+
+test('F10-AC13 F10-AC16 the layer takes where the pointer is as a share of the size it was laid out in, whatever that is', async ($, on) => {
+  const { pane, selected } = await open($, on)
+  const { width, height } = (await pane.find({ type: 'Client' })).props, [graph] = await pictures(pane), paths = ['a.ts', 'c.ts'] as const
+  for (const [i, scale] of [1.6, 0.7].entries()) {
+    const columns = Math.round(width * scale), rows = Math.round(height * scale)
+    await pane.resize({ columns, rows })
+    const b = await boxOf(pane, paths[i]!), fine = { x: ((b.x + b.w / 2) / graph.width) * columns, y: ((b.y + b.h / 2) / graph.height) * rows }
+    await pane.pointer({ type: 'down', x: Math.floor(fine.x), y: Math.floor(fine.y), fine, button: 'left' })
+    await pane.key({ key: 'x' })
+  }
+  expect(selected().filter(Boolean)).toEqual(['src/a.ts', 'lib/c.ts'])
+})
+
+test('F10-AC13 within one cell the fraction decides whether a click is on the box or in the gap beside it', async ($, on) => {
+  const { pane, selected } = await open($, on)
+  const b = await boxOf(pane, 'a.ts'), x = b.x + b.w / 2, row = (y: number) => Math.floor(y / 20)
+  expect(row(b.y - 3)).toBe(row(b.y + 3))
+  await click(pane, x, b.y - 3)
+  await click(pane, x, b.y + 3)
+  expect(selected()).toEqual([null, 'src/a.ts'])
+})
+
+test('F10-AC13 the same across: in a layer half as wide as the pictures, one of its cells holds the edge of a box', async ($, on) => {
+  const { pane, selected } = await open($, on, { columns: 90 })
+  const { height, props: { files } } = (await pane.find({ type: 'Client' })).props
+  await pane.resize({ columns: 45, rows: height })
+  const [file, edge, inward] = files.flatMap((f: any) => [[f, f.left, 1], [f, f.left + f.columns, -1]]).find(([, x]: any) => x % 2)
+  for (const x of [edge - 0.4 * inward, edge + 0.4 * inward]) await pane.pointer({ type: 'down', x: Math.floor(x / 2), y: file.top + 1, fine: { x: x / 2, y: file.top + 1.5 }, button: 'left' })
+  expect(selected()).toEqual([null, file.path])
+})
+
+test('F10 when the pointer leaves the pictures the frame, the label and the lines go', async ($, on) => {
+  const { pane } = await open($, on), [, plain] = await pictures(pane)
+  await onto(pane, 'a.ts')
+  expect((await pictures(pane))[1].source).not.toBe(plain.source)
+  const b = await boxOf(pane, 'a.ts')
+  await pane.pointer({ type: 'leave', x: Math.floor((b.x + b.w / 2) / 8.8), y: Math.floor((b.y + b.h / 2) / 20) }) // where the last move was
+  await pane.advance(60)
+  expect((await pane.drawn({ in: 'pointer' })).children ?? []).toEqual([])
+  expect((await pictures(pane))[1].source).toBe(plain.source)
+})
+
+test('F10-AC2 only the left button selects', async ($, on) => {
+  const { pane, selected } = await open($, on), b = await boxOf(pane, 'a.ts')
+  const at = { x: Math.floor((b.x + b.w / 2) / 8.8), y: Math.floor((b.y + b.h / 2) / 20) }
+  for (const button of ['right', 'middle'] as const) for (const type of ['down', 'up'] as const) await pane.pointer({ type, ...at, button })
+  expect(selected()).toEqual([])
+  await pane.pointer({ type: 'down', ...at, button: 'left' })
+  expect(selected()).toEqual(['src/a.ts'])
+})
+
+test('F10-AC10 a key with Ctrl or Cmd is the app\'s own and does nothing here', async ($, on) => {
+  const filled: string[] = []
+  on('prompt.fill', (_$: any, e: any) => (filled.push(e.text), { isFilled: true }))
+  const { pane, selected } = await open($, on)
+  await onto(pane, 'a.ts', 'down')
+  for (const held of [{ ctrl: true }, { meta: true }] as const) for (const key of ['m', 'x']) await pane.key({ key, ...held })
+  expect([filled, selected()]).toEqual([[], ['src/a.ts']])
+})
+
+test('F10 where the paths are too long for the layer\'s props the pictures are drawn without it, and no pane is refused', async ($, on) => {
+  const long = Array.from({ length: 60 }, (_, i) => node(`src/${'deep/'.repeat(400)}file-${i}.ts`, i + 1))
+  const { pane } = await open($, on, { state: { graph: graphOf(long) } })
+  expect((await pictures(pane)).length).toBe(2)
+  expect(await pane.find({ type: 'Client' })).toBeUndefined()
+})
