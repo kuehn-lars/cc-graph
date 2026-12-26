@@ -41,12 +41,12 @@ export const spotOf = ({ left, top, w, h }: Placed): Spot => ({ left, top, colum
 export function layers(ids: string[], links: [string, string][]) {
   const out = new Map(ids.map(id => [id, [] as string[]]))
   for (const [a, b] of links) if (a !== b && out.has(a) && out.has(b) && !out.get(a)!.includes(b)) out.get(a)!.push(b)
-  const state = new Map<string, 1 | 2>(), order: string[] = [], kept: [string, string][] = []
+  const state = new Map<string, 1 | 2>(), order: string[] = [], kept = new Map(ids.map(id => [id, [] as string[]]))
   const visit = (id: string) => {
     state.set(id, 1)
     for (const to of out.get(id)!) {
       if (state.get(to) === 1) continue // a back link: ignored
-      kept.push([id, to])
+      kept.get(id)!.push(to)
       if (!state.has(to)) visit(to)
     }
     state.set(id, 2)
@@ -54,7 +54,7 @@ export function layers(ids: string[], links: [string, string][]) {
   }
   for (const id of ids) if (!state.has(id)) visit(id)
   const layer = new Map(ids.map(id => [id, 0]))
-  for (const id of order.reverse()) for (const [a, b] of kept) if (a === id) layer.set(b, Math.max(layer.get(b)!, layer.get(a)! + 1))
+  for (const id of order.reverse()) for (const to of kept.get(id)!) layer.set(to, Math.max(layer.get(to)!, layer.get(id)! + 1))
   return layer
 }
 
@@ -124,14 +124,16 @@ const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where 
 /** The file nodes by folder, each folder's in order of the layers of the imports inside it, then of position (F09-R30). */
 export function membersOf(graph: Graph, layout: Layout) {
   const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
-  const byFolder = new Map<string, Member[]>()
+  const byFolder = new Map<string, Member[]>(), inside = new Map<string, [string, string][]>()
   for (const n of Object.values(graph.files)) {
-    const f = folderOf(n.path)
-    byFolder.set(f, [...(byFolder.get(f) ?? []), { node: n, text: content(n), at: layout[n.path] ?? seedPoint(f), layer: 0 }])
+    const f = folderOf(n.path), member = { node: n, text: content(n), at: layout[n.path] ?? seedPoint(f), layer: 0 }
+    if (byFolder.has(f)) byFolder.get(f)!.push(member)
+    else { byFolder.set(f, [member]); inside.set(f, []) }
   }
+  for (const link of links) if (folderOf(link[0]) === folderOf(link[1])) inside.get(folderOf(link[0]))!.push(link)
   const folders = [...byFolder.keys()].sort()
-  for (const ms of byFolder.values()) {
-    const inner = layers(ms.map(m => m.node.path).sort(), links)
+  for (const [f, ms] of byFolder) {
+    const inner = layers(ms.map(m => m.node.path).sort(), inside.get(f)!)
     for (const m of ms) m.layer = inner.get(m.node.path)!
     ms.sort((a, b) => a.layer - b.layer || a.at.x - b.at.x || (a.node.path < b.node.path ? -1 : 1))
   }
