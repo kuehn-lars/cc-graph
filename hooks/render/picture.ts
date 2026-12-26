@@ -75,10 +75,10 @@ function words(picture: Picture, lines: [string, number][]) {
 /** The graph, the files it had no room for, what it left out of a file, for the picture over it to write that file in full, the files it has a box or tag for, and the lines it has, for the light to run along. */
 export type Drawing = { source: string; missing: number; cut: Map<string, string>; shown: Set<string>; lines: Curve[] }
 
-/** The graph as it is drawn at rest. Every redraw asks for it, and a big one takes long to write out: the last one is kept with the places it was drawn on. */
-export function graphSource(picture: Picture, view: View): Drawing {
-  const of = JSON.stringify([view.earlier !== null, view.graph.files, view.graph.edges])
-  if (picture.drawn?.of !== of) picture.drawn = { of, drawing: written(picture, view) }
+/** The graph as it is drawn at rest. Every redraw asks for it, and a big one takes long to write out: the last one is kept with the places it was drawn on. `most` is how many characters its source may have. */
+export function graphSource(picture: Picture, view: View, most = MAX_SOURCE): Drawing {
+  const of = JSON.stringify([most, view.earlier !== null, view.graph.files, view.graph.edges])
+  if (picture.drawn?.of !== of) picture.drawn = { of, drawing: written(picture, view, most) }
   return picture.drawn.drawing
 }
 
@@ -87,7 +87,7 @@ export function graphSource(picture: Picture, view: View): Drawing {
  * F10: where the source would be too long, details leave one at a time until it fits, those of the file touched longest ago first: the names of files never opened, those files with their lines, then the names of unchanged files.
  * A changed file and a blind spot stay. Past what the ticket names, so that the source always fits: the other lines, the unchanged files, the folders, all but the name and change of what is left, the blind lines, and last changed files.
  */
-function written(picture: Picture, { graph, earlier }: View): Drawing {
+function written(picture: Picture, { graph, earlier }: View, most: number): Drawing {
   const files = Object.values(graph.files)
   if (!files.length) return { source: svg(picture, '', words(picture, earlier ? NO_FILES : WELCOME)), missing: 0, cut: new Map(), shown: new Set(), lines: [] }
   const { placed, frames, lines } = picture, now = nowOf(graph)
@@ -125,7 +125,7 @@ function written(picture: Picture, { graph, earlier }: View): Drawing {
     for (const p of kept) yield remove(p)
   }
   const steps = losses()
-  while (length > MAX_SOURCE && !steps.next().done);
+  while (length > most && !steps.next().done);
   return {
     source: document(),
     missing: files.length - boxes.size, // NFR-A3: files without a place are in the list, and the footer says how many

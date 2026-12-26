@@ -31,10 +31,10 @@ const halo = (at: Shape) => {
 
 /**
  * The veil around the selected file, its lines and those of the file under the pointer, lit, its halo, and what plays once.
- * `full` is the selected file with all its words, where the graph has not the room for that. This source has the same limit: of the lines of a file with very many, the blind ones come first.
+ * `full` is the selected file with all its words, where the graph has not the room for that. This source has a limit too, `most`: of the lines of a file with very many, the blind ones come first.
  * What plays takes only the room that leaves: all of it, or without the light along the lines, or nothing. The light runs along the `drawn` lines, those the graph has.
  */
-export function overSource(picture: Picture, selected: string | null, full = '', playing: Playing = new Map(), drawn: Curve[] = [], hovered: string | null = null): string {
+export function overSource(picture: Picture, selected: string | null, full = '', playing: Playing = new Map(), drawn: Curve[] = [], hovered: string | null = null, most = MAX_SOURCE): string {
   const { shapes, lines, width, height } = picture
   const at = selected === null ? undefined : shapes.get(selected), light = at && halo(at)
   const isEnd = (l: Curve, path: string | null) => l.from === path || l.to === path
@@ -44,7 +44,7 @@ export function overSource(picture: Picture, selected: string | null, full = '',
     svg(picture, (ends.length ? WIRE_DEFS : '') + (light?.defs ?? '') + (full && BOX_DEFS) + plays.defs, shade + (light?.glow ?? '') + lit + plays.under + full + (light?.ring ?? '') + plays.over)
 
   const wires = { claude: [] as string[], red: [] as string[] }, lit = () => wireGroup('claude', null, 1, wires.claude) + wireGroup('red', null, 1, wires.red)
-  let room = MAX_SOURCE - whole(wireGroup('claude', null, 1, [' ']) + wireGroup('red', null, 1, [' '])).length
+  let room = most - whole(wireGroup('claude', null, 1, [' ']) + wireGroup('red', null, 1, [' '])).length
   for (const l of ends) {
     const markup = wire(l, 2.4)
     if (markup.length <= room) { wires[l.blind ? 'red' : 'claude'].push(markup); room -= markup.length }
@@ -57,7 +57,7 @@ export function overSource(picture: Picture, selected: string | null, full = '',
   const band = (ways: Curve[]) => (opened === undefined ? null : { age: opened, lines: ways.map(l => l.d).join(''), boxes })
   for (const plays of [motion(width, height, touched, band(drawn)), motion(width, height, touched.map(f => ({ ...f, ways: [], reached: [] })), band([]))]) {
     const out = whole(lit(), plays)
-    if (out.length <= MAX_SOURCE) return out
+    if (out.length <= most) return out
   }
   return whole(lit())
 }

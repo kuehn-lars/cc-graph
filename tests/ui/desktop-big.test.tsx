@@ -10,10 +10,10 @@ import { graphOf, imports, mount, node, seedState, start, textRows, ui } from '.
 
 const LIMIT = 131_072
 
-/** The picture of a graph in a pane `columns` wide, and its source with what it left out. */
-const drawn = (graph: Graph, columns = 89) => {
+/** The picture of a graph in a pane `columns` wide, and its source of at most `most` characters with what it left out. */
+const drawn = (graph: Graph, columns = 89, most = LIMIT) => {
   const picture = pictureOf(liveView(graph), {}, columns, 34, new Map())
-  return { picture, ...graphSource(picture, liveView(graph)) }
+  return { picture, ...graphSource(picture, liveView(graph), most) }
 }
 
 /** The files a picture has a box or a tag for, and whether one of them is written in it. */
@@ -28,81 +28,80 @@ const PATH = (i: number) => DIR(i) + name(i) // 120 characters
 type Kind = 'changed' | 'blind' | 'ghost' | 'plain'
 const kind = (i: number): Kind => (i % 10 === 0 ? 'changed' : i % 10 === 1 ? 'blind' : i % 10 < 6 ? 'ghost' : 'plain')
 
-/** 200 files: 20 changed, 20 never opened that import a changed one unseen, 80 more never opened and 80 read; and `lines` further imports. */
-const big = (lines: number): Graph => {
-  const nodes = Array.from({ length: 200 }, (_, i) => node(PATH(i), i + 1,
+/** `n` files: a tenth changed, a tenth never opened that import a changed one unseen, four never opened and four read; and `lines` further imports. */
+const big = (n: number, lines: number): Graph => {
+  const nodes = Array.from({ length: n }, (_, i) => node(PATH(i), i + 1,
     kind(i) === 'changed' ? { change: 'edited', added: 3 } : kind(i) === 'plain' ? {} : { state: 'ghost', tokens: null }))
-  const blind = nodes.filter((_, i) => kind(i) === 'blind').map((n, i) => imports(n.path, nodes[i * 10]!.path, { blind: true }))
-  const other = Array.from({ length: lines }, (_, i) => imports(nodes[i % 200]!.path, nodes[(i * 7 + 3) % 200]!.path)).filter((_, i) => kind(i % 200) !== 'blind')
+  const blind = nodes.filter((_, i) => kind(i) === 'blind').map((f, i) => imports(f.path, nodes[i * 10]!.path, { blind: true }))
+  const other = Array.from({ length: lines }, (_, i) => imports(nodes[i % n]!.path, nodes[(i * 7 + 3) % n]!.path)).filter((_, i) => kind(i % n) !== 'blind')
   return graphOf(nodes, [...blind, ...other])
 }
 
-/** How many of each kind are written in a picture. */
-const told = (source: string) => {
+/** How many of each kind are written in a picture of `n` files. */
+const told = (source: string, n: number) => {
   const out = { changed: 0, blind: 0, ghost: 0, plain: 0 }
-  for (let i = 0; i < 200; i++) if (written(source, name(i))) out[kind(i)]++
+  for (let i = 0; i < n; i++) if (written(source, name(i))) out[kind(i)]++
   return out
 }
 const blindLines = (source: string) => [...source.matchAll(/<path [^>]*stroke-dasharray="5 4"/g)].length
 
 test('F10-AC5 for 200 nodes with 120-character paths the source stays within 131,072 characters, every changed node and blind edge is in it, and the footer says how many were left out', async ($, on) => {
-  const graph = big(500), first = Object.keys(graph.files)[2]!
+  const graph = big(200, 330), first = Object.keys(graph.files)[2]!
   expect(first.length).toBe(120)
   ui(on, { isPlaced: true }, ['desktop'], null)
   seedState(on, { graph, selected: first })
   await start($)
   const pane = await mount($, 'desktop', 89, 34), [source, over] = (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props.source as string)
   expect(source!.length).toBeLessThanOrEqual(LIMIT)
-  expect([told(source!).changed, told(source!).blind, blindLines(source!)]).toEqual([20, 20, 20])
+  expect([told(source!, 200).changed, told(source!, 200).blind, blindLines(source!)]).toEqual([20, 20, 20])
   expect(shapes(source!)).toBeLessThan(200)
   expect(textRows(await pane.find({ key: 'below' })).join('\n')).toContain(`+${200 - shapes(source!)} more in the list`)
   // The selected file has left the graph, and is written in the picture over it.
   expect([written(source!, name(2)), written(over!, name(2))]).toEqual([false, true])
 })
 
-/** The sweep: more lines make the source longer, so ever more has to leave. `ghost` and `plain` are how many of the 80 names of each are still written. A step takes at most one file and its lines, far less than 3,000 characters. */
-for (const [lines, stage] of [[200, 'nothing'], [250, 'names of files never opened'], [500, 'those files']] as const)
-  test(`F10 ${lines} further imports: the last to leave are ${stage}, and no more than the limit asks for`, () => {
-    const { source, missing } = drawn(big(lines)), { ghost, plain, changed, blind } = told(source), gone = 200 - shapes(source)
-    expect([changed, blind, blindLines(source), missing]).toEqual([20, 20, 20, gone])
-    expect(source.length).toBeLessThanOrEqual(LIMIT)
-    if (stage === 'nothing') return expect([ghost, plain, gone]).toEqual([80, 80, 0])
-    expect(source.length).toBeGreaterThan(LIMIT - 3000)
-    expect(plain).toBe(80)
-    const [some, none] = stage === 'those files' ? [gone, ghost] : [ghost, gone]
-    expect([some > 0, some < 80, none]).toEqual([true, true, 0])
+// The order in which details leave is the same for any limit, so these take a small graph and a limit to match. A step takes at most one file and its lines.
+const STEP = 900
+
+/** `less`: how many characters the graph has too many. */
+for (const [less, stage] of [[0, 'nothing'], [800, 'names of files never opened'], [5000, 'those files'], [13_500, 'names of unchanged files']] as const)
+  test(`F10 the last to leave are ${stage}, and no more than the limit asks for`, () => {
+    const graph = big(50, 40), most = drawn(graph).source.length - less, { source, missing } = drawn(graph, 89, most)
+    const { ghost, plain, changed, blind } = told(source, 50), gone = 50 - shapes(source)
+    expect([changed, blind, blindLines(source), missing]).toEqual([5, 5, 5, gone])
+    expect(source.length).toBeLessThanOrEqual(most)
+    if (stage === 'nothing') return expect([ghost, plain, gone]).toEqual([20, 20, 0])
+    expect(source.length).toBeGreaterThan(most - STEP)
+    const some = { 'names of files never opened': ghost, 'those files': gone, 'names of unchanged files': plain }[stage]
+    expect(some > 0 && some < 20).toBe(true)
+    expect([ghost, plain, gone].map(n => (n === some ? 'some' : n))).toEqual({ 'names of files never opened': ['some', 20, 0], 'those files': [0, 20, 'some'], 'names of unchanged files': [0, 'some', 20] }[stage])
   })
 
-test('F10 where nothing never opened is left, the names of unchanged files leave, those of the files touched longest ago first, and the selected one keeps its name', () => {
-  const nodes = Array.from({ length: 200 }, (_, i) => node(PATH(i), i + 1, i % 10 ? {} : { change: 'edited', added: 3 }))
-  const { picture, source, missing, cut } = drawn(graphOf(nodes, Array.from({ length: 300 }, (_, i) => imports(nodes[i % 200]!.path, nodes[(i * 7 + 3) % 200]!.path))))
-  const named = nodes.map((n, i) => written(source, name(i)))
+test('F10 of the files whose names leave, those touched longest ago are the first, and the selected one is written in full over the graph', () => {
+  const nodes = Array.from({ length: 40 }, (_, i) => node(PATH(i), i + 1, i % 10 ? {} : { change: 'edited', added: 3 })), graph = graphOf(nodes)
+  const { picture, source, missing, cut } = drawn(graph, 89, drawn(graph).source.length - 1500), named = nodes.map((_, i) => written(source, name(i)))
   expect(missing).toBe(0)
-  expect(source.length).toBeLessThanOrEqual(LIMIT)
-  expect(source.length).toBeGreaterThan(LIMIT - 3000)
-  expect(named.every((is, i) => is || i % 10 > 0)).toBe(true)
-  const oldest = named.lastIndexOf(false)
-  expect(oldest).toBeGreaterThan(0)
-  expect(named.slice(0, oldest).every((is, i) => is === (i % 10 === 0))).toBe(true)
-  const over = overSource(picture, PATH(1), cut.get(PATH(1)))
-  expect([named[1], written(over, name(1))]).toEqual([false, true])
+  const last = named.lastIndexOf(false)
+  expect(last > 1 && last < 39).toBe(true)
+  expect(named.slice(0, last).every((is, i) => is === (i % 10 === 0))).toBe(true)
+  expect([named[1], written(overSource(picture, PATH(1), cut.get(PATH(1))), name(1))]).toEqual([false, true])
 })
 
 test('F10 a source always fits, also where changed files alone are too many: then those touched longest ago leave too, and count as missing', () => {
-  const nodes = Array.from({ length: 900 }, (_, i) => node(PATH(i), i + 1, { change: 'edited', added: 3 }))
-  const { source, missing } = drawn(graphOf(nodes), 460)
-  expect(source.length).toBeLessThanOrEqual(LIMIT)
-  expect(missing).toBe(900 - shapes(source))
-  expect(written(source, name(899))).toBe(true)
+  const { source, missing } = drawn(graphOf(Array.from({ length: 60 }, (_, i) => node(PATH(i), i + 1, { change: 'edited', added: 3 }))), 120, 15_000)
+  expect(source.length).toBeLessThanOrEqual(15_000)
+  expect(missing).toBeGreaterThan(0)
+  expect(missing).toBe(60 - shapes(source))
+  expect(written(source, name(59))).toBe(true)
 })
 
 test('F10 the second picture keeps its own limit for a file with very many lines, the blind ones first', () => {
-  const hub = node('hub.ts', 1000, { change: 'edited' }), nodes = Array.from({ length: 199 }, (_, i) => node(PATH(i), i + 1, { change: 'edited' }))
-  const edges = nodes.flatMap(n => [imports(n.path, hub.path, { blind: true }), ...Array.from({ length: 5 }, (_, i) => (i % 2 ? imports(n.path, hub.path) : imports(hub.path, n.path)))])
-  const { picture, source, cut } = drawn(graphOf([hub, ...nodes], edges)), over = overSource(picture, hub.path, cut.get(hub.path))
-  for (const s of [source, over]) expect(s.length).toBeLessThanOrEqual(LIMIT)
-  expect(over.length).toBeGreaterThan(LIMIT - 3000)
-  expect(blindLines(over)).toBe(199)
+  const hub = node('hub.ts', 1000, { change: 'edited' }), nodes = Array.from({ length: 30 }, (_, i) => node(PATH(i), i + 1, { change: 'edited' }))
+  const { picture } = drawn(graphOf([hub, ...nodes], nodes.flatMap(n => [imports(hub.path, n.path), imports(n.path, hub.path, { blind: true })])))
+  const most = overSource(picture, hub.path).length - 2000, over = overSource(picture, hub.path, '', new Map(), [], null, most)
+  expect(over.length).toBeLessThanOrEqual(most)
+  expect(over.length).toBeGreaterThan(most - STEP)
+  expect(blindLines(over)).toBe(30)
 })
 
 /** 200 files never changed, in `folders` folders, each importing the next, so that every one is a layer of its own. */
@@ -125,7 +124,7 @@ test('F10 a file too wide for the pane is drawn in a tall picture, its name cut'
 })
 
 test('F10 a big picture is written out once and not again while nothing in it changes', () => {
-  const graph = big(200), { picture } = drawn(graph), first = graphSource(picture, liveView(graph))
+  const graph = big(50, 40), { picture } = drawn(graph), first = graphSource(picture, liveView(graph))
   expect(graphSource(picture, liveView(structuredClone(graph)))).toBe(first)
   const read = { ...graph, files: { ...graph.files, [PATH(6)]: { ...graph.files[PATH(6)]!, tokens: 9000 } } }
   expect(graphSource(picture, liveView(read))).not.toBe(first)
