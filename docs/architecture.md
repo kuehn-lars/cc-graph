@@ -21,7 +21,7 @@ read path (inside ui.render, reads only)                         render (pure): 
 
 A press of `m` on the card puts the selected path into the prompt (`$.prompt.fill`). A press of `w` asks the model one question (`$.model.fork`), the only call that leaves the machine (NFR-S6). A press of `o` starts the person's editor command (`$.process.run`, NFR-S4).
 
-In the fullscreen terminal the pointer layer, a transparent `Client`, lies between the graph and the card. It runs on the drawing thread without `$`. It draws the hover itself, from an excerpt of the painted graph that its props hold, so no state is written and the pane isn't drawn again. It posts what it hears: the file that was clicked, or a key. `ui.message` checks each post against what the last render drew, because code sent it, and then runs the same press as the pane's button. So a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
+In the fullscreen terminal the pointer layer, a transparent `Client`, lies between the graph and the card. It draws the hover itself, from an excerpt of the painted graph that its props hold, so no state is written and the pane isn't drawn again. It posts what it hears: the file that was clicked, or a key. `ui.message` runs the same press for it as the pane's button, so a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
 
 Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
 
