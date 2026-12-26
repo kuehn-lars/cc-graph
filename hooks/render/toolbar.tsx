@@ -74,22 +74,20 @@ export function renderToolbar(table: Table, { keys, earlier, turn, graph, fill, 
   )
 }
 
-/** F09-R18: `● Claude is on login.ts  src/auth/  edited +2 −0 · 49 lines`: the file Claude touched last, and why it changed or what Claude saw of it. */
+/** One row whatever it says, or the graph under it would move when the hint goes. F09-R18: `● Claude is on login.ts  src/auth/  edited +2 −0 · 49 lines`: the file Claude touched last, and why it changed or what Claude saw of it. */
 function nowLine({ Box, Text }: Table, graph: Graph, isEarlier: boolean, hint: string | null) {
   const n = nowNode(graph)
-  if (!n && !hint) return null
-  const name = n ? fileName(n.path) : '', change = n ? badgeSegs(n) : []
+  if (!n) return null
+  const name = fileName(n.path), change = badgeSegs(n)
   return (
-    <Box key="now-line" justifyContent="space-between" alignItems="center" flexWrap="wrap" columnGap={3}>
-      {n && (
-        <Text key="now" wrap="truncate-end">
-          <Text color={TONE.claude.key}>● </Text><Text color={TONE.inactive.key}>{isEarlier ? 'Last touched ' : 'Claude is on '}</Text><Text weight="semibold">{name}</Text>
-          <Text {...QUIET}>{`  ${n.path.slice(0, -name.length)}`}</Text>
-          {change.length > 0 && <Text>  </Text>}{segTexts({ Text }, change)}
-          <Text {...QUIET}>{[n.reason, n.seen].filter(Boolean).map(w => `  ${w}`).join(' ·')}</Text>
-        </Text>
-      )}
-      {hint && <Text key="hint" {...QUIET}>{hint}</Text>}
+    <Box key="now-line" justifyContent="space-between" alignItems="center" columnGap={3}>
+      <Text key="now" wrap="truncate-end">
+        <Text color={TONE.claude.key}>● </Text><Text color={TONE.inactive.key}>{isEarlier ? 'Last touched ' : 'Claude is on '}</Text><Text weight="semibold">{name}</Text>
+        <Text {...QUIET}>{`  ${n.path.slice(0, -name.length)}`}</Text>
+        {change.length > 0 && <Text>  </Text>}{segTexts({ Text }, change)}
+        <Text {...QUIET}>{[n.reason, n.seen].filter(Boolean).map(w => `  ${w}`).join(' ·')}</Text>
+      </Text>
+      {hint && <Box flexShrink={0}><Text key="hint" {...QUIET} wrap="truncate-end">{hint}</Text></Box>}
     </Box>
   )
 }

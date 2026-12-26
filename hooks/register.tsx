@@ -859,7 +859,7 @@ export const register: Register = (on, options) => {
       <Box flexDirection="column">
         <Box key="top" flexDirection="column" paddingX={margin}>
           {header ? renderHeader(table, header, columns, { isAwake, isInLayer })
-            : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint: hasPointer && hasFiles && !hasPicked && !selected ? 'Click a file to see its imports and ask why' : null, columns })}
+            : renderToolbar(table, { keys: viewKeys, earlier: view.earlier, turn: await readTurn($), graph: view.graph, fill, showBlind: blindSpots, hint: hasPointer && hasFiles && !hasPicked && !selected ? (columns < 80 ? 'Click a file to look into it' : 'Click a file to see its imports and ask why') : null, columns })}
           {card && !graphShown && (isGrid ? renderCard(table, cardOf(card), isAwake) : renderPopover(table, popoverOf(card, Infinity), pick))}
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })

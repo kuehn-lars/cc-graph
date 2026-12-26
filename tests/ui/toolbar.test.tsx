@@ -59,6 +59,21 @@ test('F10 the toolbar says that files can be clicked until one was, and never wh
   expect(await hint()).toEqual([])
 })
 
+for (const columns of [30, 57, 72, 89])
+  test(`F10 in a pane ${columns} columns wide the first click moves nothing: the header is as high with the hint as without, and with a file selected`, async ($, on) => {
+    const { pane } = await open($, on, {})
+    await pane.redraw(paneProps(columns, 40))
+    /** The rows of the header, and whether the row under the meter can become a second one. */
+    const rows = async () => { const { children } = await pane.find({ key: 'header' }); return children.map((c: any) => [c.props.key, c.props.key === 'now-line' && c.props.flexWrap === 'wrap']) }
+    const before = await rows()
+    expect(before.at(-1)).toEqual(['now-line', false])
+    await pane.post({ select: 'src/b.ts' })
+    expect(await rows()).toEqual(before)
+    await pane.post({ select: null })
+    expect(await rows()).toEqual(before)
+    for (const line of (await pane.find({ key: 'now-line' })).children) expect(line.props.wrap ?? line.children[0].props.wrap).toBe('truncate-end')
+  })
+
 for (const surface of ['vscode', 'mobile'] as const)
   for (const [what, graph] of [['a graph', GRAPH], ['an empty one', graphOf([])]] as const)
     test(`F10 no word of a click with ${what} on ${surface}, which hears none`, async ($, on) => {
