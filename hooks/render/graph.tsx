@@ -82,7 +82,7 @@ function nowSegs(graph: Graph, columns: number, selected: string | null): Seg[] 
 }
 
 /** What the pointer layer is handed. Where it would be too much, the import lines are the first to go and then the rest of the hover, so that a click still opens a card; null where the paths alone are too much. */
-function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[], card: Target | null): PointerProps | null {
+function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[], card: PointerProps['card']): PointerProps | null {
   const hover = hoverOf(graph, scene)
   for (const kept of [hover, { ...hover, lines: '' }, null]) {
     const props = { columns: scene.columns, rows, files, card, hover: kept }
@@ -99,7 +99,7 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
   const files = Array.from(scene.boxes, ([path, box]) => ({ path, ...spotOf(box) }))
   const box = card && files.find(f => f.path === card.file.path)
   const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns: width, rows: room.rows, margin })
-  const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot })
+  const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot, isBrief: over.card.isBrief })
   return (
     <Box flexDirection="column">
       <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>

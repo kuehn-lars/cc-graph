@@ -7,8 +7,8 @@ import { segLine } from './line'
 import { DEFAULT, NAME, TONE, brighter, hex, mix } from './palette'
 import { segCols, type Seg } from './width'
 
-/** The size of the graph under the layer, the files in it, each with its cells, the card that floats over both with its file, and what a hover draws, null where that is too much for the props. */
-export type PointerProps = { columns: number; rows: number; files: Target[]; card: Target | null; hover: Hover | null }
+/** The size of the graph under the layer, the files in it, each with its cells, the card that floats over both with its file and whether it is cut before the state and the change, and what a hover draws, null where that is too much for the props. */
+export type PointerProps = { columns: number; rows: number; files: Target[]; card: (Target & { isBrief: boolean }) | null; hover: Hover | null }
 
 /** Where the pointer is, the file its left button went down on, whether it is still down, and whether the window had the focus then. */
 type Pointer = { at: [x: number, y: number] | null; pressed: string | null; isDown: boolean; hadFocus: boolean }
@@ -80,9 +80,9 @@ export default function PointerLayer({ columns, rows, files, card, hover }: Poin
   if (!file || !hover) return <Box width="100%" height="100%" /> // empty: anything drawn here, a space too, would hide the graph
   const { rows: box, facts } = boxIn(hover, hit), isDown = isPressed(pointer), isSelected = file.path === card?.path
   const fill = box.flat().find(([[, , isName]]) => isName)?.[0][1] ?? DEFAULT
-  const wires = isSelected ? new Map<number, string>() : wiresOf(hover, hit, columns) // the lines of a selected file the graph has lit already
-  // The card says more than the label could, so its file has none: it is there until the card is.
-  const words = isSelected ? [] : labelRows(file.path, facts, columns - 2), inside = Math.max(...words.map(segCols))
+  const wires = wiresOf(hover, hit, columns)
+  // The card says more than the label could, so its file has none, but for a card that is cut too short for that: it is there until the card is.
+  const words = isSelected && !card.isBrief ? [] : labelRows(file.path, facts, columns - 2), inside = Math.max(...words.map(segCols))
   const room = { left: 0, top: card?.top === 0 ? card.rows : 0, columns, rows: rows - (card?.rows ?? 0) } // the card is as wide as the graph, at its top or at its bottom
   const label = words.length ? labelSpot({ columns: inside + 2, rows: words.length }, file, room, files, [...wires.keys()].map(cell => [cell % columns, Math.floor(cell / columns)])) : null
   return (
@@ -90,7 +90,7 @@ export default function PointerLayer({ columns, rows, files, card, hover }: Poin
       <Box key="box" position="absolute" left={file.left} top={file.top} width={file.columns} height={file.rows} flexDirection="column">
         {box.map((row, y) => segLine(surface.elements, `row-${y}`, litSegs(row, fill, isDown), file.columns))}
       </Box>
-      {runsOf(wires, columns).map(({ cell, text }) => {
+      {(isSelected ? [] : runsOf(wires, columns)).map(({ cell, text }) => {
         const isColumn = text[1] === '\n', length = isColumn ? (text.length + 1) / 2 : text.length
         return <Box key={`wire-${cell}`} position="absolute" left={cell % columns} top={Math.floor(cell / columns)} width={isColumn ? 1 : length} height={isColumn ? length : 1}><Text color="text">{text}</Text></Box>
       })}

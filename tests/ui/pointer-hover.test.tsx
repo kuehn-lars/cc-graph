@@ -157,36 +157,52 @@ test('F10 the lines of a file whose card is open are left to the graph, which ha
   expect(drawn.size).toBe((box.right - box.left + 1) * (box.bottom - box.top + 1))
 })
 
+for (const [columns, rows, name, card, label] of [
+  [30, 16, 'b.ts', ['src/b.ts', '… 6 more lines in the list'], ['src/b.ts', '● in context']],
+  [40, 14, 'a.ts', ['src/a.ts', 'in context · ≈100 tokens · 10 lines', '… 5 more lines in the list'], ['src/a.ts', '● in context · edited +3 −1']],
+  [40, 14, 'b.ts', ['src/b.ts', 'in context · ≈100 tokens · 10 lines', '… 4 more lines in the list'], null],
+  [72, 12, 'a.ts', ['src/a.ts', 'in context · ≈100 tokens · 10 lines', 'edited +3 −1', '… 4 more lines in the list'], null],
+] as const)
+  test(`F10-AC12 in a pane of ${columns} × ${rows} the card of ${name} is cut ${label ? 'before it says the state and the change, so the file has its label' : 'after the state and the change, so the file has no label'}`, async ($, on) => {
+    const { pane } = await open($, on, { columns, rows, state: { selected: `src/${name}` } })
+    expect(await cardRows(pane)).toEqual([...card])
+    await hover(pane, name)
+    const { label: drawn } = await layerDraws(pane)
+    expect(drawn && drawn.map(says)).toEqual(label && [...label])
+  })
+
 type Area = { left: number; top: number; right: number; bottom: number }
 const overlaps = (a: Area, b: Area) => a.left <= b.right && a.right >= b.left && a.top <= b.bottom && a.bottom >= b.top
 const LONG = 'packages/platform/observability/internal/tracing/exporters/spanExporterForRequests.ts'
 
-for (const [columns, rows] of [[24, 20], [40, 24], [57, 30], [72, 34], [120, 46]] as const)
+for (const [columns, rows] of [[24, 20], [40, 14], [57, 16], [72, 14], [40, 24], [57, 30], [72, 34], [120, 46]] as const)
   test(`F10 the label is whole in a pane of ${columns} × ${rows}, for every file and with every card open: inside the graph, off the box of its file and off the card, and a long path loses its start`, { timeoutMs: 60_000 }, async ($, on) => {
     const { pane, values } = await open($, on, { graph: graphOf([...Object.values(BUSY.files), node(LONG, 11, { state: 'search', change: 'blind', mainLoop: false }), node('docs/設計.md', 12)], BUSY.edges), columns, rows })
     const paths = Object.keys((values.graph as typeof GRAPH).files), placed: string[] = []
     for (const path of paths) if (await at(pane, path.slice(path.lastIndexOf('/') + 1))) placed.push(path)
     expect(placed.length).toBeGreaterThan(2)
-    let without = 0
+    let without = 0, briefs = 0
     for (const selected of [null, ...placed]) {
       values.selected = selected
       await pane.redraw()
-      const card = await cardCells(pane)
+      const card = await cardCells(pane), onCard = (await cardRows(pane))?.join(' ') ?? ''
       for (const path of placed) {
         const name = path.slice(path.lastIndexOf('/') + 1), box = (await at(pane, name))! as Area, where = `${path} with ${selected}`
         await move(pane, 0, 0)
         for (let y = box.top; y <= box.bottom; y++) if (!card || !overlaps({ ...box, top: y, bottom: y }, card)) { await move(pane, box.left + 1, y); break }
         const { label, spot, size } = await layerDraws(pane)
         if (!size) { expect([where, card && box.top >= card.top && box.bottom <= card.bottom]).toEqual([where, true]); continue } // the card hides the whole file
-        if (path === selected) { expect([where, label]).toEqual([where, null]); continue } // its card says it all
+        const n = (values.graph as typeof GRAPH).files[path]!, words = n.change ? '◌ search hits only · subagent only · changed unseen' : n.state === 'read' ? '● in context' : '! unread'
+        if (path === selected && words.slice(2).split(' · ').every(w => onCard.includes(w))) { expect([where, label]).toEqual([where, null]); continue } // its card says it all
+        if (path === selected) briefs++
         if (!label) { without++; expect([where, card]).not.toEqual([where, null]); continue }
         expect([where, overlaps(spot!, box), !!card && overlaps(spot!, card)]).toEqual([where, false, false])
         const shown = says(label[0]!)
         expect([where, shown.startsWith('…') ? path.endsWith(shown.slice(1)) : shown === path]).toEqual([where, true])
-        const n = (values.graph as typeof GRAPH).files[path]!
-        expect([where, label.slice(1).map(says).join(' ')]).toEqual([where, n.change ? '◌ search hits only · subagent only · changed unseen' : n.state === 'read' ? '● in context' : '! unread'])
+        expect([where, label.slice(1).map(says).join(' ')]).toEqual([where, words])
       }
     }
+    expect([rows, briefs > 0]).toEqual([rows, rows < 17]) // a low pane cuts a card before the state and the change
     expect([columns, without <= (columns < 57 ? 40 : 6)]).toEqual([columns, true])
   })
 

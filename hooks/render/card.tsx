@@ -12,8 +12,8 @@ import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
 
-/** What the card shows: its lines and its rows of keys, each one drawn row, and the colour of its frame, null where the pane is too narrow for one; `rows` counts them all. */
-export type Card = { lines: Seg[][]; keys: Key[][]; frame: string | null; columns: number; rows: number }
+/** What the card shows: its lines and its rows of keys, each one drawn row, and the colour of its frame, null where the pane is too narrow for one; `rows` counts them all. `isBrief`: it is cut so short that it doesn't say the state and the change. */
+export type Card = { lines: Seg[][]; keys: Key[][]; frame: string | null; columns: number; rows: number; isBrief: boolean }
 
 const FRAME_FROM = 48 // the pane's columns below which the card has no frame: its text needs them
 const FRAME_ROWS = 2, FRAME_COLUMNS = 4 // the sides and a column of room inside each
@@ -36,6 +36,9 @@ const changeSegs = (n: FileNode): Seg[] => (n.change ? [
   ...badgeSegs(n).map(s => ({ ...s, bold: true })),
   ...(n.reason ? [dim(` · ${n.reason}`)] : []),
 ] : [])
+
+/** How many of the card's first lines it takes to say the path, the state and the change. */
+const linesToChange = (n: FileNode, columns: number) => [pathSegs(n.path), ...(n.change ? [contextSegs(n), badgeSegs(n)] : [stateSegs(n)])].reduce((sum, segs) => sum + wrapSegs(segs, columns).length, 0)
 
 /** The files at the other end of this file's import edges, the never opened first, then the newest: `src/api/users.ts (never opened) (path guessed)`. */
 const importEntries = (graph: Graph, edges: Edge[], end: 'from' | 'to', columns: number): Seg[][] =>
@@ -83,7 +86,7 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns: pane
   ]
   const rows = keyRows(keys, columns)
   const frame = hasFrame ? (file.change ? CHANGE_TONE[file.change] : STATE_TONE[file.state]).key : null
-  return { lines, keys: rows, frame, columns, rows: lines.length + rows.length + (hasFrame ? FRAME_ROWS : 0) }
+  return { lines, keys: rows, frame, columns, rows: lines.length + rows.length + (hasFrame ? FRAME_ROWS : 0), isBrief: false }
 }
 
 /** The card in at most `rows`: one that needs more says in its last line how many it leaves out. In a low place the frame goes first, then the ends of the keys' labels: from 3 rows and 10 columns on there is a line and every key. */
@@ -94,7 +97,7 @@ function cardWithin(facts: Facts, rows: number): Card {
   if (linesOf(card) < 1) card = cardOf({ ...facts, keys: inPairs(facts.keys, facts.columns) }, false)
   if (card.rows <= rows) return card
   const kept = card.lines.slice(0, linesOf(card) - 1)
-  return { ...card, lines: [...kept, [dim(`… ${card.lines.length - kept.length} more lines in the list`)]], rows }
+  return { ...card, lines: [...kept, [dim(`… ${card.lines.length - kept.length} more lines in the list`)]], rows, isBrief: kept.length < linesToChange(facts.file, card.columns) }
 }
 
 /**
