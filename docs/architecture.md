@@ -23,7 +23,7 @@ A press of `m` on the card puts the selected path into the prompt (`$.prompt.fil
 
 Where the surface draws vectors, the graph is two pictures of one size, one over the other: the graph, and the halo of the selected file, so that a selection leaves the first as it was. Both take their boxes and lines from the same `place()` as the terminal, on as many rows as it takes to give every file a box (the pane scrolls), and what they were placed on is kept until something moves.
 
-In the fullscreen terminal the pointer layer, a transparent `Client`, lies between the graph and the card. It draws the hover itself, from an excerpt of the painted graph that its props hold, so no state is written and the pane isn't drawn again. It posts what it hears: the file that was clicked, or a key. `ui.message` runs the same press for it as the pane's button, so a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
+In the fullscreen terminal and on the desktop the pointer layer, a transparent `Client`, lies between the graph and the card. It draws the hover itself, from what its props hold, so no state is written; in the terminal that is an excerpt of the painted graph, and the pane isn't drawn again. Over the pictures it can't draw the import lines, so it posts which file it is on, and the pane is drawn again with those lines lit in the second picture. It posts what it hears: the file that was clicked or is under the pointer, or a key. `ui.message` runs the same press for it as the pane's button, so a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
 
 Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
 
@@ -36,6 +36,7 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 - An `Svg` without `isInteractive` is a picture: it doesn't flash when its source changes, and it has no hover and no titles.
 - A `Client` that listens for keys gets the keyboard on a click, also from the prompt. The pane's `isFocused` is false then, and nothing reports that Escape gave the keyboard back. A click on a `Button` gives it to the prompt, and so does a drawing without the `Client`.
 - In the terminal a click on what is drawn over a `Client` doesn't reach the `Client`, and the pointer that moves onto it leaves the `Client`. A pointer that leaves the window is reported by nobody.
+- The layer counts in cells and an `Svg` in pixels. A `Client` with a height of 100%, or one that grows, is one row high on the desktop: it needs a number of rows.
 - A `Client` whose props or whose drawing take more than 100,000 characters is refused or removed, and so is one that sets its state on each draw.
 - When a `Client` fails, Claude Code itself adds a line with the reason to the transcript, before the mod hears of it.
 - A `Button` hotkey is one digit or one lowercase letter.
