@@ -35,18 +35,18 @@ export type Touched = { box: Shape; age: number; ways: string[]; reached: Shape[
 const n2 = (v: number) => Math.round(v * 100) / 100
 const late = (ms: number, more = '') => `style="animation-delay:${Math.round(ms)}ms${more}"`
 
-/** The markup that plays: `under` lies beneath the files, `over` on top of them. `band` is the band's age, null without one. */
-export function motion(width: number, height: number, files: Touched[], band: number | null) {
+/** The markup that plays: `under` lies beneath the files, `over` on top of them. `band` is the band over a graph just opened: how long ago, and the paths it lights, the lines and the outlines of the boxes; null without one. */
+export function motion(width: number, height: number, files: Touched[], band: { age: number; lines: string; boxes: string } | null) {
   const box = (kind: string, { x, y, w, h, rx }: Shape, style: string) => rect(x, y, w, h, rx, `class="${kind}" ${style}`)
   const under = files.flatMap(f => f.ways.flatMap(d => ['glow', 'comet'].map(kind => `<path class="${kind}" pathLength="1" d="${d}" ${late(RUN_AFTER_MS - f.age)}/>`))).join('')
   let over = files.map(({ box: at, age, reached }) => box('flash', at, late(-age)) + box('ring', at, late(-age, `;--out:scale(${n2(1 + 2 * RING / at.w)},${n2(1 + 2 * RING / at.h)})`)) + reached.map(r => box('reach', r, late(REACH_AFTER_MS - age))).join('')).join('')
   let moves = MOVES, defs = ''
-  if (band !== null) {
-    // Down the picture, the way the imports go, and a little aslant.
-    const high = Math.round(Math.min(height, 700) * 0.5)
-    defs = `<linearGradient id="band" x2="0.12" y2="1"><stop stop-color="var(--flash)" stop-opacity="0"/><stop offset=".6" stop-color="var(--flash)" stop-opacity=".16"/><stop offset="1" stop-color="var(--flash)" stop-opacity="0"/></linearGradient>`
+  if (band) {
+    // Down the picture, the way the imports go. It is a mask over the bright graph, so that it lights the files and the lines and not the ground between them.
+    const high = Math.round(Math.min(height, 700) * 0.6)
+    defs = `<linearGradient id="band" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".65" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="sweep" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}">${rect(0, -high, width, high, 0, `class="band" fill="url(#band)" ${late(-band.age)}`)}</mask>`
     moves += `@keyframes band{0%{transform:translateY(0);opacity:1}85%{opacity:1}100%{transform:translateY(${height + high}px);opacity:0}}.band{animation:band 1.2s cubic-bezier(.4,0,.6,1) both}`
-    over += rect(0, -high, width, high, 0, `class="band" fill="url(#band)" ${late(-band)}`)
+    over += `<g mask="url(#sweep)"><path d="${band.lines}" fill="none" stroke="var(--flash)" stroke-width="1.8"/><path d="${band.boxes}" fill="var(--flash)" fill-opacity=".22" stroke="var(--flash)" stroke-opacity=".8"/></g>`
   }
   if (!under && !over) return { defs: '', under, over }
   return { defs: `<style>${RULES}@media (prefers-reduced-motion:no-preference){${moves}}</style>${defs}`, under, over }

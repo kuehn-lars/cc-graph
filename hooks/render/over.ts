@@ -53,9 +53,10 @@ export function overSource(picture: Picture, selected: string | null, full = '',
     const box = shapes.get(path), ways = drawn.filter(l => l.from === path)
     return box ? [{ box, age, ways: ways.map(l => l.d), reached: ways.flatMap(l => shapes.get(l.to) ?? []) }] : []
   })
-  const band = playing.get(BAND) ?? null
-  for (const files of [touched, touched.map(f => ({ ...f, ways: [], reached: [] }))]) {
-    const out = whole(lit(), motion(width, height, files, band))
+  const opened = playing.get(BAND), boxes = opened === undefined ? '' : [...shapes.values()].map(s => outline(s, 0)).join('')
+  const band = (ways: Curve[]) => (opened === undefined ? null : { age: opened, lines: ways.map(l => l.d).join(''), boxes })
+  for (const plays of [motion(width, height, touched, band(drawn)), motion(width, height, touched.map(f => ({ ...f, ways: [], reached: [] })), band([]))]) {
+    const out = whole(lit(), plays)
     if (out.length <= MAX_SOURCE) return out
   }
   return whole(lit())
