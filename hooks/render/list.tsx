@@ -125,7 +125,7 @@ function thinkingRow(n: ThinkingNote, columns: number): Seg[] {
 
 type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; thinking: ThinkingNote[] | null; warning: string | null; isAwake: boolean; isGrid: boolean }
 
-/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
+/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up; the others have the meter in their toolbar. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
 export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, thinking, warning, isAwake, isGrid }: Drawn) {
   const { Box, Text, Button } = table
   const files = byNewest(graph), rows = fileRows(files, edgeWords(graph), columns - MARK_COLUMNS - LABEL_COLUMNS, isGrid), blind = showBlind ? blindSpots(graph) : []
@@ -149,7 +149,7 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
   return (
     <Box flexDirection="column">
       {warning && <Text key="warning" color="warning">{fit(warning, columns)}</Text>}
-      {segLine(table, 'meter', meterSegs(graph, fill, showBlind, isGrid), columns)}
+      {isGrid && segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}
       {blind.length > 0 && blindSection}
       {heading('Files', files.length ? String(files.length) : '')}
       {files.length === 0 && none('Nothing read yet.')}

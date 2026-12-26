@@ -93,6 +93,7 @@ test('F10-AC15 every animation is in a block that reduced motion keeps out, and 
 
 test('F10 opening the pane plays one band of light, and a later redraw plays none', async ($, on) => {
   const b = desktop(on)
+  seedState(on, { graph: graphOf([node('src/a.ts', 1)]) })
   await start($)
   await run($)
   const pane = await mount($, 'desktop', 89, 40)

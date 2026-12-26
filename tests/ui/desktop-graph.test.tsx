@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import type { Change, FileNode, Graph, NodeState } from '../../types'
 import { expectUnder } from '../bench/best'
-import { SURFACES, cardCells, graphOf, imports, mount, node, pickInList, seedState, start, ui, viewGraph } from './kit'
+import { SURFACES, cardCells, graphOf, imports, mount, node, pickInList, seedState, start, textRows, ui, viewGraph } from './kit'
 
 /** The pictures of the pane, bottom to top: the graph, and what changes over it. */
 const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
@@ -70,10 +70,21 @@ test('NFR-A4 the alt leaves out zero counts', async ($, on) => {
   expect(graph.alt).toBe('1 file: 1 read.')
 })
 
-test('F08-R7 an empty graph says on desktop what the terminal\'s says, in the picture and in its alt', async ($, on) => {
-  const [graph] = await pictures(await desktop($, on, { graph: graphOf([]) }))
-  expect(graph.source).toContain('>The graph starts with your next prompt<')
-  expect(graph.alt).toContain('The graph starts with your next prompt')
+test('F08-R7 an empty graph says on desktop what the terminal\'s says, and shows an example that its alt calls one', async ($, on) => {
+  const pane = await desktop($, on, { graph: graphOf([]) }), all = textRows(await pane.drawn()).join(' ')
+  expect(all).toContain('The graph starts with your next prompt Every file Claude reads, searches or changes appears here, linked by its imports.')
+  expect(all).toContain('Click a file')
+  const [example, ...rest] = await pictures(pane)
+  expect(rest).toEqual([])
+  expect(example.alt).toStartWith('An example')
+})
+
+test('F13 an earlier turn without files says so on desktop, with no example and nothing of a next prompt', async ($, on) => {
+  const snapshot = { turn: 1, at: 0, diff: { seq: 0, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }
+  const pane = await desktop($, on, { graph: graphOf([node('src/a.ts', 1)]), turn: 2, timeline: { base: graphOf([]), snapshots: [snapshot] }, viewTurn: 1 }), all = textRows(await pane.drawn())
+  expect(all).toContain('No files yet in this turn')
+  expect(all.join(' ')).not.toContain('next prompt')
+  expect(await pictures(pane)).toEqual([])
 })
 
 /** Sixty files in six folders, each changed, joined by 120 imports. */
