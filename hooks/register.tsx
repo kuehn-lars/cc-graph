@@ -30,6 +30,7 @@ import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
 import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
+import { BAND, stillPlaying } from './render/motion'
 import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
@@ -93,6 +94,7 @@ const resetState = ($: StateDollar) => {
     toLink.clear()
     touched.clear()
     pictures.clear()
+    playing.clear()
     turnCommands.length = 0
   })
 }
@@ -244,6 +246,10 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
 
 // F10: where the last pictures put everything, so that no line is worked out again while nothing moves.
 const pictures: Pictures = new Map()
+// F10: when what the pictures may still have to play happened: each touched file, and the pane's opening.
+const playing = new Map<string, number>()
+/** The clock, null where it can't be read: that costs what plays, never a node or the pane. */
+const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(() => null)
 
 // F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 // ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
@@ -343,10 +349,15 @@ const reduced = (g: Graph | undefined, action: Action, turn: number) => evict(re
 // One action -> one update of `graph` (I9). The turn is read first; reducers stay pure.
 async function apply($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action: Action | (() => Action)) {
   const turn = await readTurn($)
-  let before = emptyGraph
-  const graph = await update($, GRAPH, g => ((before = g ?? emptyGraph), reduced(g, typeof action === 'function' ? action() : action, turn)))
+  const at = await timeOf($)
+  let before = emptyGraph, now: string[] = []
+  const graph = await update($, GRAPH, g => {
+    const after = reduced((before = g ?? emptyGraph), typeof action === 'function' ? action() : action, turn)
+    now = Object.values(after.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
+    if (at !== null) for (const path of now) playing.set(path, at) // before the write, which draws the pane
+    return after
+  })
   if (reshaped(before, graph)) queueLayout($)
-  const now = Object.values(graph.files).filter(n => n.touched > before.seq && n.state !== 'ghost').map(n => n.path)
   if (now.length) queuePulse($, now)
   // I5: what could not be evicted is said in the footer. A write of `notes` only when the note changes.
   const files = Object.keys(graph.files).length
@@ -710,6 +721,8 @@ export const register: Register = (on, options) => {
     if (arg === 'list' || arg === 'graph') await setView($, arg) // F08-R2: also where nothing draws
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.
     if ((await $.session.surfaces()).length === 0) return { text: summarize(await readGraph($), await readFill($)) }
+    const since = await timeOf($)
+    if (since !== null) playing.set(BAND, since) // before the pane is first drawn
     const opened = await $.ui.open({ id: PANE, title: 'CC Graph', focus: true, closeOnEscape: true, columns: 72, rows: 34 }) // rows: a pane above the prompt is a third of the terminal else, too short for the graph
     if (!opened.isPlaced) $.ui.toast(`CC Graph is waiting for room: ${opened.reason}`)
     else enqueue($, async () => pulse($, 'open')) // F09-R27
@@ -793,6 +806,7 @@ export const register: Register = (on, options) => {
     drawn = graphShown && !vector ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
     const picture = graphShown && vector ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
     const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
+    if (!picture || view.earlier) playing.clear() // F10: what nobody saw as it happened is not played later
     pointer = scene && hasPointer ? layerAfter(pointer, { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
     const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
@@ -803,7 +817,7 @@ export const register: Register = (on, options) => {
           {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
-          : vector && picture ? renderPicture(vector, { ...shared, view, picture, margin, card })
+          : vector && picture ? renderPicture(vector, { ...shared, view, picture, margin, card, playing: stillPlaying(playing, (playing.size ? await timeOf($) : null) ?? Infinity) })
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => select($, path), thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )

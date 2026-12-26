@@ -9,6 +9,7 @@ import { blindSpots } from './blind'
 import { NO_FILES, WELCOME } from './cells'
 import { STATE_WORD } from './legend'
 import { count } from './meter'
+import { BAND, motion, type Playing } from './motion'
 import { TONE, changeParts, nowNode, solid } from './palette'
 import { placeTall, type Frame, type Placed, type Places } from './place'
 import { counts } from './summary'
@@ -47,8 +48,8 @@ export function pictureOf(view: View, layout: Layout, bodyColumns: number, rows:
 }
 
 // The picked look: warm greys like the app's, one orange for what Claude works on, and few others that each mean one thing. Dark, and light where the viewer is.
-const DARK = { ground: '#262624', panel: '#2d2d2b', edge: '#4b4b48', hair: '#3b3b38', ink: '#f5f4ee', soft: '#b8b5a9', faint: '#8a877c', wire: '#77746a', claude: '#e08a6b', context: '#a9b1f7', search: '#63bcae', amber: '#f0b429', green: '#63c77c', red: '#ff7a85', boxTop: '#41413e', boxLow: '#363634', nowTop: '#a55a40', nowLow: '#7d4230' }
-const LIGHT: typeof DARK = { ground: '#faf9f5', panel: '#f3f1ea', edge: '#d8d4c7', hair: '#e6e2d6', ink: '#1f1e1b', soft: '#5f5c52', faint: '#6f6b60', wire: '#a19d90', claude: '#c4603d', context: '#4f5bd5', search: '#1d8577', amber: '#94600a', green: '#1f7436', red: '#c02c39', boxTop: '#ffffff', boxLow: '#fdfcf9', nowTop: '#fbe6dc', nowLow: '#f6d6c7' }
+const DARK = { ground: '#262624', panel: '#2d2d2b', edge: '#4b4b48', hair: '#3b3b38', ink: '#f5f4ee', soft: '#b8b5a9', faint: '#8a877c', wire: '#77746a', claude: '#e08a6b', context: '#a9b1f7', search: '#63bcae', amber: '#f0b429', green: '#63c77c', red: '#ff7a85', boxTop: '#41413e', boxLow: '#363634', nowTop: '#a55a40', nowLow: '#7d4230', flash: '#ffffff' }
+const LIGHT: typeof DARK = { ground: '#faf9f5', panel: '#f3f1ea', edge: '#d8d4c7', hair: '#e6e2d6', ink: '#1f1e1b', soft: '#5f5c52', faint: '#6f6b60', wire: '#a19d90', claude: '#c4603d', context: '#4f5bd5', search: '#1d8577', amber: '#94600a', green: '#1f7436', red: '#c02c39', boxTop: '#ffffff', boxLow: '#fdfcf9', nowTop: '#fbe6dc', nowLow: '#f6d6c7', flash: '#e08a6b' }
 const vars = (tones: typeof DARK) => Object.entries(tones).map(([k, v]) => `--${k}:${v}`).join(';')
 const COLOURS = `svg{${vars(DARK)}}@media (prefers-color-scheme:light){svg{${vars(LIGHT)}}}`
 /** The picture's colour for the theme key a change is told in. */
@@ -147,8 +148,8 @@ function pointsOf({ from, to, path }: Line, placed: Places['placed'], boxes: Box
 /** The pixels of every file, top to bottom, for the lines to go around. */
 const boxesOf = (placed: Places['placed']): Box[] => [...placed.values()].map(boxOf).sort((a, b) => a.y - b.y)
 
-/** A line with round bends and, at the end that is imported, a head that points into its box. */
-function wire(line: Line, placed: Places['placed'], boxes: Box[], ink: string, width: number) {
+/** The way of a line, with round bends, and the head at the end that is imported, pointing into its box. */
+function wayOf(line: Line, placed: Places['placed'], boxes: Box[]) {
   const points = pointsOf(line, placed, boxes), [tx, ty] = points.at(-1)!, way = Math.sign(ty - points.at(-2)![1])
   points[points.length - 1] = [tx, ty - way * (HEAD - 1)]
   const toward = ([ax, ay]: Point, [bx, by]: Point, far: number): Point => {
@@ -161,8 +162,13 @@ function wire(line: Line, placed: Places['placed'], boxes: Box[], ink: string, w
     return `L${n1(inX)} ${n1(inY)}Q${n1(p[0])} ${n1(p[1])} ${n1(outX)} ${n1(outY)}`
   })
   const [x, y] = points[0]!, [ex, ey] = points.at(-1)!
-  return `<path d="M${n1(x)} ${n1(y)}${bends.join('')}L${n1(ex)} ${n1(ey)}" fill="none" stroke="var(--${ink})" stroke-width="${width}" stroke-linecap="round"${line.blind ? ' stroke-dasharray="5 4"' : ''}/>`
-    + `<path d="M${n1(tx - 4)} ${n1(ty - way * HEAD)}L${n1(tx)} ${n1(ty)}L${n1(tx + 4)} ${n1(ty - way * HEAD)}z" fill="var(--${ink})"/>`
+  return { d: `M${n1(x)} ${n1(y)}${bends.join('')}L${n1(ex)} ${n1(ey)}`, head: `M${n1(tx - 4)} ${n1(ty - way * HEAD)}L${n1(tx)} ${n1(ty)}L${n1(tx + 4)} ${n1(ty - way * HEAD)}z` }
+}
+
+function wire(line: Line, placed: Places['placed'], boxes: Box[], ink: string, width: number) {
+  const { d, head } = wayOf(line, placed, boxes)
+  return `<path d="${d}" fill="none" stroke="var(--${ink})" stroke-width="${width}" stroke-linecap="round"${line.blind ? ' stroke-dasharray="5 4"' : ''}/>`
+    + `<path d="${head}" fill="var(--${ink})"/>`
 }
 
 /** The change in the words the terminal's box has, each in its colour, and how wide they are. */
@@ -236,18 +242,40 @@ export function graphSource(picture: Picture, { graph, earlier }: View): string 
   return svg(picture, DEFS, frames.map(folder).join('') + wires.join('') + boxes.join('') + note)
 }
 
-/** What lies over the graph and changes without it: the halo of the selected file and its lines, lit. The lines run under the files, as in the graph. */
-export function overSource(picture: Picture, selected: string | null): string {
-  const p = selected === null ? undefined : picture.placed.get(selected)
-  if (!p) return svg(picture, '', '')
-  const { x, y, w, h, rx } = boxOf(p), inWay = boxesOf(picture.placed)
-  const lit = picture.lines.filter(l => l.from === selected || l.to === selected)
-  const mask = `<mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="${picture.width}" height="${picture.height}"><rect width="${picture.width}" height="${picture.height}" fill="#fff"/>${inWay.map(b => rect(b.x, b.y, b.w, b.h, b.rx, 'fill="#000"')).join('')}</mask>`
-  const glow = `<filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>`
-  return svg(picture, mask + glow,
-    `<g mask="url(#under)">${lit.map(l => wire(l, picture.placed, inWay, l.blind ? 'red' : 'claude', 2.4)).join('')}`
-    + rect(x - 5, y - 5, w + 10, h + 10, rx + 5, 'fill="none" stroke="var(--claude)" stroke-width="6" stroke-opacity=".55" filter="url(#soft)"') + '</g>'
-    + rect(x - 4, y - 4, w + 8, h + 8, rx + 4, 'fill="none" stroke="var(--claude)" stroke-width="2"'))
+// The most characters the app takes for one `Svg`.
+const MAX_SOURCE = 131_072
+
+/**
+ * What lies over the graph and changes without it: the halo of the selected file and its lines, lit, and what plays once. The lines run under the files, as in the graph.
+ * What plays gives way where the source would be too long: first the light along the lines, then the rest.
+ */
+export function overSource(picture: Picture, selected: string | null, playing: Playing = new Map()): string {
+  const { placed, lines, width, height } = picture, inWay = boxesOf(placed)
+  const p = selected === null ? undefined : placed.get(selected)
+  const touched = [...playing].flatMap(([path, age]) => {
+    const at = placed.get(path)
+    return at ? [{ box: boxOf(at), age, ways: lines.filter(l => l.from === path).map(l => wayOf(l, placed, inWay).d) }] : []
+  })
+  const source = (files: typeof touched, band: number | null) => {
+    const plays = motion(width, height, files, band)
+    let halo = '', lit = '', defs = ''
+    if (p) {
+      const { x, y, w, h, rx } = boxOf(p)
+      defs = `<filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>`
+      lit = lines.filter(l => l.from === selected || l.to === selected).map(l => wire(l, placed, inWay, l.blind ? 'red' : 'claude', 2.4)).join('')
+        + rect(x - 5, y - 5, w + 10, h + 10, rx + 5, 'fill="none" stroke="var(--claude)" stroke-width="6" stroke-opacity=".55" filter="url(#soft)"')
+      halo = rect(x - 4, y - 4, w + 8, h + 8, rx + 4, 'fill="none" stroke="var(--claude)" stroke-width="2"')
+    }
+    const beneath = lit + plays.under
+    if (beneath) defs = `<mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="#fff"/>${inWay.map(b => rect(b.x, b.y, b.w, b.h, b.rx, 'fill="#000"')).join('')}</mask>${defs}`
+    return svg(picture, defs + plays.defs, (beneath && `<g mask="url(#under)">${beneath}</g>`) + halo + plays.over)
+  }
+  const band = playing.get(BAND) ?? null
+  for (const files of [touched, touched.map(f => ({ ...f, ways: [] }))]) {
+    const out = source(files, band)
+    if (out.length <= MAX_SOURCE) return out
+  }
+  return source([], null)
 }
 
 /** NFR-A4: `12 files: 7 read, 1 ghost; 2 created; 3 blind spots.`, zero counts left out. An empty graph says what it shows. */
