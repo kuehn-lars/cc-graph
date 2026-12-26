@@ -14,10 +14,8 @@ import { TONE, changeParts, nowNode, solid } from './palette'
 import { placeTall, spotOf, type Frame, type Placed, type Places } from './place'
 import type { PictureTarget } from './pointerPicture'
 import { counts } from './summary'
-import { cols } from './width'
+import { COLUMN_PX, ROW_PX, cut, textWidth } from './width'
 
-/** A column and a row of the pane in the desktop app, in CSS pixels (measured there, F10). */
-export const COLUMN_PX = 8.8, ROW_PX = 20
 // The most pixels an `Svg` may be told to be wide or high.
 const MAX_PX = 4096
 export const MAX_COLUMNS = Math.floor(MAX_PX / COLUMN_PX), MAX_ROWS = Math.floor(MAX_PX / ROW_PX)
@@ -59,17 +57,6 @@ const VAR: Record<string, string> = { [TONE.edited.key]: 'amber', [TONE.created.
 const n1 = (v: number) => String(Math.round(v * 10) / 10)
 /** A text as it stands in markup: what XML reads as markup is escaped, and what it refuses altogether (most control characters, half a surrogate pair) is shown as "�". */
 const esc = (s: string) => s.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '�').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-// ponytail: the width of a text in the app's font by classes of letters, as nothing can measure it; too wide rather than too narrow.
-const textWidth = (s: string, size: number, isBold = false) =>
-  [...s].reduce((w, c) => w + (/[ilj.,:;'|!]/.test(c) ? 0.27 : /[frt()\-/ ]/.test(c) ? 0.36 : /[mwMW@]/.test(c) ? 0.86 : cols(c) > 1 ? 1.2 : /[A-Z≈+−]/.test(c) ? 0.67 : 0.56), 0) * size * (isBold ? 1.05 : 1)
-/** `s` in at most `room` pixels, its end cut off and closed by "…". */
-function cut(s: string, size: number, room: number, isBold = false) {
-  if (textWidth(s, size, isBold) <= room) return s
-  const chars = [...s]
-  while (chars.length > 1 && textWidth(`${chars.join('')}…`, size, isBold) > room) chars.pop()
-  return `${chars.join('')}…`
-}
 
 const text = (x: number, y: number, size: number, ink: string, words: string, more = '') => `<text x="${n1(x)}" y="${n1(y)}" font-size="${size}" fill="var(--${ink})"${more}>${words}</text>`
 const rect = (x: number, y: number, w: number, h: number, rx: number, more: string) => `<rect x="${n1(x)}" y="${n1(y)}" width="${n1(w)}" height="${n1(h)}" rx="${n1(rx)}" ${more}/>`

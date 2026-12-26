@@ -1,4 +1,4 @@
-// Pure: how many terminal columns a string takes.
+// Pure: how much room a string takes: in columns of the terminal, and in pixels of the desktop app's font.
 // ponytail: wide = CJK, Hangul, fullwidth forms, emoji blocks and what is drawn as an emoji, by itself (✅) or by the selector U+FE0F after it (⚠️), but for the letters of a flag, one column each; zero = combining marks and joiners. No full East Asian Width table; add one if a path shows a gap.
 const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦\u{1f300}-\u{1f64f}\u{1f900}-\u{1f9ff}\u{20000}-\u{3fffd}]|(?![\u{1f1e6}-\u{1f1ff}])\p{Emoji_Presentation}|[^]\ufe0f/u
 const ZERO = /[̀-ͯ​-‏︀-️\u20d0-\u20f0]/
@@ -16,9 +16,26 @@ export function tail(s: string, max: number) {
   return chars.slice(i).join('')
 }
 
+/** A column and a row of the pane in the desktop app, in CSS pixels (measured there, F10). */
+export const COLUMN_PX = 8.8, ROW_PX = 20
+
+// ponytail: the width of a text in the app's font by classes of letters, as nothing can measure it; too wide rather than too narrow.
+export const textWidth = (s: string, size: number, isBold = false) =>
+  [...s].reduce((w, c) => w + (/[ilj.,:;'|!]/.test(c) ? 0.27 : /[frt()\-/ ]/.test(c) ? 0.36 : /[mwMW@]/.test(c) ? 0.86 : cols(c) > 1 ? 1.2 : /[A-Z≈+−]/.test(c) ? 0.67 : 0.56), 0) * size * (isBold ? 1.05 : 1)
+
+/** `s` in at most `room` pixels, its end cut off and closed by "…". */
+export function cut(s: string, size: number, room: number, isBold = false) {
+  if (textWidth(s, size, isBold) <= room) return s
+  const chars = [...s]
+  while (chars.length > 1 && textWidth(`${chars.join('')}…`, size, isBold) > room) chars.pop()
+  return `${chars.join('')}…`
+}
+
 /** A run of a line in one colour (a theme key, `undefined` for the text colour), on `bg`, dimmed, bold or underlined. */
 export type Seg = { text: string; color?: string; bg?: string; dim?: boolean; bold?: boolean; underline?: boolean }
 export const dim = (text: string): Seg => ({ text, dim: true })
+/** The pixels a line takes in the app's own text size. */
+export const segWidth = (segs: Seg[], size = 14) => segs.reduce((w, s) => w + textWidth(s.text, size, s.bold), 0)
 export const segCols = (segs: Seg[]) => segs.reduce((w, s) => w + cols(s.text), 0)
 
 /** F09-R21: the segments of a line cut from its end to `columns` and closed by a dimmed "…"; a memory path may hold wide characters, so each counts its columns. */

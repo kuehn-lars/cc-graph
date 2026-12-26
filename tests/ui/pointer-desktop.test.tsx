@@ -1,7 +1,7 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { observe } from '../events/kit'
-import { cardCells, cardRows, graphOf, imports, layerDraws, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
+import { cardCells, cardRows, graphOf, imports, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
 
 // F10: the pointer layer over the two pictures of the desktop app. A layer counts in cells and a picture in pixels, so these tests read the pixels from the picture.
 
@@ -74,8 +74,10 @@ test('F10 the lines of the file under the pointer light up in the second picture
   expect(linesOf(lit.source)).toBe(1) // a.ts imports b.ts
   expect(lit.source).not.toContain('filter="url(#soft)"') // the halo is the selected file's alone
   await onto(pane, 'b.ts')
+  await pane.advance(60)
   expect(linesOf((await pictures(pane))[1].source)).toBe(2)
   await at(pane, 1, 1)
+  await pane.advance(60)
   expect((await pictures(pane))[1].source).toBe(plain.source)
   expect(set.slice(before)).toEqual([])
 })
@@ -158,6 +160,7 @@ test('F10 after a click that no move came before, the lines go out once the card
   await onto(pane, 'a.ts', 'down')
   await pane.key({ key: 'x' })
   await at(pane, 1, 1)
+  await pane.advance(60)
   expect((await pictures(pane))[1].source).toBe(plain.source)
 })
 
@@ -180,7 +183,12 @@ test('F10 at every width the frame and the label of each file, a tag too, stay i
     const [graph] = await pictures(pane)
     for (const [, x, y] of graph.source.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="1(?:1\.5|3)"/g)) {
       await at(pane, Number(x) + 2, Number(y) - 3)
-      await layerDraws(pane) // refuses what is outside the layer or not placed by whole cells
+      const { width, height } = (await pane.find({ type: 'Client' })).props, { children } = await pane.drawn({ in: 'pointer' })
+      expect(children.map((c: any) => c.props.key)).toEqual(['box', 'label'])
+      for (const { props: b } of children) {
+        for (const n of [b.left, b.top, b.width, b.height]) expect(Number.isInteger(n)).toBe(true)
+        expect(b.left >= 0 && b.top >= 0 && b.left + b.width <= width && b.top + b.height <= height).toBe(true)
+      }
     }
   }
 })

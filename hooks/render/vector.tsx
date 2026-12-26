@@ -26,7 +26,7 @@ export function renderPicture(table: Table, { view, picture, card, isAwake, hasP
   const notes = drawn.missing ? [...around.notes, `+${drawn.missing} more in the list`] : around.notes
   // A file the picture had no room for takes no click, except the selected one, which the second picture draws.
   const pointer: PicturePointerProps | null = hasPointer
-    ? { columns, rows, files: targetsOf(picture, graph).filter(t => drawn.shown.has(t.path) || t.path === selected), card: card && over ? { path: card.file.path, ...over.spot, isBrief: over.card.isBrief } : null }
+    ? { columns, rows, files: targetsOf(picture, graph).filter(t => drawn.shown.has(t.path) || t.path === selected), card: card && over ? { path: card.file.path, ...over.spot } : null }
     : null
   // Meter and now line in words: the app's font lines up no bar.
   return graphView(table, { ...around, notes, graph, hasBar: false }, [], (

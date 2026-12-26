@@ -1,6 +1,7 @@
 // The pointer layer (F10): a transparent `Client` over the graph. It runs on the drawing thread, without `$`: it lights up what is under the pointer by itself, and posts what it hears.
 import type { ClientPointerEvent, ClientSurface } from 'claude-code'
-import type { Post } from '../parse/post'
+import type { Act, Post } from '../parse/post'
+import { withAct } from './acts'
 import { boxIn, wiresOf, type Hover, type Ink, type Target } from './hover'
 import { isIn, labelRows, labelSpot } from './label'
 import { segLine } from './line'
@@ -10,8 +11,8 @@ import { segCols, type Seg } from './width'
 /** The size of the graph under the layer, the files in it, each with its cells, the card that floats over both with its file and whether it is cut before the state and the change, and what a hover draws, null where that is too much for the props. */
 export type PointerProps = { columns: number; rows: number; files: Target[]; card: (Target & { isBrief: boolean }) | null; hover: Hover | null }
 
-/** Where the pointer is, the file its left button went down on, whether it is still down, and whether the window had the focus then. */
-type Pointer = { at: [x: number, y: number] | null; pressed: string | null; isDown: boolean; hadFocus: boolean }
+/** Where the pointer is, the file its left button went down on, whether it is still down, whether the window had the focus then, and what the person did last. */
+type Pointer = { at: [x: number, y: number] | null; pressed: string | null; isDown: boolean; hadFocus: boolean; acts: Act[] }
 
 const GREYS = [TONE.subtle.rgb, TONE.inactive.rgb]
 
@@ -52,9 +53,13 @@ function runsOf(cells: Map<number, string>, columns: number): Run[] {
 export default function PointerLayer({ columns, rows, files, card, hover }: PointerProps, surface: ClientSurface<Pointer>) {
   const { Box, Text } = surface.elements, post = (what: Post) => surface.post(what)
   const hasFocus = surface.isWindowFocused
-  let pointer: Pointer = surface.state ?? { at: null, pressed: null, isDown: false, hadFocus: hasFocus }
+  let pointer: Pointer = surface.state ?? { at: null, pressed: null, isDown: false, hadFocus: hasFocus, acts: [] }
   if (pointer.hadFocus && !hasFocus) Object.assign(pointer, { at: null, hadFocus: false }) // a terminal doesn't tell that the pointer left it
   if (!pointer.isDown && pointer.pressed === card?.path) pointer.pressed = null // what the press asked for is there
+  const tell = (act: Act) => {
+    pointer.acts = withAct(pointer.acts, act, Date.now())
+    post({ acts: pointer.acts })
+  }
   const fileAt = ({ at }: Pointer) => (at && !(card && isIn(card, ...at)) ? files.findIndex(f => isIn(f, ...at)) : -1)
   const isPressed = (p: Pointer) => p.pressed !== null && files[fileAt(p)]?.path === p.pressed && (p.isDown || p.pressed !== card?.path)
 
@@ -69,11 +74,13 @@ export default function PointerLayer({ columns, rows, files, card, hover }: Poin
     // A pointer tells every cell it crosses, some terminals each part of one: only what changes the drawing asks for a new one. The rest is noted where the instance keeps it, for when the graph changes under a pointer at rest.
     if (isSame && surface.state) Object.assign(pointer, next)
     else surface.setState((pointer = next))
-    if (e.type === 'down' && e.button === 'left' && !(card && isIn(card, e.x, e.y))) post({ select: files[fileAt(next)]?.path ?? null }) // the terminal gives a click on the card to the card; elsewhere it may arrive here as well
+    if (e.type === 'down' && e.button === 'left' && !(card && isIn(card, e.x, e.y))) tell({ select: files[fileAt(next)]?.path ?? null }) // the terminal gives a click on the card to the card; elsewhere it may arrive here as well
   })
   // Listening is what gives the layer the keyboard on a click, also when the person was typing in the prompt.
   surface.onKey(({ key, ctrl, meta }) => {
-    if (!ctrl && !meta) post({ key })
+    if (ctrl || meta) return
+    if (!surface.state) surface.setState(pointer)
+    tell({ key })
   })
 
   const hit = fileAt(pointer), file = hit < 0 ? null : files[hit]

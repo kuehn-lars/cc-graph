@@ -23,7 +23,7 @@ import { writeAction } from './parse/fileWritten'
 import { mentionAction } from './parse/mention'
 import { listed, memoryNote, nestedSize } from './parse/memory'
 import { absolute, normalize, worktreeDir, worktreeOf } from './parse/path'
-import { postOf } from './parse/post'
+import { postOf, type Act } from './parse/post'
 import { searchAction } from './parse/search'
 import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
@@ -179,6 +179,14 @@ async function openInEditor($: Pick<CoreEngineInterface, 'process' | 'ui'>, file
   if (failure !== null) $.ui.toast(`Couldn't open the editor: ${failure}`)
 }
 
+/** The keys of the card of `file`. */
+const cardKeys = ($: StateDollar & Pick<CoreEngineInterface, 'prompt' | 'process' | 'model' | 'ui'>, file: FileNode): Key[] => [
+  { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
+  { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
+  { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
+  { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
+]
+
 // ADR 0004: slow work runs off the hook's return path. Hooks enqueue; one coalesced `$.clock.after` callback drains the queue, one job at a time, and a failing job is dropped, its reason in the debug log. F07 adds its jobs here.
 const QUEUE_DELAY_MS = 20
 const jobs: { run: () => Promise<void>; conversation: number }[] = []
@@ -267,6 +275,19 @@ function layerNow($: Pick<CoreEngineInterface, 'ui'>, now: PointerLayer | null) 
 }
 /** Notes who has the keyboard, the layer or the prompt. */
 const keysTo = ($: Pick<CoreEngineInterface, 'ui'>, hasKeys: boolean) => layerNow($, withKeys(pointer, hasKeys))
+
+// F10: when the last act was done that the mod has heard. A post brings those before it along, as one that another overtook is never delivered.
+let heard = 0
+/** One act after the other: a key right after a click acts on the file that was clicked. */
+const inTurn = oneAtATime()
+async function doAct($: StateDollar & Pick<CoreEngineInterface, 'ui'>, act: Act) {
+  const press = askedFor(pointer, act, (await read($, SELECTED)) ?? null, path => select($, path))
+  if (!press) return
+  keysTo($, true)
+  const done = press()
+  if ('select' in act) return done
+  done.catch((err: unknown) => debug($, 'a key of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
+}
 
 // F10: the layer has failed. The footer's note is what keeps it away until a reset empties the notes.
 const POINTER_OFF = 'Pointer selection is off'
@@ -747,14 +768,11 @@ export const register: Register = (on, options) => {
   on('ui.message', { requestId: PANE, element: POINTER }, async ($, e, next) => {
     const out = await next(e)
     const post = postOf(e.data)
-    if (post && 'hover' in post) layerNow($, withHover(pointer, post.hover)) // a pointer at rest doesn't have the keyboard
-    const act = askedFor(pointer, post, path => {
-      pointer = withHover(pointer, path) // a hover posted just before is lost to this post, so the pointer's file is told here
-      return select($, path)
-    })
-    if (act) {
-      keysTo($, true)
-      act().catch((err: unknown) => debug($, 'a post of the pointer layer failed', err)) // not awaited: the answer to `w` takes its time
+    if (post?.hover !== undefined) layerNow($, withHover(pointer, post.hover)) // a pointer at rest doesn't have the keyboard
+    for (const act of post?.acts ?? []) {
+      if (act.at !== undefined && act.at <= heard) continue
+      heard = act.at ?? heard
+      void inTurn(() => doAct($, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
     }
     return out
   }).catch(($, e, next) => next(e))
@@ -784,12 +802,7 @@ export const register: Register = (on, options) => {
     const file = selected === null ? undefined : view.graph.files[selected]
     const card: Facts | null = file ? {
       graph: view.graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
-      keys: [
-        { key: 'card-m', hotkey: 'm', label: 'Mention', press: () => mention($, file.path) },
-        { key: 'card-w', hotkey: 'w', label: 'Ask why (1 model call)', press: () => askWhy($, file) },
-        { key: 'card-o', hotkey: 'o', label: 'Open', press: () => openInEditor($, file) },
-        { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
-      ],
+      keys: cardKeys($, file),
     } : null
     // F08-R10: the renderer follows the table (Raster on terminal: F09, else Svg: F10, else the list), then `view`.
     const vector = e.surface !== 'terminal' && 'Svg' in table ? table : null
@@ -816,7 +829,10 @@ export const register: Register = (on, options) => {
     const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
     if (!picture || view.earlier) playing.clear() // F10: what nobody saw as it happened is not played later
     const under = scene?.boxes ?? picture?.placed
-    pointer = under && hasPointer ? layerAfter(pointer, { files: new Set(under.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
+    pointer = under && hasPointer ? layerAfter(pointer, {
+      files: new Set(under.keys()), presses: new Map(viewKeys.map(k => [k.hotkey, k.press])), tellsKeys: isGrid,
+      cardPress: (path, key) => { const file = view.graph.files[path]; return file && cardKeys($, file).find(k => k.hotkey === key)?.press },
+    }, isFocused) : null
     const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     return (
