@@ -281,8 +281,8 @@ function layersNow($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<Render
   }
   if (isNew) $.ui.invalidate('ui.render')
 }
-/** The keyboard is with the prompt, on every surface. */
-const keysToPrompt = ($: Pick<CoreEngineInterface, 'ui'>) => layersNow($, layers.keys(), layer => withKeys(layer, false))
+/** The keyboard is with the prompt on these surfaces. */
+const keysToPrompt = ($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<RenderSurface>) => layersNow($, surfaces, layer => withKeys(layer, false))
 
 // F10: where the card over the pictures stood in the last render on each surface.
 const cards = new Map<RenderSurface, Opened>()
@@ -770,12 +770,12 @@ export const register: Register = (on, options) => {
   // A prompt may start its turn much later, and one of another origin was no key pressed here.
   on('prompt.submit', { origin: { kind: 'composer' } }, async ($, e, next) => {
     const out = next(e)
-    keysToPrompt($)
+    keysToPrompt($, layers.keys())
     return out
   }).catch(($, e, next) => next(e))
   on('ui.press', { requestId: PANE }, async ($, e, next) => {
     const out = next(e)
-    keysToPrompt($)
+    keysToPrompt($, [e.surface])
     return out
   }).catch(($, e, next) => next(e))
 

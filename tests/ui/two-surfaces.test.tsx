@@ -1,7 +1,7 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { observe } from '../events/kit'
-import { cardCells, graphOf, imports, mount, node, seedState, start, ui, writes } from './kit'
+import { cardCells, graphOf, imports, mount, mountFullscreen, node, seedState, start, textRows, ui, writes } from './kit'
 
 // F10: the same pane drawn on two surfaces at once, as with the desktop app beside a terminal. Neither takes anything from the other.
 
@@ -78,4 +78,19 @@ test('F09-R27 the light runs over the terminal\'s graph while the pane is drawn 
   await $.tool.call(read.input)
   await clock.advance(1000)
   expect(frames.length).toBeGreaterThan(5)
+})
+
+test('F10 a button pressed on desktop takes the keyboard from no layer in the terminal, and one pressed there does', async ($, on) => {
+  mock.clock(on)
+  ui(on, { isPlaced: true }, ['desktop', 'terminal'], null)
+  seedState(on, { graph: GRAPH })
+  await start($)
+  const terminal = await mountFullscreen($, 72, 34, false), desktop = await mount($, 'desktop', 89, 34)
+  const hint = async () => textRows(await terminal.find({ key: 'where' })).at(-1)
+  await at(terminal, 'src/a.ts', 'down')
+  expect(await hint()).toBe('esc for the prompt')
+  await desktop.press({ key: 'view-graph' })
+  expect(await hint()).toBe('esc for the prompt')
+  await terminal.press({ key: 'view-graph' })
+  expect(await hint()).toBe('ctrl+x tab for the keys')
 })
