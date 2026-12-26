@@ -1,9 +1,14 @@
+import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
-import { cardCells, cardRows, graphOf, imports, layerDraws, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
+import { observe } from '../events/kit'
+import { cardCells, cardRows, graphOf, imports, layerDraws, mount, node, paneProps, seedState, start, textRows, ui, writes } from './kit'
 
 // F10: the pointer layer over the two pictures of the desktop app. A layer counts in cells and a picture in pixels, so these tests read the pixels from the picture.
 
 const GRAPH = graphOf([node('src/a.ts', 3, { change: 'edited', added: 2 }), node('src/b.ts', 2), node('lib/c.ts', 1)], [imports('src/a.ts', 'src/b.ts'), imports('src/b.ts', 'lib/c.ts')])
+
+/** The recorded Read of `src/auth/login.ts`, which imports two files, in the first turn of the reference session. */
+const [, login] = reference.events.filter(c => c.event === 'tool.call' && c.process === 1 && c.input?.tool === 'Read') as any[]
 
 const pictures = async (pane: any): Promise<any[]> => (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props)
 
@@ -189,4 +194,21 @@ test('F10-AC5 a file the picture had to leave out takes no click', async ($, on)
   const shapes = [...graph.source.matchAll(/<rect [^>]*rx="(?:9|10)"/g)].length
   expect(shapes).toBeLessThan(files.length)
   expect(props.files.length).toBe(shapes)
+})
+
+test('F10-AC14 a hover draws the second picture again, which goes on with what plays and lights the lines beside it', async ($, on) => {
+  const clock = mock.clock(on)
+  ui(on, { isPlaced: true }, ['desktop'], null)
+  on('tool.call', () => login!.result)
+  observe(on)
+  on('process.run', (_$: any, e: any) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rev-parse' ? '/w\n' : '', stderr: '' } }) as any)
+  await start($)
+  const pane = await mount($, 'desktop', 89, 40)
+  await $.tool.call(login!.input)
+  await clock.advance(100) // the layout pass
+  const playedFor = async () => -Number(/class="flash"[^>]*animation-delay:(-?\d+)ms/.exec((await pictures(pane))[1].source)?.[1])
+  await clock.advance(200)
+  await onto(pane, 'password.ts')
+  expect(await playedFor()).toBe(300) // as long ago as the Read, so nothing starts over
+  expect(linesOf((await pictures(pane))[1].source)).toBe(1) // login.ts imports it
 })
