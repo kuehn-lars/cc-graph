@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { Graph } from '../../types'
-import { CARD_KEYS, TALL, cardCells, cardKeys, cardRows, firstTurn, graphOf, height, mount, mountFullscreen, node, pickInList, rowsAbove, seedState, shown, start, targets, textRows, ui, wheel, writes } from './kit'
+import { CARD_KEYS, TALL, cardCells, cardKeys, cardRows, firstTurn, graphOf, height, imports, mount, mountFullscreen, node, pickInList, rowsAbove, rowsBelow, seedState, shown, start, targets, textRows, ui, wheel, writes } from './kit'
 
 // F17: the graph and the card in a pane that has only a few rows for them.
 
@@ -151,6 +151,34 @@ for (const rows of [6, 7, 11])
       expect(await cardRows(pane)).toBeNull()
       expect((await shown(pane)).says).toBe(says)
     })
+
+test('F17 with 6 visible rows the last one counts what a card has pushed out of view, also past an end of the graph and in a graph that fits', { timeoutMs: 60_000 }, async ($, on) => {
+  const { pane, values } = await open($, on, TALL, { columns: 96 }), seen = new Set<string>()
+  // The graph with the box of a file in its last folder, then in its first one.
+  const [low, lower] = ['h', 'i'].map(n => `lib/${n.repeat(50)}.ts`) as [string, string] // too wide for one line, so that the folder is a row higher than the box beside it
+  const libs = ['lib/g.ts', low, lower].map(path => node(path, 1, { state: 'ghost', tokens: null, seen: '' })), chain = Array.from({ length: 5 }, (_, i) => `d${i}/f${i}.ts`)
+  const links = [...chain.slice(1).map((path, i) => imports(chain[i]!, path)), imports('lib/g.ts', low), imports('lib/g.ts', lower)]
+  const files = [node('src/a.ts', 9), ...libs, ...chain.map(path => node(path, 2))]
+  for (const [where, graph] of [
+    ['at the end', graphOf(files, [...links, ...['src/a.ts', 'lib/g.ts'].map(to => imports(chain[4]!, to))])], ['at the top', graphOf(files, [...links, ...['src/a.ts', 'lib/g.ts'].map(from => imports(from, chain[0]!))])], ['alone', ALONE],
+  ] as const) {
+    values.graph = graph
+    for (let first = 0; first < 40; first++) {
+      await pane.key({ key: 'x' })
+      await pane.redraw()
+      await wheel($, -300)
+      await wheel($, first)
+      const file = (await targets(pane)).find(f => f.path === 'src/a.ts'), above = await rowsAbove(pane), below = await rowsBelow(pane)
+      if (!file || file.rows < 3) continue
+      await click(pane, file)
+      const by = file.top - (await targets(pane)).find(f => f.path === 'src/a.ts')!.top // how far the card moved the graph up
+      if (!by) continue
+      expect([where, first, by, await rowsAbove(pane), await rowsBelow(pane)]).toEqual([where, first, by, Math.max(above + by, 0), Math.max(below - by, 0)])
+      seen.add(above + by < 0 || below - by < 0 ? `${where}, past it` : where)
+    }
+  }
+  expect([...seen]).toEqual(expect.arrayContaining(['at the end, past it', 'at the top', 'alone, past it']))
+})
 
 test('F17 a file picked in the list has its card beside its box in 6 rows, and stays where it is when the card is closed', async ($, on) => {
   const { pane } = await open($, on, TALL, { columns: 96 })

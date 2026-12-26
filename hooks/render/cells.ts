@@ -151,7 +151,7 @@ export function paint(view: View, canvas: Canvas, { selected, first }: Chosen): 
 
 /** F17: the rows of a painted graph that are in view; what is past an end of it, where a card has moved it that far, is empty. A box at the edge keeps the part that is in view. */
 function inView({ cells: all, columns, boxes, flow, lines, wires: seen, stand }: Scene): Scene {
-  const { rows, first, maxFirst } = stand, from = first * columns, to = from + rows * columns, shown: Scene['boxes'] = new Map(), above = new Set<string>()
+  const { rows, first } = stand, from = first * columns, to = from + rows * columns, shown: Scene['boxes'] = new Map(), above = new Set<string>()
   const cells = blank(rows * columns), wires = new Uint16Array(rows * columns).fill(32), start = Math.max(from, 0)
   cells.set(all.subarray(start * 3, to * 3), (start - from) * 3)
   wires.set(seen.subarray(start, to), start - from)
@@ -161,7 +161,7 @@ function inView({ cells: all, columns, boxes, flow, lines, wires: seen, stand }:
     if (end > top) shown.set(path, { left, top, columns: wide, rows: end - top, name: name && row >= 0 && row < end - top ? { ...name, row } : null, ground })
   }
   return {
-    cells, columns, boxes: shown, above, wires, note: to - from, stand: { ...stand, first: Math.min(Math.max(first, 0), maxFirst) },
+    cells, columns, boxes: shown, above, wires, note: to - from, stand,
     flow: new Map([...flow].flatMap(([i, t]) => (i >= from && i < to ? [[i - from, t] as const] : []))),
     lines: lines.filter(l => shown.has(l.from) || shown.has(l.to)).map(l => ({ ...l, path: l.path.map(([x, y]) => [x, y - first] as Corner) })), // no other is ever lit
   }
@@ -169,8 +169,8 @@ function inView({ cells: all, columns, boxes, flow, lines, wires: seen, stand }:
 
 /** Closes the last row with what is not on the raster: `missing`, the files without a place, which the list has (NFR-A3), and the rows above and below (F17). In a narrow pane the rows alone. No line is seen under it. */
 function withNote(scene: Scene, missing: number): Scene {
-  const { cells, columns, wires, flow, stand: { first, maxFirst } } = scene, below = maxFirst - first
-  const rows = [...(first ? [`↑ ${below ? first : plural(first, 'row')}`] : []), ...(below ? [`↓ ${plural(below, 'row')}`] : [])]
+  const { cells, columns, wires, flow, stand } = scene, above = Math.max(stand.first, 0), below = Math.max(stand.maxFirst - stand.first, 0)
+  const rows = [...(above ? [`↑ ${below ? above : plural(above, 'row')}`] : []), ...(below ? [`↓ ${plural(below, 'row')}`] : [])]
   const parts = [...(missing ? [`+${missing} more in the list`] : []), ...(rows.length ? [rows.join(' · ')] : [])]
   const text = [parts, parts.slice(-1)].map(p => ` ${p.join(' · ')} `).find(t => t.length <= columns)
   if (!parts.length || !text) return scene

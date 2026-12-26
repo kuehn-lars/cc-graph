@@ -232,6 +232,9 @@ export const targets = async (pane: any): Promise<Target[]> => (await pane.find(
 /** How many rows of the graph are above the ones that are on the screen, as the last of them says. */
 export const rowsAbove = async (pane: any) => Number(/↑ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
 
+/** And how many are below them. */
+export const rowsBelow = async (pane: any) => Number(/↓ (\d+)/.exec((await shown(pane)).says)?.[1] ?? 0)
+
 /** Of the files called `names`, those whose tag, or box from its upper side to its lower one, is in the first `rows` rows of the graph that are on the screen; all of them unless told otherwise. */
 export async function whole(pane: any, names: string[], rows = Infinity) {
   const { cells, columns } = await shown(pane)
