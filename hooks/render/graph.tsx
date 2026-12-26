@@ -4,6 +4,7 @@ import type { Fill, Graph, MemoryNote } from '../../types'
 import { fileName } from '../layout/seed'
 import { cardOver, renderCard, type Facts, type Spot } from './card'
 import { encode, type Scene } from './cells'
+import { hoverOf, type Target } from './hover'
 import { KEY_GAP, buttons, keyRows, type Key } from './keys'
 import { legendLines } from './legend'
 import { pathSegs, segLine } from './line'
@@ -85,6 +86,16 @@ const spotOf = (cells: number[], width: number): Spot => {
   return { left, top, columns: (last % width) - left + 1, rows: Math.floor(last / width) - top + 1 }
 }
 
+/** What the pointer layer is handed. Where it would be too much, the import lines are the first to go and then the rest of the hover, so that a click still opens a card; null where the paths alone are too much. */
+function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[], card: Target | null): PointerProps | null {
+  const hover = hoverOf(graph, scene, files)
+  for (const kept of [hover, { ...hover, lines: [] }, null]) {
+    const props = { columns: scene.columns, rows, files, card, hover: kept }
+    if (JSON.stringify(props).length <= MAX_PROPS) return props
+  }
+  return null
+}
+
 type Drawn = { graph: Graph; scene: Scene; memory: MemoryNote[]; fill: Fill | null; notes: string[]; columns: number; margin: number; room: Room; selected: string | null; picks: Key[]; card: Facts | null; showBlind: boolean; isAwake: boolean; hasPointer: boolean }
 
 /** `scene` is what the raster shows. `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
@@ -93,13 +104,13 @@ export function renderGraph(table: Table, { graph, scene, memory, fill, notes, c
   const files = [...scene.boxes].map(([path, cells]) => ({ path, ...spotOf(cells, width) }))
   const box = card && files.find(f => f.path === card.file.path)
   const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns: width, rows: room.rows, margin })
-  const pointer: PointerProps = { files, card: over && over.spot }
+  const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot })
   return (
     <Box flexDirection="column">
       <Box key="above" paddingX={margin}>{segLine(table, 'meter', meterSegs(graph, fill, showBlind), columns)}</Box>
       <Box key="stage" flexDirection="column">
         <Raster key="graph" columns={width} rows={room.rows} cells={encode(scene.cells)} />
-        {hasPointer && JSON.stringify(pointer).length <= MAX_PROPS && (
+        {pointer && (
           <Box key="pointer-box" position="absolute" left={0} top={0} width={width} height={room.rows}>
             <Client key={POINTER} module="./pointer.tsx" width={width} height={room.rows} props={pointer} />
           </Box>

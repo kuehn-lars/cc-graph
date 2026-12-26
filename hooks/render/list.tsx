@@ -24,7 +24,7 @@ const GAP = 2
 export const byNewest = (graph: Graph) => Object.values(graph.files).sort((a, b) => b.touched - a.touched)
 
 type Changed = Pick<FileNode, 'change' | 'added' | 'removed'>
-/** The change of a file in words, the same in the list and on the card: `edited +3 −1`. */
+/** The change of a file in words, the same in the list, on the card and on the label: `edited +3 −1`. */
 export const badge = (n: Changed) =>
   n.change === 'edited' ? (n.added || n.removed ? `edited +${n.added} −${n.removed}` : 'edited') : n.change === 'created' ? (n.added ? `created +${n.added}` : 'created') : n.change && CHANGE_WORD[n.change]
 

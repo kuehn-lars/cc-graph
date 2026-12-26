@@ -29,6 +29,9 @@ export function mix(a: number, b: number, part: number) {
   return channel(16) | channel(8) | channel(0)
 }
 
+/** A ground in its own hue, brighter: the box under the pointer (F10). */
+export const brighter = (c: number) => [16, 8, 0].reduce((out, s) => out | (Math.min(255, Math.round(((c >> s) & 255) * 1.4)) << s), 0)
+
 /** F09-R24: the name of a file that is in context: bright on the fill of its box, in a light terminal as in a dark one. */
 export const NAME = 0xffffff
 

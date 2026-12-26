@@ -21,7 +21,7 @@ read path (inside ui.render, reads only)                         render (pure): 
 
 A press of `m` on the card puts the selected path into the prompt (`$.prompt.fill`). A press of `w` asks the model one question (`$.model.fork`), the only call that leaves the machine (NFR-S6). A press of `o` starts the person's editor command (`$.process.run`, NFR-S4).
 
-In the fullscreen terminal the pointer layer, a transparent `Client`, lies between the graph and the card. It runs on the drawing thread without `$` and posts what it hears: the file that was clicked, or a key. `ui.message` checks each post against what the last render drew, because code sent it, and then runs the same press as the pane's button. So a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
+In the fullscreen terminal the pointer layer, a transparent `Client`, lies between the graph and the card. It runs on the drawing thread without `$`. It draws the hover itself, from an excerpt of the painted graph that its props hold, so no state is written and the pane isn't drawn again. It posts what it hears: the file that was clicked, or a key. `ui.message` checks each post against what the last render drew, because code sent it, and then runs the same press as the pane's button. So a `w` posted by the layer is an "Ask why" press too. If the layer fails, `ui.fault` leaves it out for the rest of the conversation.
 
 Nothing else is reached: no network, no file reads or writes, no persistent store (NFR-S1).
 
@@ -31,7 +31,8 @@ Nothing else is reached: no network, no file reads or writes, no persistent stor
 - Hooks run in every session that loads the plugin, but only the terminal and the desktop app's Code tab show what a mod draws.
 - `Raster` and `Image` exist only in the terminal; `Svg` on the desktop, VS Code and mobile; `Client` in the terminal and on the desktop. A `Client` module can't draw any of the other three, and neither `Raster` nor `Svg` takes clicks.
 - A `Client` that listens for keys gets the keyboard on a click, also from the prompt. The pane's `isFocused` is false then, and nothing reports that Escape gave the keyboard back. A click on a `Button` gives it to the prompt, and so does a drawing without the `Client`.
-- In the terminal a click on what is drawn over a `Client` doesn't reach the `Client`.
+- In the terminal a click on what is drawn over a `Client` doesn't reach the `Client`, and the pointer that moves onto it leaves the `Client`. A pointer that leaves the window is reported by nobody.
+- A `Client` whose props or whose drawing take more than 100,000 characters is refused or removed, and so is one that sets its state on each draw.
 - When a `Client` fails, Claude Code itself adds a line with the reason to the transcript, before the mod hears of it.
 - A `Button` hotkey is one digit or one lowercase letter.
 - A pane opened by the person's own command is placed at any width. One a mod opens unasked needs 144 columns.

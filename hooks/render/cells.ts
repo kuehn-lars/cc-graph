@@ -1,6 +1,6 @@
 // Pure: the cells of the graph, a `Raster` of boxes joined by box-drawing lines (F09-R23..R27), the light that runs over them, and their packed form.
 import type { FileNode, Layout } from '../../types'
-import { HIDDEN, cellsOf } from '../layout/route'
+import { HIDDEN, cellsOf, type Line } from '../layout/route'
 import { fileName } from '../layout/seed'
 import type { View } from '../model/timeline'
 import { CHANGE_TONE, DEFAULT, FILL, NAME, STATE_TONE, TONE, mix, solid } from './palette'
@@ -16,8 +16,11 @@ const DASH: Record<string, string> = { '│': '╎', '─': '╌' } // F09-R26: 
 const ARROW = { [DOWN]: '▼', [UP]: '▲' } as Record<number, string> // by the way it points: into a box's top side, or into its bottom side for a link that closes a cycle
 const BOTH = '⇅' // two files that import each other, a single row apart
 
-/** What the light needs to know of a frame: the cells of each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports. */
-export type Scene = { cells: Cells; columns: number; boxes: Map<string, number[]>; flow: Map<number, number> }
+/**
+ * The painted graph and what lights it up: the cells of each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports.
+ * `lines` and `wires`, 1 for a cell where a line can be seen, are for the hover.
+ */
+export type Scene = { cells: Cells; columns: number; boxes: Map<string, number[]>; flow: Map<number, number>; lines: Line[]; wires: Uint8Array }
 /** F09-R27: `touch`: the boxes of `paths` flash and light runs down the lines of the focus. `open`: a band of light crosses the graph once. `step` counts from 0; past the last one the frame is plain. */
 export type Pulse = { kind: 'touch' | 'open'; paths: string[]; step: number }
 export const PULSE_STEPS = { touch: 10, open: 14 }
@@ -44,7 +47,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
   cells.set([32, DEFAULT, DEFAULT]) // a space on the terminal's own colours, copied over the rest in doubling runs
   for (let n = 3; n < cells.length; n *= 2) cells.copyWithin(n, 0, Math.min(n, cells.length - n))
   const set = (i: number, c: string, fg: number, bg = DEFAULT) => { cells[i * 3] = c.codePointAt(0)!; cells[i * 3 + 1] = fg; cells[i * 3 + 2] = bg }
-  const scene: Scene = { cells, columns, boxes: new Map(), flow: new Map() }
+  const scene: Scene = { cells, columns, boxes: new Map(), flow: new Map(), lines: [], wires: new Uint8Array(columns * rows) }, { wires } = scene
   const files = Object.values(view.graph.files)
   if (!files.length) {
     const words = view.earlier ? NO_FILES : WELCOME, top = Math.max(0, (rows - words.length) >> 1)
@@ -53,6 +56,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
     return scene
   }
   const { placed, frames, lines, taken, focus } = place(view, layout, columns, rows, selected)
+  scene.lines = lines
 
   // F09-R30: the frames under the lines.
   const frame = new Uint8Array(columns * rows) // the directions of each frame cell, joined into the lines that cross it
@@ -90,6 +94,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
   for (const i of joined) {
     const line = LINE[(joins[i]! | frame[i]!) - 1]!
     set(i, unseen[i] ? DASH[line] ?? line : line, wire(i))
+    if (taken[i]! < HIDDEN) wires[i] = 1
   }
   // The title over all of it, after `╭─`: the folder itself bright, those above it dimmed.
   for (const { g, left, top } of frames) {
@@ -128,7 +133,10 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
     if (importer.boxed && !solid(importer.node.state) && String.fromCodePoint(cells[out * 3]!) !== '━') set(out, LINE[(LEFT | RIGHT | ahead) - 1]!, cells[out * 3 + 1]!) // the size bar stays whole
     const last = [into - onward, into - 2 * onward].find(c => joins[c] && taken[c]! < HIDDEN), via = last === undefined ? 0 : joins[last]! & ~ahead
     if (last !== undefined && (via === back || via === LEFT || via === RIGHT)) set(last, cells[last * 3] === ARROW[back]!.codePointAt(0) ? BOTH : ARROW[ahead]!, wire(last)) // straight on, or round one corner: the line ends here
-    else if (placed.get(to)!.boxed) set(into, ARROW[ahead]!, wire(into - onward))
+    else if (placed.get(to)!.boxed) {
+      set(into, ARROW[ahead]!, wire(into - onward))
+      wires[into] = 1
+    }
   }
   // NFR-A3: files without a place are in the list, and the last row says so.
   const missing = files.length - placed.size, note = ` +${missing} more in the list `

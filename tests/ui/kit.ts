@@ -145,6 +145,40 @@ export function boxOf(cells: Decoded[], columns: number, name: string) {
   }
 }
 
+/** A cell the pointer layer draws; `char` is a space where it draws only the ground. */
+type LayerCell = { char: string; color?: string; bg?: string; bold: boolean; underline: boolean }
+
+/**
+ * What the pointer layer draws over the graph: its cells by `x,y`, the last one drawn where two are, so that a cell not in it shows the graph; and of its label the rows of text and where it lies, null without one.
+ * Refuses a Box that isn't placed by whole cells, one or a text outside the layer, and a text wider or longer than its Box.
+ */
+export async function layerDraws(pane: any) {
+  const { width, height } = (await pane.find({ type: 'Client' })).props, cells = new Map<string, LayerCell>()
+  let label: string[] | null = null, spot: { left: number; top: number; right: number; bottom: number } | null = null
+  for (const box of (await pane.drawn({ in: 'pointer' })).children ?? []) {
+    const { left, top, width: w, height: h, backgroundColor: ground } = box.props
+    for (const n of [left, top, w, h]) if (!Number.isInteger(n)) throw new Error(`not placed by whole cells: ${JSON.stringify(box.props)}`)
+    if (left < 0 || top < 0 || left + w > width || top + h > height) throw new Error(`outside ${width} × ${height}: ${JSON.stringify(box.props)}`)
+    const rows: LayerCell[][] = Array.from({ length: h }, () => [])
+    const write = (el: any, style: any, y: number): number => {
+      if (typeof el !== 'string') return el.children.reduce((at: number, c: any) => write(c, { ...style, ...el.props }, at), y)
+      for (const char of el) {
+        if (char === '\n') { y++; continue }
+        if (y >= h || rows[y]!.length + cols(char) > w) throw new Error(`${JSON.stringify(el)} is too long for ${JSON.stringify(box.props)}`)
+        const cell = { char, color: style.color, bg: style.backgroundColor ?? ground, bold: !!style.bold, underline: !!style.underline }
+        rows[y]!.push(cell, ...(cols(char) > 1 ? [{ ...cell, char: '' }] : []))
+      }
+      return y
+    }
+    box.children.reduce((y: number, line: any) => write(line, {}, y) + 1, 0)
+    const blank = { char: ' ', bg: ground, bold: false, underline: false }
+    const drawn = rows.map(r => [...r, ...(ground ? Array(w - r.length).fill(blank) : [])] as LayerCell[])
+    drawn.forEach((r, y) => r.forEach((c, x) => cells.set(`${left + x},${top + y}`, c)))
+    if (box.props.key === 'label') { label = drawn.map(r => r.map(c => c.char).join('')); spot = { left, top, right: left + w - 1, bottom: top + h - 1 } }
+  }
+  return { cells, size: cells.size, label, spot }
+}
+
 /** The rows of text drawn in `el`, top to bottom: every Text that is in no other. */
 export function textRows(el: any): string[] {
   if (!el || typeof el === 'string') return []
