@@ -6,7 +6,7 @@ import { STATE_WORD } from './legend'
 import { count } from './meter'
 import { TONE, changeParts, solid } from './palette'
 import type { Placed } from './place'
-import { esc, rect, text, type Ink } from './svg'
+import { esc, rect, text, type InkName } from './svg'
 import { COLUMN_PX, ROW_PX, cut, textWidth } from './width'
 
 const INSET = 4 // between a box and the cells it has, on every side, for room between it and what is around it
@@ -22,7 +22,7 @@ export function shapeOf({ left, top, w, h, boxed }: Placed): Shape {
 }
 
 /** The picture's colour for the theme key a change is told in. */
-const VAR: Record<string, Ink> = { [TONE.edited.key]: 'amber', [TONE.created.key]: 'green', [TONE.blind.key]: 'red', [TONE.inactive.key]: 'soft', [TONE.text.key]: 'soft', [TONE.claude.key]: 'claude' }
+const VAR: Record<string, InkName> = { [TONE.edited.key]: 'amber', [TONE.created.key]: 'green', [TONE.blind.key]: 'red', [TONE.inactive.key]: 'soft', [TONE.text.key]: 'soft', [TONE.claude.key]: 'claude' }
 
 /** The change in the words the terminal's box has, each in its colour, and how wide they are. */
 function change(n: FileNode, size: number) {
@@ -42,7 +42,7 @@ export function boxColumns(n: FileNode): { name: number; both: number } {
 }
 
 /** The sign of a state, told by its shape and not by its colour (NFR-A1), around `x, y`; `ink` in place of its colour. */
-function sign(state: NodeState, x: number, y: number, ink?: Ink) {
+function sign(state: NodeState, x: number, y: number, ink?: InkName) {
   const at = `cx="${n1(x)}" cy="${n1(y)}"`, context = `var(--${ink ?? 'context'})`
   switch (state) {
     case 'read': return `<circle ${at} r="5" fill="${context}"/>`
@@ -92,6 +92,6 @@ function box(n: FileNode, { x, y, w, h, rx }: Shape, isLow: boolean, { now, nowW
   return out.join('')
 }
 
-const fade = (id: string, top: Ink, low: Ink) => `<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="var(--${top})"/><stop offset="1" stop-color="var(--${low})"/></linearGradient>`
+const fade = (id: string, top: InkName, low: InkName) => `<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="var(--${top})"/><stop offset="1" stop-color="var(--${low})"/></linearGradient>`
 /** What the markup of a file refers to. */
 export const BOX_DEFS = `<style>.track,.size{fill:none;stroke-width:3;stroke-linecap:round}.track{stroke:var(--ink);stroke-opacity:.09}</style><radialGradient id="shade"><stop stop-color="var(--shade)" stop-opacity=".5"/><stop offset=".5" stop-color="var(--shade)" stop-opacity=".22"/><stop offset="1" stop-color="var(--shade)" stop-opacity="0"/></radialGradient>${fade('box', 'boxTop', 'boxLow')}${fade('rim', 'rimTop', 'rimLow')}${fade('now', 'nowTop', 'nowLow')}`

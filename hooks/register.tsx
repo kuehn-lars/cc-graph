@@ -4,7 +4,7 @@ import { layout, reshaped } from './layout'
 import { emptyGraph, reduce, type Action, type FileAction } from './model'
 import type { Commanded } from './model/commanded'
 import { together } from './model/batch'
-import { evict } from './model/evict'
+import { capOf, evict } from './model/evict'
 import { asked, noted, relinked, targetOf, type ImportTarget, type Linked } from './model/imports'
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
@@ -29,8 +29,9 @@ import { shellReads } from './parse/shellReads'
 import { moves, namedPaths, removals, stashes, writes } from './parse/shell'
 import { linesOf, nameStatusOf, outsideChanges, shellChanges, statusOf, type ShellChange } from './parse/status'
 import { cardOf, renderCard, type Facts } from './render/card'
-import { MAX_ROWS, PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
-import { besideCard, bringing, within, type Placed, type Placings } from './render/place'
+import { PULSE_STEPS, encode, light, paint, type Pulse } from './render/cells'
+import type { Placings } from './render/place'
+import { clickedRow, pageOf, pickedRow, scrolledRow, type Stand } from './render/scroll'
 import { BAND, play, stillPlaying } from './render/motion'
 import { POINTER, graphColumns, graphRoom, renderGraph } from './render/graph'
 import { withDrawable } from './render/drawable'
@@ -39,7 +40,7 @@ import type { Key } from './render/keys'
 import { renderList } from './render/list'
 import { pictureOf, type Pictures } from './render/picture'
 import { appCardOf, renderAppCard, type Opened } from './render/appCard'
-import { MIN_ROWS, PICTURE_ROWS, POINTER_OFF, shownOn } from './render/shown'
+import { POINTER_OFF, shownOn } from './render/shown'
 import { summarize } from './render/summary'
 import { renderToolbar, toolbarRows } from './render/toolbar'
 import { renderPicture } from './render/vector'
@@ -128,22 +129,15 @@ const stepTurn = ($: StateDollar, to: typeof back) => {
   })
 }
 
-/** F17: a graph as a render drew it in the terminal: on how many rows, the first one in view, the most that can be, where each file is, and the one whose card was open. */
-type Scrolled = { rows: number; first: number; last: number; placed: Map<string, Placed>; selected: string | null }
-/** Where such a graph is by now, if `first` was written since, so that of two moves at once neither is lost. */
-const nowAt = (first: number | null | undefined, { rows, first: before, last, placed, selected }: Scrolled) => within(besideCard(within(first ?? before, last), placed.get(selected ?? ''), rows), last)
-/** F17: moves the graph drawn as `at` by `by`, as far as it goes, and on past the places where the card has no room beside its file. */
-const scroll = ($: StateDollar, by: number, at: Scrolled) => {
+/** F17: moves the graph drawn as `at` by `by` rows. */
+const scroll = ($: StateDollar, by: number, at: Stand) => {
   pickedInList = null
-  return update($, FIRST_ROW, first => within(besideCard(within(nowAt(first, at) + by, at.last), at.placed.get(at.selected ?? ''), at.rows, by), at.last))
+  return update($, FIRST_ROW, first => scrolledRow(first ?? null, by, at))
 }
 /** F17: moves the graph drawn as `at` where a clicked file's card has no room beside it. That counts as scrolling, so the graph stays there while Claude works. */
-async function makeRoom($: StateDollar, path: string, at: Scrolled) {
-  const move = (first: number | null | undefined) => besideCard(nowAt(first, at), at.placed.get(path), at.rows), before = await readFirstRow($)
-  if (move(before) !== nowAt(before, at)) await update($, FIRST_ROW, first => within(move(first), at.last)) // a click that moves nothing writes nothing
+async function makeRoom($: StateDollar, path: string, at: Stand) {
+  if (clickedRow(await readFirstRow($), path, at) !== null) await update($, FIRST_ROW, first => clickedRow(first ?? null, path, at) ?? first ?? null) // a click that moves nothing writes nothing
 }
-/** A page of a graph on `rows` rows: one less, so that no row is skipped. */
-const pageOf = (rows: number) => rows - 1
 
 /** `0`. */
 const goLive = ($: StateDollar) => inOrder(() => update($, VIEW_TURN, () => null))
@@ -307,8 +301,8 @@ const playing = new Map((['desktop', 'vscode', 'mobile'] as const).map((surface)
 /** The clock, null where it can't be read: that costs what plays, never a node or the pane. */
 const timeOf = ($: Pick<CoreEngineInterface, 'clock'>) => $.clock.now().catch(() => null)
 
-// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and what a move of the graph starts from, with `last` 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
-let drawn: ({ columns: number } & Scrolled) | null = null
+// F09-R27: the size of the raster the terminal's last render drew (null: the list, or nothing), which a blit must carry, and what a move of the graph starts from, with a `maxFirst` of 0 for one that doesn't scroll (F17). Such a render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
+let drawn: ({ columns: number } & Stand) | null = null
 // F17: where the last graphs were placed in the terminal.
 const placings: Placings = new Map()
 let pulses = 0
@@ -383,7 +377,7 @@ function pulse($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, kind:
     const isWanted = async () => (await readViewTurn($)) === null && pulses === mine
     if (!(await isWanted())) return
     const { columns, rows } = size
-    const scene = paint(liveView(await readGraph($)), await readLayout($), { columns, rows, selected: (await read($, SELECTED)) ?? null, first: await readFirstRow($) }, placings) // anything that changes it draws the pane again, which ends the pulse
+    const scene = paint(liveView(await readGraph($)), { columns, rows, layout: await readLayout($), placings }, { selected: (await read($, SELECTED)) ?? null, first: await readFirstRow($) }) // anything that changes it draws the pane again, which ends the pulse
     const drawFrame = async (step: number): Promise<void> => {
       if (!(await isWanted())) return // `p` may have been pressed, and the pane drawn, since the last one
       await $.ui.blit({ requestId: PANE, key: 'graph', columns, rows, cells: encode(light(scene, { kind, paths, step })) }).catch(() => ({}))
@@ -607,8 +601,8 @@ async function shellJob($: StateDollar & Pick<CoreEngineInterface, 'process' | '
   for (const c of changes) if (c.named) await importersJob($, c.path)?.() // F07-R2: a change the command named is Claude's own. Searched here, not queued: the end of the turn (F13) may be waiting right behind this job
 }
 
-// F14-R3: the clamped `maxNodes` (I5). The engine already refuses a value outside 20 to 200 (F14-Q1); the clamp is for a build that does not.
-let maxNodes = 60
+// F14-R2: read once.
+let maxNodes = capOf(undefined)
 // F06-R12, F14-R2: read once; off means no import is parsed.
 let importEdges = true
 // F07-R12, F14-R2: read once; off, `root` stays null, so no git job is ever queued, and the list has no Blind spots section. Shell reads need no git.
@@ -627,7 +621,7 @@ async function hiddenNote($: StateDollar, hidden: boolean) {
 }
 
 export const register: Register = (on, options) => {
-  maxNodes = Math.min(200, Math.max(20, Number(options.maxNodes ?? 60)))
+  maxNodes = capOf(options.maxNodes)
   importEdges = options.importEdges !== false
   blindSpots = options.blindSpots !== false
   captureThinking = options.captureThinking !== false
@@ -833,9 +827,9 @@ export const register: Register = (on, options) => {
 
   // F17: a graph that scrolls moves its own rows, under a header that stays. Claude Code scrolls the list, and a pane whose tree is higher than its body, as the desktop app's can be.
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    if (!drawn?.last || e.contentRows > e.bodyRows) return next(e)
+    if (!drawn?.maxFirst || e.contentRows > e.bodyRows) return next(e)
     // Without a pointer it was a key, which asks for the rows of the whole pane.
-    await scroll($, e.pointer ? e.by : Math.sign(e.by) * Math.min(Math.abs(e.by), pageOf(drawn.rows)), drawn)
+    await scroll($, e.pointer ? e.by : pageOf(e.by, drawn.rows), drawn)
     return {}
   }).catch(($, e, next) => next(e))
 
@@ -885,8 +879,8 @@ export const register: Register = (on, options) => {
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
     const bringIn: BringIn = async path => {
-      const to = raster && bringing(path, view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), MAX_ROWS, placings)
-      if (to) await update($, FIRST_ROW, first => to(first ?? null))
+      const to = (first: number | null) => pickedRow(first, path, view, canvas)
+      if (raster && to(await readFirstRow($)) !== null) await update($, FIRST_ROW, first => to(first ?? null))
     }
     const viewKeys: Key[] = [
       { key: 'view-graph', hotkey: 'g', label: 'Graph', press: () => showGraph($, bringIn), isOn: wanted === 'graph', isIdle: !hasGraph },
@@ -902,14 +896,14 @@ export const register: Register = (on, options) => {
       view: wanted, hasFiles: Object.keys(view.graph.files).length > 0, isEarlier: view.earlier !== null, hasPicked: hasPicked || selected !== null, notes,
     })
     const layout = view.layout ?? (await readLayout($))
-    const size = draws === 'raster' ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    const canvas = { columns: graphColumns(bodyColumns), rows: room.rows, layout, placings }
     const scale = scales.get(e.surface) ?? 1
-    const picture = draws === 'pictures' ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, PICTURE_ROWS), pictures, scale) : null
-    const scene = size && paint(view, layout, { ...size, selected, first: await readFirstRow($) }, placings)
-    if (isGrid) drawn = size && scene && { ...size, first: scene.first, last: scene.last, placed: scene.placed, selected }
+    const picture = draws === 'pictures' ? pictureOf(view, layout, canvas.columns, room.rows, pictures, scale) : null
+    const scene = draws === 'raster' ? paint(view, canvas, { selected, first: await readFirstRow($) }) : null
+    if (isGrid) drawn = scene && { columns: scene.columns, ...scene.stand }
     // F17: after a click the pointer layer has the keyboard, and Claude Code raises no `ui.scroll` for a page key.
     const at = drawn
-    const pageKeys = scene?.last && at ? ([['pageup', -1], ['pagedown', 1]] as const).map(([key, way]) => [key, () => scroll($, way * pageOf(at.rows), at)] as const) : []
+    const pageKeys = at?.maxFirst ? ([['pageup', -1], ['pagedown', 1]] as const).map(([key, way]) => [key, () => scroll($, pageOf(way * Infinity, at.rows), at)] as const) : []
     const record = playing.get(e.surface)
     if (!mayPlay) record?.clear()
     const under = scene?.boxes ?? picture?.placed

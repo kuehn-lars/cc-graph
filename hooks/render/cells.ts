@@ -1,11 +1,12 @@
 // Pure: the cells of the graph, a `Raster` of boxes joined by box-drawing lines (F09-R23..R27), the light that runs over them, and their packed form.
-import type { FileNode, Layout } from '../../types'
+import type { FileNode } from '../../types'
 import { HIDDEN, cellsOf, type Corner, type Line } from '../layout/route'
 import type { View } from '../model/timeline'
 import { plural } from '../parse/measure'
 import { CHANGE_TONE, DEFAULT, FILL, NAME, STATE_TONE, TONE, mix, solid } from './palette'
 import { cellChar } from './drawable'
-import { PAD, besideCard, nameIn, place, within, type Placed, type Placings, type Spot } from './place'
+import { PAD, nameIn, place, type Canvas, type Spot } from './place'
+import { besideCard, following, type Stand } from './scroll'
 
 /** `[codePoint, foreground, background]` per cell, row-major, three words a cell: the Raster's own layout. */
 type Cells = Uint32Array
@@ -18,15 +19,15 @@ const ARROW = { [DOWN]: '▼', [UP]: '▲' } as Record<number, string> // by the
 const BOTH = '⇅' // two files that import each other, a single row apart
 
 /** The part of a file's box or tag that is on the raster: its cells, where the file name is in it, null where that is cut off, and the box's ground. */
-export type Shown = Spot & { name: { row: number; from: number; to: number } | null; ground: number }
+export type SeenBox = Spot & { name: { row: number; from: number; to: number } | null; ground: number }
 /**
  * What the raster shows of the painted graph, and what lights it up: each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports.
  * `lines` and `wires`, by cell the character of the import lines that can be seen there and a space where none is, are for the hover. `note`: the first cell of the words that close the last row.
- * F17: a graph with more rows than the raster scrolls: `first` of them are above it, and `last` is the most that can be, 0 where all of the graph is shown. Every cell counts from the first visible row, so nothing that lies over the graph has to know. `above`: the files that are above it. `placed`: where in all of the graph each file is, for a move of it.
+ * F17: a graph with more rows than the raster scrolls, and `stand` says where. Every cell counts from the first visible row, so nothing that lies over the graph has to know. `above`: the files that are above it.
  */
-export type Scene = { cells: Cells; columns: number; boxes: Map<string, Shown>; above: Set<string>; flow: Map<number, number>; lines: Line[]; wires: Uint16Array; note: number; first: number; last: number; placed: Map<string, Placed> }
-/** What a graph is painted for: the raster's size, and what the person did: the file they selected and the first row they scrolled to, null for none, where the graph follows Claude. */
-export type Seen = { columns: number; rows: number; selected: string | null; first: number | null }
+export type Scene = { cells: Cells; columns: number; boxes: Map<string, SeenBox>; above: Set<string>; flow: Map<number, number>; lines: Line[]; wires: Uint16Array; note: number; stand: Stand }
+/** What the person did to the graph: the file they selected and the first row they scrolled to, null for none, where the graph follows Claude. */
+export type Chosen = { selected: string | null; first: number | null }
 /** F09-R27: `touch`: the boxes of `paths` flash and light runs down the lines of the focus. `open`: a band of light crosses the graph once. `step` counts from 0; past the last one the frame is plain. */
 export type Pulse = { kind: 'touch' | 'open'; paths: string[]; step: number }
 export const PULSE_STEPS = { touch: 10, open: 14 }
@@ -44,9 +45,6 @@ const towards = (step: number) => (step === 1 ? RIGHT : step === -1 ? LEFT : ste
 export const NO_FILES: [string, number][] = [['No files yet in this turn', TONE.inactive.rgb]]
 export const WELCOME: [string, number][] = [['✻', TONE.claude.rgb], ['', DEFAULT], ['The graph starts with your next prompt', DEFAULT], ['', DEFAULT], ['Every file Claude reads, searches', TONE.inactive.rgb], ['or changes appears here,', TONE.inactive.rgb], ['linked by its imports.', TONE.inactive.rgb]]
 
-/** F09-R1: the most rows a Raster can have. A graph is painted on one, so it can't have more either. */
-export const MAX_ROWS = 256
-
 /** `count` cells without anything in them. */
 function blank(count: number): Cells {
   const cells: Cells = new Uint32Array(count * 3)
@@ -59,8 +57,8 @@ function blank(count: number): Cells {
  * `columns × rows` cells on the terminal's own background (F09-R23): the folders' frames, the boxes and the import lines where `place` puts them (R24, R30), the lines in box-drawing characters (R26).
  * The focus, the selected node or else the now node, has a box in Claude's colour and lights its edges (R24, R26).
  */
-export function paint(view: View, layout: Layout, { columns, rows: room, selected, first }: Seen, placings: Placings): Scene {
-  const files = Object.values(view.graph.files), places = files.length ? place(view, layout, columns, room, MAX_ROWS, selected, placings) : null, rows = places?.rows ?? room
+export function paint(view: View, canvas: Canvas, { selected, first }: Chosen): Scene {
+  const { columns, rows: room } = canvas, files = Object.values(view.graph.files), places = files.length ? place(view, canvas, selected) : null, rows = places?.rows ?? room
   const cells = blank(columns * rows)
   const set = (i: number, c: string, fg: number, bg = DEFAULT) => { cells[i * 3] = cellChar(c).charCodeAt(0); cells[i * 3 + 1] = fg; cells[i * 3 + 2] = bg }
   const flow: Scene['flow'] = new Map(), wires = new Uint16Array(columns * rows).fill(32)
@@ -68,7 +66,7 @@ export function paint(view: View, layout: Layout, { columns, rows: room, selecte
     const words = view.earlier ? NO_FILES : WELCOME, top = Math.max(0, (rows - words.length) >> 1)
     for (const [r, [text, fg]] of words.entries())
       if (top + r < rows && text.length <= columns) [...text].forEach((c, k) => set((top + r) * columns + ((columns - text.length) >> 1) + k, c, fg))
-    return { cells, columns, boxes: new Map(), above: new Set(), flow, lines: [], wires, note: columns * rows, first: 0, last: 0, placed: new Map() }
+    return { cells, columns, boxes: new Map(), above: new Set(), flow, lines: [], wires, note: columns * rows, stand: { rows, first: 0, maxFirst: 0, placed: new Map(), selected } }
   }
   const { placed, frames, lines, taken, focus } = places
 
@@ -145,15 +143,15 @@ export function paint(view: View, layout: Layout, { columns, rows: room, selecte
     if (last !== undefined && (via === back || via === LEFT || via === RIGHT)) arrow(last, cells[last * 3] === ARROW[back]!.codePointAt(0) ? BOTH : ARROW[ahead]!, wire(last)) // straight on, or round one corner: the line ends here
     else if (placed.get(to)!.boxed) arrow(into, ARROW[ahead]!, wire(into - onward))
   }
-  const boxes = new Map<string, Shown>()
+  const boxes = new Map<string, SeenBox>()
   for (const [path, p] of placed) boxes.set(path, { left: p.left, top: p.top, columns: p.w, rows: p.h, name: nameIn(p), ground: cells[((p.top + nameIn(p).row) * columns + p.left) * 3 + 2]! })
-  const last = rows - room, at = besideCard(within(first ?? places.followed, last), places.live.get(selected ?? ''), room)
-  return withNote(inView({ cells, columns, boxes, above: new Set(), flow, lines, wires, note: columns * rows, first: 0, last, placed: places.live }, room, at), files.length - placed.size)
+  const maxFirst = rows - room, stand = { rows: room, maxFirst, placed: places.live, selected }, at = besideCard(first ?? (maxFirst && following(view.plan, { ...places, placed: places.live }, room)), stand, selected)
+  return withNote(inView({ cells, columns, boxes, above: new Set(), flow, lines, wires, note: columns * rows, stand: { ...stand, first: at } }), files.length - placed.size)
 }
 
-/** F17: the `rows` rows of a painted graph from its row `first` on; what is past an end of it, where a card has moved it that far, is empty. A box at the edge keeps the part that is in view. */
-function inView({ cells: all, columns, boxes, flow, lines, wires: seen, last, placed }: Scene, rows: number, first: number): Scene {
-  const from = first * columns, to = from + rows * columns, shown: Scene['boxes'] = new Map(), above = new Set<string>()
+/** F17: the rows of a painted graph that are in view; what is past an end of it, where a card has moved it that far, is empty. A box at the edge keeps the part that is in view. */
+function inView({ cells: all, columns, boxes, flow, lines, wires: seen, stand }: Scene): Scene {
+  const { rows, first, maxFirst } = stand, from = first * columns, to = from + rows * columns, shown: Scene['boxes'] = new Map(), above = new Set<string>()
   const cells = blank(rows * columns), wires = new Uint16Array(rows * columns).fill(32), start = Math.max(from, 0)
   cells.set(all.subarray(start * 3, to * 3), (start - from) * 3)
   wires.set(seen.subarray(start, to), start - from)
@@ -163,7 +161,7 @@ function inView({ cells: all, columns, boxes, flow, lines, wires: seen, last, pl
     if (end > top) shown.set(path, { left, top, columns: wide, rows: end - top, name: name && row >= 0 && row < end - top ? { ...name, row } : null, ground })
   }
   return {
-    cells, columns, boxes: shown, above, wires, note: to - from, first: within(first, last), last, placed,
+    cells, columns, boxes: shown, above, wires, note: to - from, stand: { ...stand, first: Math.min(Math.max(first, 0), maxFirst) },
     flow: new Map([...flow].flatMap(([i, t]) => (i >= from && i < to ? [[i - from, t] as const] : []))),
     lines: lines.filter(l => shown.has(l.from) || shown.has(l.to)).map(l => ({ ...l, path: l.path.map(([x, y]) => [x, y - first] as Corner) })), // no other is ever lit
   }
@@ -171,7 +169,7 @@ function inView({ cells: all, columns, boxes, flow, lines, wires: seen, last, pl
 
 /** Closes the last row with what is not on the raster: `missing`, the files without a place, which the list has (NFR-A3), and the rows above and below (F17). In a narrow pane the rows alone. No line is seen under it. */
 function withNote(scene: Scene, missing: number): Scene {
-  const { cells, columns, wires, flow, first, last } = scene, below = last - first
+  const { cells, columns, wires, flow, stand: { first, maxFirst } } = scene, below = maxFirst - first
   const rows = [...(first ? [`↑ ${below ? first : plural(first, 'row')}`] : []), ...(below ? [`↓ ${plural(below, 'row')}`] : [])]
   const parts = [...(missing ? [`+${missing} more in the list`] : []), ...(rows.length ? [rows.join(' · ')] : [])]
   const text = [parts, parts.slice(-1)].map(p => ` ${p.join(' · ')} `).find(t => t.length <= columns)

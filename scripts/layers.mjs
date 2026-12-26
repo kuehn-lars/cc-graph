@@ -4,3 +4,6 @@ export const upward = sources => sources.flatMap(({ file, src }) =>
     ? [...src.matchAll(/^import .*from '\.\.\/(layout|render|register)\b/gm)].map(m => `${file}:${src.slice(0, m.index).split('\n').length} imports ${m[1]}`)
     : /[\\/]hooks[\\/]render[\\/]/.test(`/${file}`) ? [...src.matchAll(/^import .*from '\.\.\/layout'/gm)].map(m => `${file}:${src.slice(0, m.index).split('\n').length} imports the layout pass`)
       : [])
+
+// Nor does the wiring work anything out: what can be computed without `$` is a function of a layer, with a test through the kit. The lines of register.tsx that use `Math`, as `file:line`.
+export const wiringMath = sources => sources.filter(({ file }) => /register\.tsx$/.test(file)).flatMap(({ file, src }) => src.split('\n').flatMap((line, i) => (/\bMath\./.test(line) ? [`${file}:${i + 1}`] : [])))

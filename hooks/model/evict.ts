@@ -4,6 +4,9 @@ import type { Graph, NodeState } from '../../types'
 // Cheapest to lose first. A state not listed (`unread`) is never evicted.
 const order: NodeState[] = ['ghost', 'search', 'compacted', 'partial', 'read']
 
+/** F14-R3: the most file nodes, from the setting `maxNodes`. The engine already refuses a value outside 20 to 200 (F14-Q1); this is for a build that does not. */
+export const capOf = (setting: unknown) => Math.min(200, Math.max(20, Number(setting ?? 60)))
+
 /** Drops nodes, state order then oldest `lastTurn`, until at most `max` remain. A node with a change, and one with an edge to or from one, stays; if nothing else can go the cap is exceeded. */
 export function evict(g: Graph, max: number): Graph {
   const paths = Object.keys(g.files)

@@ -8,6 +8,7 @@ import { BOX_DEFS, fileSvg, insetOf, shapeOf, type Shape, type Told, type Words 
 import { panel, panelRect, title, titleRect } from './folder'
 import { KEPT, PAD, content, inPlaces, nowOf, placeBoxes, placedBy, spotOf, type Boxes } from './place'
 import type { PictureTarget } from './pointerPicture'
+import { PICTURE_ROWS } from './shown'
 import { counts } from './summary'
 import { svg } from './svg'
 import { placeTall } from './tall'
@@ -34,9 +35,9 @@ function placeFitting(graph: Graph, layout: Layout, columns: number, rows: numbe
 }
 
 /** `scale`: how many times its own size it will be shown, which leaves it fewer pixels of the most there are. */
-export function pictureOf(view: View, layout: Layout, bodyColumns: number, minRows: number, known: Pictures, scale = 1): Picture {
+export function pictureOf(view: View, layout: Layout, bodyColumns: number, bodyRows: number, known: Pictures, scale = 1): Picture {
   const [mostColumns, most] = [COLUMN_PX, ROW_PX].map(px => Math.floor(MAX_PX / px / scale)) as [number, number]
-  const { graph, plan } = view, columns = Math.min(bodyColumns, mostColumns), room = Math.min(minRows, most)
+  const { graph, plan } = view, columns = Math.min(bodyColumns, mostColumns), room = Math.min(Math.max(bodyRows, PICTURE_ROWS), most)
   const key = JSON.stringify([columns, room, most, placedBy(plan), graph === plan ? null : placedBy(graph)]), at = JSON.stringify(layout), before = known.get(key)
   if (before && (before.layout === null || before.layout === at)) return before
   const fitting = placeFitting(plan, layout, columns, room), { rows, ...all } = fitting ? { ...fitting, rows: room } : placeTall(plan, columns, room, most)
