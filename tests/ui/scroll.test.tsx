@@ -2,15 +2,9 @@ import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { expectUnder } from '../bench/best'
 import { upTo } from '../scenarios/kit'
-import { boxOf, cardRows, decode, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, start, textRows, ui, wheel, writes } from './kit'
+import { boxOf, cardRows, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
 
 // F17: a graph with more files than the pane has room for scrolls. What it shows is read from the raster, and what lies over it from the pointer layer and the card.
-
-/** The rows of the graph that are on the screen, and what the last one says at its end. */
-async function shown(pane: any) {
-  const raster = await pane.find({ type: 'Raster' }), { columns } = raster.props, cells = decode(raster), rows = lines(cells, columns)
-  return { columns, cells, rows, says: /(?: \+\d+ more in the list(?: ·)?)?(?: ↑ \d+(?: rows?)?(?: ·)?)?(?: ↓ \d+ rows?)? $/.exec(rows.at(-1)!)![0].trim() }
-}
 
 /** Beneath the mod: every `ui.scroll` it hands on. */
 function handedOn(on: any) {
@@ -29,21 +23,14 @@ async function firstTurn($: any, on: any, columns: number, bodyRows: number) {
 }
 const FILES = ['index.ts', 'login.ts', 'password.ts', 'sessions.ts', 'redis.ts', 'config.ts', 'rateLimit.ts', 'users.ts', 'package.json', 'package-lock.json']
 
-/** The files whose tag, or box from its upper side to its lower one, is in view. */
-async function whole(pane: any) {
-  const { cells, columns } = await shown(pane)
-  return FILES.filter(name => {
-    const box = boxOf(cells, columns, name)
-    return box && (box.boxed ? /^[▝╰]/.test(box.rows[2] ?? '') : !/^[▝╰]/.test(lines(cells, columns)[box.bottom + 1]?.slice(box.left - 2) ?? ''))
-  })
-}
-
 test('F17-AC1 at 96 × 12 each file of the first turn is drawn whole at one scroll position or another', async ($, on) => {
-  const { pane } = await firstTurn($, on, 96, 12), seen = new Set(await whole(pane))
+  const { pane } = await firstTurn($, on, 96, 12)
+  await wheel($, -300) // to the top
+  const seen = new Set(await whole(pane, FILES))
   expect(seen.size).toBeLessThan(FILES.length)
   for (let i = 0; i < 60; i++) {
     await wheel($, 1)
-    for (const name of await whole(pane)) seen.add(name)
+    for (const name of await whole(pane, FILES)) seen.add(name)
   }
   expect(FILES.filter(name => !seen.has(name))).toEqual([])
 })
@@ -91,6 +78,14 @@ async function unrolled($: any, pane: any) {
   await wheel($, -300)
   return all
 }
+
+test('F17-AC8 the box of the file Claude is on is whole in view, its three rows and the title of its folder', async ($, on) => {
+  const { pane } = await open($, on, { graph: { ...TALL, files: { ...TALL.files, 'src/a.ts': node('src/a.ts', 99) } } })
+  const { cells, columns, rows } = await shown(pane), box = boxOf(cells, columns, 'a.ts')!
+  expect([box.boxed, box.rows.length]).toEqual([true, 3])
+  expect(box.bottom).toBeLessThan(rows.length - 1)
+  expect(rows[box.top - 1]).toContain('╭─ src/ ')
+})
 
 /** The texts of the pane above and below the graph. */
 const around = async (pane: any) => textRows(await pane.drawn()).filter((t: string) => !/^\s*$/.test(t))
@@ -318,6 +313,7 @@ test('F17 a graph that lacks only files wider than the pane does not scroll', as
 test('F17 a graph that needs more than 256 rows is 256 high, and says how many files it leaves out', async ($, on) => {
   const paths = Array.from({ length: 80 }, (_, i) => `d${i}/f${i}.ts`)
   const { pane } = await open($, on, { graph: graphOf(paths.map((p, i) => node(p, i + 1)), paths.slice(1).map((p, i) => imports(paths[i]!, p))) })
+  await wheel($, -300) // to the top: nobody has scrolled, so it shows the newest file
   const { says } = await shown(pane)
   let all = ''
   for (let first = 0; first < 256; first += 10) { all += `${(await shown(pane)).rows.slice(0, -1).join('\n')}\n`; await wheel($, 10) }
@@ -335,6 +331,7 @@ test('F17 in a pane too narrow for all of the words the rows are said, and the p
 test('F17-AC13 with 60 files and 120 imports in a graph that scrolls, a wheel tick redraws the pane in under 50 ms', { timeoutMs: 90_000 }, async ($, on) => {
   const nodes = Array.from({ length: 60 }, (_, i) => node(`src/d${i % 6}/f${i}.ts`, i + 1))
   const { pane } = await open($, on, { columns: 120, bodyRows: 30, graph: graphOf(nodes, Array.from({ length: 120 }, (_, i) => imports(nodes[i % 60]!.path, nodes[(i * 7 + 1) % 60]!.path))) })
+  await wheel($, -300) // to the top, as in the test above
   expect((await shown(pane)).says).toMatch(/^↓ \d+ rows$/)
   let way = 1
   await expectUnder(50, async () => {

@@ -3,7 +3,7 @@ import type { FileNode, Graph, Layout } from '../../types'
 import { route, type Line } from '../layout/route'
 import { fileName, folderOf, seedPoint } from '../layout/seed'
 import type { View } from '../model/timeline'
-import { CHANGE_TONE, DEFAULT, GLYPH, NAME, STATE_TONE, TONE, changeParts, nowNode, solid } from './palette'
+import { CHANGE_TONE, DEFAULT, GLYPH, NAME, STATE_TONE, TONE, changeParts, nowNode, solid, touchedFiles } from './palette'
 import { cols, tail } from './width'
 
 /** A rectangle of cells, counted from the graph's top left corner: a file's box, or the card over the graph. */
@@ -18,8 +18,8 @@ export type Group = { folder: string; title: string; w: number; h: number; slots
 export type Frame = { g: Group; left: number; top: number }
 /** Where the files of a graph go. */
 export type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
-/** Where everything of a graph goes, in whole cells, and on how many `rows`: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node. */
-export type Places = Boxes & { rows: number; lines: Line[]; taken: Uint8Array; focus: string | null }
+/** Where everything of a graph goes, in whole cells, and on how many `rows`: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node, and `followed` the first row in view while the graph follows (`following`). */
+export type Places = Boxes & { rows: number; lines: Line[]; taken: Uint8Array; focus: string | null; followed: number }
 
 /** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
 export const PAD = 2
@@ -334,6 +334,22 @@ export function inPlaces({ placed, frames }: Boxes, graph: Graph): Boxes {
   return { placed: then, frames: frames.filter(f => f.g.members.some(m => graph.files[m.node.path])) }
 }
 
+/**
+ * F17: the first row in view, moved from `first` just so far that the file at `at` is whole in view on `rows` rows, with the title of its folder, as a box doesn't name that, or without it where the two are too far apart.
+ * The last row doesn't count, as its words can lie over a file.
+ */
+function reaching(first: number, { top, h, frame }: Placed, rows: number) {
+  const from = top + h - (rows - 1)
+  return Math.min(Math.max(first, from), frame.top < from ? top : frame.top)
+}
+
+/**
+ * F17: the first row in view on `rows` rows while nobody has scrolled: from the top, the graph went to each file as Claude touched it, and moved only for one that wasn't in view.
+ * It is worked out from the order of the touches, so nothing is kept of what was drawn before. Another touch of a file in view changes nothing, wherever it was in that order.
+ */
+const following = (graph: Graph, { placed }: Boxes, rows: number) =>
+  touchedFiles(graph).reduceRight((first, n) => { const at = placed.get(n.path); return at ? reaching(first, at, rows) : first }, 0)
+
 export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
 
 /**
@@ -343,5 +359,5 @@ export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
 export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, most: number, selected: string | null, known: Placings): Places {
   const placing = placeHigh(plan, layout, columns, rows, most, known), { placed, frames } = inPlaces(placing, graph) // also at live: a placing kept from before has the files as they were then
   const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
-  return { placed, frames, rows: placing.rows, ...route(graph.edges, placed, frames, columns, placing.rows), focus }
+  return { placed, frames, rows: placing.rows, ...route(graph.edges, placed, frames, columns, placing.rows), focus, followed: placing.rows > rows ? following(plan, placing, rows) : 0 }
 }

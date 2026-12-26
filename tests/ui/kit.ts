@@ -199,6 +199,21 @@ export function boxOf(cells: Decoded[], columns: number, name: string) {
   }
 }
 
+/** The rows of the graph that are on the screen, and what the last one says at its end. */
+export async function shown(pane: any) {
+  const raster = await pane.find({ type: 'Raster' }), { columns } = raster.props, cells = decode(raster), rows = lines(cells, columns)
+  return { columns, cells, rows, says: /(?: \+\d+ more in the list(?: ·)?)?(?: ↑ \d+(?: rows?)?(?: ·)?)?(?: ↓ \d+ rows?)? $/.exec(rows.at(-1)!)![0].trim() }
+}
+
+/** Of the files called `names`, those whose tag, or box from its upper side to its lower one, is in the first `rows` rows of the graph that are on the screen; all of them unless told otherwise. */
+export async function whole(pane: any, names: string[], rows = Infinity) {
+  const { cells, columns } = await shown(pane)
+  return names.filter(name => {
+    const box = boxOf(cells, columns, name)
+    return box && box.bottom < rows && (box.boxed ? /^[▝╰]/.test(box.rows[2] ?? '') : !/^[▝╰]/.test(lines(cells, columns)[box.bottom + 1]?.slice(box.left - 2) ?? ''))
+  })
+}
+
 /** A cell the pointer layer draws; `char` is a space where it draws only the ground. */
 type LayerCell = { char: string; color?: string; bg?: string; bold: boolean; underline: boolean }
 

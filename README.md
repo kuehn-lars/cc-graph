@@ -34,7 +34,7 @@
 | <kbd>g</kbd>&nbsp;<kbd>l</kbd> | <samp>graph or list</samp> |
 | <kbd>p</kbd>&nbsp;<kbd>n</kbd>&nbsp;<kbd>0</kbd> | <samp>a turn back, a turn forward, live again</samp> |
 | <samp>click</samp> | <samp>open a file's card (desktop app and fullscreen terminal); in the list, press <kbd>1</kbd> to <kbd>9</kbd></samp> |
-| <samp>wheel</samp> <kbd>page&nbsp;up</kbd>&nbsp;<kbd>page&nbsp;down</kbd> | <samp>scroll a graph that is higher than the pane</samp> |
+| <samp>wheel</samp> <kbd>page&nbsp;up</kbd>&nbsp;<kbd>page&nbsp;down</kbd> | <samp>scroll a graph that is higher than the pane; until you do, it follows Claude, and <kbd>/graph</kbd> makes it follow again</samp> |
 | <kbd>m</kbd>&nbsp;<kbd>w</kbd>&nbsp;<kbd>o</kbd>&nbsp;<kbd>x</kbd> | <samp>on the card: put the file into your prompt, ask Claude why it touched it, open it in your editor, close the card</samp> |
 | <kbd>ctrl+x</kbd>&nbsp;<kbd>tab</kbd> | <samp>from the prompt back to the pane; <kbd>esc</kbd> closes it</samp> |
 

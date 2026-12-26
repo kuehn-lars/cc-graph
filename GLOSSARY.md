@@ -39,6 +39,13 @@ _Avoid_: popover
 A file in the graph: filled when it is in context, an outline when it is not.
 _Avoid_: filled card, hollow card, file card
 
+**Now node**:
+The file Claude touched last, in Claude's colour.
+
+**Follow**:
+What a graph that scrolls does in the terminal until the person scrolls it: it shows the now node, and moves when that is out of view.
+_Avoid_: auto-scroll
+
 **Side answer**:
 Claude's answer to "Ask why" about the selected file. It is shown in the card and never joins the conversation.
 

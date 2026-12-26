@@ -25,7 +25,7 @@ export type Shown = Spot & { name: { row: number; from: number; to: number } | n
  * F17: a graph with more rows than the raster scrolls: `first` of them are above it, and `last` is the most that can be, 0 where all of the graph is shown. Every cell counts from the first visible row, so nothing that lies over the graph has to know.
  */
 export type Scene = { cells: Cells; columns: number; boxes: Map<string, Shown>; flow: Map<number, number>; lines: Line[]; wires: Uint16Array; note: number; first: number; last: number }
-/** What a graph is painted for: the raster's size, and what the person did: the file they selected and the first row they scrolled to, null for none. */
+/** What a graph is painted for: the raster's size, and what the person did: the file they selected and the first row they scrolled to, null for none, where the graph follows Claude. */
 export type Seen = { columns: number; rows: number; selected: string | null; first: number | null }
 /** F09-R27: `touch`: the boxes of `paths` flash and light runs down the lines of the focus. `open`: a band of light crosses the graph once. `step` counts from 0; past the last one the frame is plain. */
 export type Pulse = { kind: 'touch' | 'open'; paths: string[]; step: number }
@@ -141,7 +141,7 @@ export function paint(view: View, layout: Layout, { columns, rows: room, selecte
   }
   const boxes = new Map<string, Shown>()
   for (const [path, p] of placed) boxes.set(path, { left: p.left, top: p.top, columns: p.w, rows: p.h, name: nameIn(p), ground: cells[((p.top + nameIn(p).row) * columns + p.left) * 3 + 2]! })
-  return withNote(inView({ cells, columns, boxes, flow, lines, wires, note: columns * rows, first: 0, last: rows - room }, room, first ?? 0), files.length - placed.size)
+  return withNote(inView({ cells, columns, boxes, flow, lines, wires, note: columns * rows, first: 0, last: rows - room }, room, first ?? places.followed), files.length - placed.size)
 }
 
 /** F17: the `rows` rows of a painted graph from its row `at` on, or from the nearest one that leaves none of them empty. A box at the edge keeps the part that is in view. */
