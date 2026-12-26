@@ -858,7 +858,7 @@ export const register: Register = (on, options) => {
         </Box>
         {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
           : stage ? stage.tree
-          : vector && graphShown ? renderWelcome(vector, view.earlier !== null, room.rows, pictures)
+          : vector && graphShown ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: pick, thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )

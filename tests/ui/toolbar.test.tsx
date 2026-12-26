@@ -7,10 +7,10 @@ const GRAPH = graphOf([node('src/a.ts', 1, { state: 'compacted' }), node('src/b.
 const snapshot = (turn: number) => ({ turn, at: 0, diff: { seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } })
 const FILL = { tokens: 82000, window: 200000, percent: 41 }
 
-async function open($: any, on: any, state: Record<string, unknown>, surface: 'desktop' | 'vscode' | 'mobile' = 'desktop') {
+async function open($: any, on: any, state: Record<string, unknown>, surface: 'desktop' | 'vscode' | 'mobile' = 'desktop', graph = GRAPH) {
   mock.clock(on)
   ui(on, { isPlaced: true }, [surface], null)
-  seedState(on, Object.assign(state, { graph: GRAPH, fill: FILL, turn: 12, ...state }))
+  seedState(on, Object.assign(state, { graph, fill: FILL, turn: 12, ...state }))
   await start($)
   const pane = await mount($, surface, 89, 40)
   const button = async (key: string) => (await pane.find({ key }))?.props
@@ -59,7 +59,9 @@ test('F10 the toolbar says that files can be clicked until one was, and never wh
   expect(await hint()).toEqual([])
 })
 
-test('F10 no word of a click on vscode', async ($, on) => {
-  const { said } = await open($, on, {}, 'vscode')
-  expect((await said()).filter(t => /click/i.test(t))).toEqual([])
-})
+for (const surface of ['vscode', 'mobile'] as const)
+  for (const [what, graph] of [['a graph', GRAPH], ['an empty one', graphOf([])]] as const)
+    test(`F10 no word of a click with ${what} on ${surface}, which hears none`, async ($, on) => {
+      const { pane } = await open($, on, {}, surface, graph)
+      expect(textRows(await pane.drawn()).filter(t => /click/i.test(t))).toEqual([])
+    })

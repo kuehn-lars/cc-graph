@@ -19,8 +19,8 @@ const EXAMPLE: Graph = {
 }
 const COLUMNS = 40, ROWS = 11
 
-/** `isEarlier`: a turn that has ended without a file, about which there is nothing more to say. The rows are the least it takes. */
-export function renderWelcome({ Box, Text, Svg }: Pick<Elements['desktop'], 'Box' | 'Text' | 'Svg'>, isEarlier: boolean, rows: number, pictures: Pictures) {
+/** `isEarlier`: a turn that has ended without a file, about which there is nothing more to say. `canPoint`: a file in the graph hears a click. The rows are the least it takes. */
+export function renderWelcome({ Box, Text, Svg }: Pick<Elements['desktop'], 'Box' | 'Text' | 'Svg'>, { isEarlier, canPoint, rows }: { isEarlier: boolean; canPoint: boolean; rows: number }, pictures: Pictures) {
   const [title, ...words] = (isEarlier ? NO_FILES : WELCOME).map(([line]) => line).filter(line => line.length > 1)
   const view = liveView(EXAMPLE), picture = isEarlier ? null : pictureOf(view, layout({}, EXAMPLE), COLUMNS, ROWS, pictures)
   return (
@@ -30,7 +30,7 @@ export function renderWelcome({ Box, Text, Svg }: Pick<Elements['desktop'], 'Box
         {words.map((line, i) => <Text key={`line-${i}`} color={TONE.inactive.key}>{line}</Text>)}
       </Box>
       {picture && <Svg key="example" source={graphSource(picture, view).source} alt="An example: app.ts, which Claude edited, imports login.ts, which Claude is working on, and that imports session.ts, which Claude never opened." width={picture.width} height={picture.height} />}
-      {picture && <Text key="hint" size="footnote" color={TONE.inactive.key}>An example. Click a file to see what it imports and to ask Claude why it changed.</Text>}
+      {picture && <Text key="hint" size="footnote" color={TONE.inactive.key}>{canPoint ? 'An example. Click a file to see what it imports and to ask Claude why it changed.' : 'An example'}</Text>}
     </Box>
   )
 }
