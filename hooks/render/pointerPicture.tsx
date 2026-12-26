@@ -92,7 +92,7 @@ export default function PointerPictureLayer({ columns, rows, scale, files, card 
   const isPressed = file.path === now.pressed
   const words = isPressed ? [] : labelRows(file.path, file.facts, columns - LABEL_COLUMNS)
   const inside = Math.ceil(Math.max(...words.map(segs => segWidth(segs))) / COLUMN_PX)
-    const label = words.length ? labelSpot({ columns: Math.min(columns, inside + LABEL_COLUMNS), rows: words.length + 1 }, file, { left: 0, top: 0, columns, rows }, files, [], card) : null
+  const label = words.length ? labelSpot({ columns: Math.min(columns, inside + LABEL_COLUMNS), rows: words.length + 1 }, file, { left: 0, top: 0, columns, rows }, files, [], card) : null
   const isUnder = !!label && label.top >= file.top + file.rows, isOver = !!label && label.top + label.rows <= file.top
   return (
     <Box width="100%" height="100%">
