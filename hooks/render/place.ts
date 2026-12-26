@@ -151,9 +151,9 @@ export function filesIn(frames: Frame[]): Boxes {
 
 /**
  * F09-R30: the file nodes grouped by folder, each folder a frame titled with the end of its path (F16) around its nodes' boxes, at the mean of its nodes' positions in `layout` (else their folder's seed point, F09-R9) fitted to the raster, moved off the other folders, centred down the raster.
- * What does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
+ * With `isWhole` null where not every opened file fits in a box. Else what does not fit becomes tags, then is left out, never the folder of `now`, the path of the now node (the list still has them, NFR-A3).
  */
-export function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null): Boxes {
+export function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: number, now: string | null, isWhole = false): Boxes | null {
   const { links, byFolder, folders } = membersOf(graph, layout)
   // The folders in layers too: one that imports from another sits above it; a folder with no import either way sits apart, in free space.
   const folderLinks = links.map(([a, b]) => [folderOf(a), folderOf(b)] as [string, string]).filter(([a, b]) => a !== b)
@@ -232,6 +232,7 @@ export function placeBoxes(graph: Graph, layout: Layout, columns: number, rows: 
   // Each folder boxed while the whole fits; else the tallest boxed folder becomes tags, one at a time; else a folder is left out, one at a time (keep).
   let framed: Frame[] | null = null
   while (shown.length && !(framed = build(0))) {
+    if (isWhole) return null
     const boxed = shown.filter(f => shape.get(f)!.slots.some(s => s.boxed)).sort((a, b) => shape.get(b)!.h - shape.get(a)!.h || (a < b ? -1 : 1))[0]
     const tags = boxed === undefined ? null : arrange(boxed, byFolder.get(boxed)!, false, columns, rows) // the root folder is ''
     if (boxed !== undefined && tags && tags.h < shape.get(boxed)!.h) shape.set(boxed, tags)
@@ -275,7 +276,7 @@ export const nowOf = (g: Graph) => nowNode(g)?.path ?? null
  * Only `focus` reads what is `selected`: selecting a file moves no box and no line (F10-AC8).
  */
 export function place({ graph, plan }: View, layout: Layout, columns: number, rows: number, selected: string | null): Places {
-  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan)), { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
+  const boxes = placeBoxes(plan, layout, columns, rows, nowOf(plan))!, { placed, frames } = graph === plan ? boxes : inPlaces(boxes, graph)
   const focus = selected !== null && graph.files[selected] ? selected : nowOf(graph) // a selection that left the graph falls back to the now node
   return { placed, frames, ...route(graph.edges, placed, frames, columns, rows), focus }
 }

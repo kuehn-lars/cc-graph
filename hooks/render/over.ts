@@ -8,6 +8,7 @@ import { WIRE_DEFS, wire, wireGroup } from './wire'
 
 // How much of the graph the veil takes away while a file is selected, and while the pointer is on one.
 const VEIL = 0.6, THIN_VEIL = 0.35
+const LIT = 2.4 // pixels: a lit line
 
 /** The outline of a box as a path, `out` pixels further out, for what has a hole in the form of a box. */
 const outline = ({ x, y, w, h, rx }: Shape, out: number) => {
@@ -39,14 +40,15 @@ export function overSource(picture: Picture, selected: string | null, full = '',
   const at = selected === null ? undefined : shapes.get(selected), light = at && halo(at)
   const isEnd = (l: Curve, path: string | null) => l.from === path || l.to === path
   const ends = lines.filter(l => (at && isEnd(l, selected)) || isEnd(l, hovered)).sort((a, b) => Number(b.blind) - Number(a.blind))
-  const near = new Set([selected, hovered, ...ends.flatMap(l => [l.from, l.to])].filter(path => path !== null && shapes.has(path)) as string[]), shade = near.size ? veil(picture, near, at ? VEIL : THIN_VEIL) : ''
+  const near = new Set([selected, hovered, ...ends.flatMap(l => [l.from, l.to])].filter(path => path !== null && shapes.has(path)) as string[]), holes = near.size ? veil(picture, near, at ? VEIL : THIN_VEIL) : ''
+  const shade = holes.length < most / 2 ? holes : '' // the lines tell more than the veil
   const whole = (lit: string, plays = motion(width, height, [], null)) =>
     svg(picture, (ends.length ? WIRE_DEFS : '') + (light?.defs ?? '') + (full && BOX_DEFS) + plays.defs, shade + (light?.glow ?? '') + lit + plays.under + full + (light?.ring ?? '') + plays.over)
 
-  const wires = { claude: [] as string[], red: [] as string[] }, lit = () => wireGroup('claude', null, 1, wires.claude) + wireGroup('red', null, 1, wires.red)
-  let room = most - whole(wireGroup('claude', null, 1, [' ']) + wireGroup('red', null, 1, [' '])).length
+  const wires = { claude: [] as string[], red: [] as string[] }, lit = () => wireGroup('claude', LIT, 1, wires.claude) + wireGroup('red', LIT, 1, wires.red)
+  let room = most - whole(wireGroup('claude', LIT, 1, [' ']) + wireGroup('red', LIT, 1, [' '])).length
   for (const l of ends) {
-    const markup = wire(l, 2.4)
+    const markup = wire(l)
     if (markup.length <= room) { wires[l.blind ? 'red' : 'claude'].push(markup); room -= markup.length }
   }
   const touched = [...playing].flatMap(([path, age]) => {

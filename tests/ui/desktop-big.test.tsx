@@ -95,6 +95,38 @@ test('F10 a source always fits, also where changed files alone are too many: the
   expect(written(source, name(59))).toBe(true)
 })
 
+test('F10 where a command creates 400 files the pane is still drawn: changed files leave too, blind spots last, and the footer counts them', async ($, on) => {
+  const created = Array.from({ length: 400 }, (_, i) => node(`gen/model-number-${i}.ts`, i + 10, { change: 'created', added: 120, mainLoop: false, agents: ['x'] }))
+  const unseen = node('old/unseen.ts', 1, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `make`' }), importer = node('old/importer.ts', 2, { state: 'ghost', tokens: null })
+  ui(on, { isPlaced: true }, ['desktop'], null)
+  seedState(on, { graph: graphOf([unseen, importer, ...created], [imports(importer.path, created[399]!.path, { blind: true })]) })
+  await start($)
+  const pane = await mount($, 'desktop', 89, 34), [graph, over] = (await pane.findAll({ type: 'Svg' })).map((s: any) => s.props.source as string)
+  for (const source of [graph!, over!]) expect(source.length).toBeLessThanOrEqual(LIMIT)
+  expect([written(graph!, 'unseen.ts'), graph!.includes('>importer.ts<'), graph!.includes('>model-number-399.ts<')]).toEqual([true, true, true])
+  expect(shapes(graph!)).toBeLessThan(402)
+  expect(textRows(await pane.find({ key: 'below' })).join('\n')).toContain(`+${402 - shapes(graph!)} more in the list`)
+})
+
+test('F10 files that have no place in a very narrow pane count in the footer too', async ($, on) => {
+  ui(on, { isPlaced: true }, ['desktop'], null)
+  seedState(on, { graph: graphOf(Array.from({ length: 220 }, (_, i) => node(`src/f${i}.ts`, i + 1, { state: 'ghost', tokens: null }))) })
+  await start($)
+  const pane = await mount($, 'desktop', 16, 34), source = (await pane.find({ type: 'Svg' })).props.source as string
+  expect(shapes(source)).toBeLessThan(220)
+  expect(source.length).toBeLessThan(LIMIT - STEP) // so it was height, not length
+  expect(textRows(await pane.find({ key: 'below' })).join('\n')).toContain(`+${220 - shapes(source)} more`)
+})
+
+test('F10 the second picture fits also where the files next to the selected one are too many for a hole each in the veil', () => {
+  const hub = node('hub.ts', 1000), nodes = Array.from({ length: 60 }, (_, i) => node(PATH(i), i + 1)), { picture } = drawn(graphOf([hub, ...nodes], nodes.map(n => imports(hub.path, n.path))))
+  for (const most of [40_000, 6000]) {
+    const over = overSource(picture, hub.path, '', new Map(), [], null, most)
+    expect(over.length).toBeLessThanOrEqual(most)
+    expect(over).toContain('stroke="var(--claude)" stroke-width="2"') // the halo
+  }
+})
+
 test('F10 the second picture keeps its own limit for a file with very many lines, the blind ones first', () => {
   const hub = node('hub.ts', 1000, { change: 'edited' }), nodes = Array.from({ length: 30 }, (_, i) => node(PATH(i), i + 1, { change: 'edited' }))
   const { picture } = drawn(graphOf([hub, ...nodes], nodes.flatMap(n => [imports(hub.path, n.path), imports(n.path, hub.path, { blind: true })])))

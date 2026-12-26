@@ -38,9 +38,9 @@ const placedBy = ({ graph, plan }: View) => [plan, ...(graph === plan ? [] : [gr
 /** Where the terminal has the files, if every one has its place there and each that was opened a box: null where that takes more than `rows`. */
 function placeFitting(graph: Graph, layout: Layout, columns: number, rows: number): Boxes | null {
   const files = Object.values(graph.files), opened = files.filter(n => n.state !== 'ghost').length
-  // Where the boxes alone take more cells than there are, nothing fits, and finding that out folder by folder is slow.
+  // Where the boxes alone take more cells than there are, there is nothing to try.
   if (files.reduce((sum, n) => sum + (n.state === 'ghost' ? 1 : 3) * (content(n).length + PAD), 0) > columns * rows) return null
-  const boxes = placeBoxes(graph, layout, columns, rows, nowOf(graph)), placed = [...boxes.placed.values()]
+  const boxes = placeBoxes(graph, layout, columns, rows, nowOf(graph), true), placed = [...(boxes?.placed.values() ?? [])]
   return placed.length === files.length && placed.filter(p => p.boxed).length === opened ? boxes : null
 }
 
@@ -85,7 +85,7 @@ export function graphSource(picture: Picture, view: View, most = MAX_SOURCE): Dr
 /**
  * The folders, the import lines, then the files. The file Claude is working on is in its orange, with its lines; the more of the others there are, the fainter they are. Nothing of it depends on what is selected.
  * F10: where the source would be too long, details leave one at a time until it fits, those of the file touched longest ago first: the names of files never opened, those files with their lines, then the names of unchanged files.
- * A changed file and a blind spot stay. Past what the ticket names, so that the source always fits: the other lines, the unchanged files, the folders, all but the name and change of what is left, the blind lines, and last changed files.
+ * A changed file and a blind spot stay. Past what the ticket names, so that the source always fits: the other lines, the unchanged files, the folders, all but the name and change of what is left, the blind lines, then changed files, and last blind spots.
  */
 function written(picture: Picture, { graph, earlier }: View, most: number): Drawing {
   const files = Object.values(graph.files)
@@ -112,7 +112,8 @@ function written(picture: Picture, { graph, earlier }: View, most: number): Draw
   }
   function* losses() {
     const oldest = [...placed.keys()].sort((a, b) => graph.files[a]!.touched - graph.files[b]!.touched), isKept = (path: string) => !!graph.files[path]!.change || told.blind.has(path)
-    const kept = oldest.filter(isKept), [ghosts, unchanged] = [true, false].map(isGhost => oldest.filter(p => !isKept(p) && (graph.files[p]!.state === 'ghost') === isGhost)) as [string[], string[]]
+    const isUnseen = (path: string) => told.blind.has(path) || graph.files[path]!.change === 'blind'
+    const kept = oldest.filter(isKept).sort((a, b) => Number(isUnseen(a)) - Number(isUnseen(b))), [ghosts, unchanged] = [true, false].map(isGhost => oldest.filter(p => !isKept(p) && (graph.files[p]!.state === 'ghost') === isGhost)) as [string[], string[]]
     for (const p of ghosts) yield shorten(p, 'none')
     for (const p of ghosts) yield remove(p)
     for (const p of unchanged) yield shorten(p, 'none')

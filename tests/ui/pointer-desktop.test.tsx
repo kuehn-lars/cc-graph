@@ -34,7 +34,7 @@ async function boxOf(pane: any, name: string) {
 }
 
 /** The lit import lines of a second picture. */
-const linesOf = (source: string) => (source.match(/stroke-width="2\.4"/g) ?? []).length
+const linesOf = (source: string) => [...source.matchAll(/<g [^>]*marker-end=[^>]*>(.*?)<\/g>/g)].reduce((n, [, lines]) => n + lines!.split('<path').length - 1, 0) // each with a head at its end
 
 /** A pointer event at the pixel `px, py` of the pictures, as the layer hears it: in its cells, with the fraction. */
 async function at(pane: any, px: number, py: number, type: 'move' | 'down' = 'move') {

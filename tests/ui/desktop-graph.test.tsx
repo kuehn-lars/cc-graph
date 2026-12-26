@@ -67,9 +67,9 @@ test('F13 an earlier turn without files says so on desktop, with no example and 
   expect(await pictures(pane)).toEqual([])
 })
 
-/** Sixty files in six folders, each changed, joined by 120 imports. */
-const sixty = () => {
-  const nodes = Array.from({ length: 60 }, (_, i) => node(`src/features/section${i % 6}/component-number-${i}.tsx`, i + 1, { change: 'edited', added: 120, removed: 45, tokens: 4000 }))
+/** Sixty files in `folders` folders, each changed, joined by 120 imports. */
+const sixty = (folders = 6) => {
+  const nodes = Array.from({ length: 60 }, (_, i) => node(`src/features/section${i % folders}/component-number-${i}.tsx`, i + 1, { change: 'edited', added: 120, removed: 45, tokens: 4000 }))
   return graphOf(nodes, Array.from({ length: 120 }, (_, i) => imports(nodes[i % 60]!.path, nodes[(i * 7 + 1) % 60]!.path)))
 }
 
@@ -199,9 +199,9 @@ test('F13 on desktop an earlier turn is drawn in the places of the live graph', 
   expect(earlier.source).not.toContain('working on it')
 })
 
-test('NFR-P3 a render of 60 nodes and 120 edges on desktop takes under 50 ms also when every line is worked out anew', { timeoutMs: 90_000 }, async ($, on) => {
+for (const folders of [6, 48]) test(`NFR-P3 a render of 60 nodes in ${folders} folders and 120 edges on desktop takes under 50 ms also when every line is worked out anew`, { timeoutMs: 90_000 }, async ($, on) => {
   ui(on, { isPlaced: true }, ['desktop'], null)
-  seedState(on, { graph: sixty() })
+  seedState(on, { graph: sixty(folders) })
   await start($)
   let columns = 100
   await expectUnder(50, async () => {
