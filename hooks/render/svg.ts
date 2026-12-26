@@ -1,4 +1,5 @@
 // Pure: what the pictures of the graph are written with (F10): their colours, text and shapes as markup, and the document around them.
+import { n1 } from '../layout/curves'
 import { cols } from './width'
 
 // The picked look: warm greys like the app's, one orange for what Claude works on, and few others that each mean one thing. Dark, and light where the viewer is.
@@ -13,8 +14,6 @@ const FONT = `-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif`
 export const svg = ({ width, height }: { width: number; height: number }, defs: string, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="${FONT}"><style>${COLOURS}</style><defs>${defs}</defs>${body}</svg>`
 
-/** A number with one decimal: what a pixel needs, and no more characters. */
-export const n1 = (v: number) => String(Math.round(v * 10) / 10)
 /** A text as it stands in markup: what XML reads as markup is escaped, and what it refuses altogether (most control characters, half a surrogate pair) is shown as "�". */
 export const esc = (s: string) => s.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '�').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 

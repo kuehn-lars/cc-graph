@@ -1,9 +1,9 @@
 // Pure: the picture that lies over the graph where the surface draws vectors (F10): all that changes without the graph, so that the graph stays as it was.
-import type { Curve } from '../layout/curves'
+import { n1, type Curve } from '../layout/curves'
 import { BOX_DEFS, type Shape } from './box'
 import { BAND, motion, type Playing } from './motion'
 import { MAX_SOURCE, type Picture } from './picture'
-import { n1, rect, svg } from './svg'
+import { rect, svg } from './svg'
 import { WIRE_DEFS, wire, wireGroup } from './wire'
 
 // How much of the graph the veil takes away while a file is selected, and while the pointer is on one.

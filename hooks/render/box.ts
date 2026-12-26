@@ -1,12 +1,12 @@
 // Pure: a file in the pictures of the graph (F10), as markup: a box for one that was opened, a tag for one that wasn't or for one of a graph too big for boxes.
 import type { FileNode, NodeState } from '../../types'
-import type { Rect } from '../layout/curves'
+import { n1, type Rect } from '../layout/curves'
 import { fileName } from '../layout/seed'
 import { STATE_WORD } from './legend'
 import { count } from './meter'
 import { TONE, changeParts, solid } from './palette'
 import type { Placed } from './place'
-import { cut, esc, n1, rect, text, textWidth, type Ink } from './svg'
+import { cut, esc, rect, text, textWidth, type Ink } from './svg'
 
 /** A column and a row of the pane in the desktop app, in CSS pixels (measured there, F10). */
 export const COLUMN_PX = 8.8, ROW_PX = 20

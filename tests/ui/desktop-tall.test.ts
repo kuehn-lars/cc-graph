@@ -55,17 +55,12 @@ test('F10 no two files and no two folders share a cell, and every file is in its
   const files = Array.from({ length: 80 }, (_, i) => node(`src/part${i % 7}/${'long-'.repeat(i % 4)}file-${i}.ts`, i + 1, i % 6 === 0 ? { state: 'ghost', tokens: null } : i % 5 === 0 ? { change: 'edited', added: 120, removed: 4 } : {}))
   const graph = graphOf(files, Array.from({ length: 120 }, (_, i) => imports(files[i % 80]!.path, files[(i * 7 + 3) % 80]!.path)))
   for (const columns of [30, 57, 122]) {
-    const { placed, frames, rows } = placeTall(graph, columns, 10, MOST), taken = new Set<string>()
+    const { placed, frames, rows } = placeTall(graph, columns, 10, MOST)
     expect(placed.size).toBe(80)
-    const take = (kind: string, left: number, top: number, w: number, h: number) => {
-      expect(left >= 0 && top >= 0 && left + w <= columns && top + h <= rows).toBe(true)
-      for (let y = top; y < top + h; y++) for (let x = left; x < left + w; x++) {
-        expect(taken.has(`${kind} ${x} ${y}`)).toBe(false)
-        taken.add(`${kind} ${x} ${y}`)
-      }
+    for (const all of [frames.map(f => ({ left: f.left, top: f.top, w: f.g.w, h: f.g.h })), [...placed.values()]]) {
+      expect(all.every(r => r.left >= 0 && r.top >= 0 && r.left + r.w <= columns && r.top + r.h <= rows)).toBe(true)
+      expect(all.some((r, i) => all.slice(i + 1).some(o => r.left < o.left + o.w && o.left < r.left + r.w && r.top < o.top + o.h && o.top < r.top + r.h))).toBe(false)
     }
-    for (const { g, left, top } of frames) take('folder', left, top, g.w, g.h)
-    for (const p of placed.values()) take('file', p.left, p.top, p.w, p.h)
     for (const { g, left, top } of frames) for (const { node: n } of g.members) {
       const p = placed.get(n.path)!
       expect(p.left > left && p.left + p.w < left + g.w && p.top > top && p.top + p.h < top + g.h).toBe(true)

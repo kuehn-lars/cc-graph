@@ -28,7 +28,8 @@ export const HEAD = 7
 const TIGHT = 12, CORNER = 6 // the least height above or below a box in which a line gets to it, and what it takes to turn into its side instead
 const ENDS = 13 // the most between two ends on one side
 
-const n1 = (v: number) => String(Math.round(v * 10) / 10)
+/** A number with one decimal: what a pixel needs, and no more characters. */
+export const n1 = (v: number) => String(Math.round(v * 10) / 10)
 const within = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v)))
 
 /** The strips of a picture `width × height`, from the top. A gap counts how many lines run down through it. */
