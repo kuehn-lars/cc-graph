@@ -208,7 +208,7 @@ test('F10-AC14 a hover draws the second picture again, which goes on with what p
   await clock.advance(100) // the layout pass
   const playedFor = async () => -Number(/class="flash"[^>]*animation-delay:(-?\d+)ms/.exec((await pictures(pane))[1].source)?.[1])
   await clock.advance(200)
-  await onto(pane, 'password.ts')
+  await onto(pane, 'login.ts')
   expect(await playedFor()).toBe(300) // as long ago as the Read, so nothing starts over
-  expect(linesOf((await pictures(pane))[1].source)).toBe(1) // login.ts imports it
+  expect(linesOf((await pictures(pane))[1].source)).toBe(2) // login.ts imports two files
 })
