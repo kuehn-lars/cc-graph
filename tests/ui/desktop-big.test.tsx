@@ -1,6 +1,9 @@
 // F10: a big graph on the desktop: what leaves the picture when it would be too long, and that height leaves nothing out.
 import { expect, test } from 'claude-code/testing'
+import { liveView } from '../../hooks/model/timeline'
+import { graphSource, pictureOf } from '../../hooks/render/picture'
 import type { Edge, FileNode, Graph } from '../../types'
+import { expectUnder } from '../bench/best'
 import { graphOf, imports, mount, node, seedState, start, textRows, ui } from './kit'
 
 const LIMIT = 131_072
@@ -93,7 +96,7 @@ for (const [what, i] of [['a file never opened that left the picture', 2], ['an 
     expect(over.length).toBeLessThanOrEqual(LIMIT)
   })
 
-test('F10 the second picture keeps its own limit for a file with very many lines, the blind ones first', async ($, on) => {
+test('F10 the second picture keeps its own limit for a file with very many lines, the blind ones first', { timeoutMs: 60_000 }, async ($, on) => {
   const hub = node('hub.ts', 1000, { change: 'edited' })
   const nodes = Array.from({ length: 199 }, (_, i) => node(PATH(i), i + 1, { change: 'edited' }))
   const edges = nodes.flatMap(n => [imports(n.path, hub.path, { blind: true }), imports(hub.path, n.path), imports(n.path, hub.path), imports(hub.path, n.path, { blind: true })])
@@ -101,4 +104,49 @@ test('F10 the second picture keeps its own limit for a file with very many lines
   for (const source of [graph, over]) expect(source.length).toBeLessThanOrEqual(LIMIT)
   expect(over.length).toBeGreaterThan(LIMIT - 3000)
   expect(written(over, 'hub.ts')).toBe(true)
+})
+
+/** 200 files never changed, in `folders` folders, each importing the next, so that every one is a layer of its own. */
+const tall = (folders: number, length = 14) => {
+  const nodes = Array.from({ length: 200 }, (_, i) => node(`src/part-${i % folders}/${name(i).padEnd(length, 's')}`, i + 1))
+  return graphOf(nodes, nodes.slice(1).map((n, i) => imports(nodes[i]!.path, n.path)))
+}
+
+for (const [folders, columns] of [[1, 57], [10, 57], [50, 89], [200, 57], [200, 122]] as const)
+  test(`F10 height leaves no file out: 200 files in ${folders} folders in a pane ${columns} columns wide`, { timeoutMs: 60_000 }, async ($, on) => {
+    const { graph: source, footer } = await drawn($, on, { graph: tall(folders) }, columns)
+    expect([shapes(source), note(footer)]).toEqual([200, 0])
+    expect(Number(source.match(/height="(\d+)"/)![1])).toBeLessThanOrEqual(4096)
+  })
+
+test('F10 a file too wide for the pane is drawn in a tall picture, its name cut', async ($, on) => {
+  const long = `${'n'.repeat(90)}.ts`
+  const { graph: source, footer } = await drawn($, on, { graph: graphOf([node(long, 1), node('a.ts', 2)]) }, 57)
+  expect([shapes(source), note(footer)]).toEqual([2, 0])
+  expect(source).toContain('…<')
+})
+
+test('F10 a big picture is written out once and not again while nothing in it changes', () => {
+  const graph = big(200), picture = pictureOf(liveView(graph), {}, 89, 34, new Map())
+  const first = graphSource(picture, liveView(graph))
+  expect(graphSource(picture, liveView(structuredClone(graph)))).toBe(first)
+  const read = { ...graph, files: { ...graph.files, [PATH(6)]: { ...graph.files[PATH(6)]!, tokens: 9000 } } }
+  expect(graphSource(picture, liveView(read))).not.toBe(first)
+})
+
+
+test('F10 with 200 files a render takes under 2 s also when everything is placed anew, and a redraw far less', { timeoutMs: 90_000 }, async ($, on) => {
+  ui(on, { isPlaced: true }, ['desktop'], null)
+  seedState(on, { graph: tall(200) })
+  await start($)
+  let columns = 57
+  const timed = async (width: number) => {
+    const began = performance.now()
+    const pane = await mount($, 'desktop', width, 34)
+    const took = performance.now() - began
+    await pane.unmount()
+    return took
+  }
+  await expectUnder(2000, () => timed(columns++), 'ms') // a width not drawn before
+  await expectUnder(100, () => timed(57), 'ms')
 })

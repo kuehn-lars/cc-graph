@@ -21,7 +21,7 @@ const MAX_PX = 4096
 export const MAX_COLUMNS = Math.floor(MAX_PX / COLUMN_PX), MAX_ROWS = Math.floor(MAX_PX / ROW_PX)
 
 /** Where everything goes in a picture of `columns × rows` cells, which is `width × height` pixels. */
-export type Picture = Places & { columns: number; rows: number; width: number; height: number }
+export type Picture = Places & { columns: number; rows: number; width: number; height: number; drawn?: { of: string; drawing: Drawing } }
 /** The places of the pictures drawn before, by all that they depend on. */
 export type Pictures = Map<string, Picture>
 const KEPT = 4
@@ -235,7 +235,14 @@ export type Drawing = { source: string; missing: number; cut: Map<string, string
  * F10: where the source would be too long, details leave one at a time until it fits, those of the file touched longest ago first: the names of files never opened, those files with their lines, then the names of unchanged files.
  * A changed file and a blind spot stay. Past what the ticket names, so that the source always fits: the other lines, the unchanged files, the folders, all but the name and change of what is left, and last the blind lines.
  */
-export function graphSource(picture: Picture, { graph, earlier }: View): Drawing {
+export function graphSource(picture: Picture, view: View): Drawing {
+  // Every redraw asks for it, and a big graph takes long to write out: the last one is kept with the places it was drawn on.
+  const of = JSON.stringify([view.earlier !== null, view.graph.files, view.graph.edges])
+  if (picture.drawn?.of !== of) picture.drawn = { of, drawing: written(picture, view) }
+  return picture.drawn.drawing
+}
+
+function written(picture: Picture, { graph, earlier }: View): Drawing {
   const files = Object.values(graph.files), none = new Map<string, string>()
   if (!files.length) return { source: svg(picture, '', words(picture, earlier ? NO_FILES : WELCOME)), missing: 0, cut: none }
   const { placed, frames, lines, focus: now } = picture
@@ -295,18 +302,18 @@ export function graphSource(picture: Picture, { graph, earlier }: View): Drawing
 
 /**
  * What lies over the graph and changes without it: the halo of the selected file and its lines, lit. The lines run under the files, as in the graph.
- * `words` is the selected file in full, where the graph has not the room for that. Its own source has the same limit: of the lines of a file with very many, the blind ones come first.
+ * `full` is the selected file with all its words, where the graph has not the room for that. Its own source has the same limit: of the lines of a file with very many, the blind ones come first.
  */
-export function overSource(picture: Picture, selected: string | null, words = ''): string {
+export function overSource(picture: Picture, selected: string | null, full = ''): string {
   const p = selected === null ? undefined : picture.placed.get(selected)
   if (!p) return svg(picture, '', '')
   const { x, y, w, h, rx } = boxOf(p), inWay = boxesOf(picture.placed)
   const mask = `<mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="${picture.width}" height="${picture.height}"><rect width="${picture.width}" height="${picture.height}" fill="#fff"/>${inWay.map(b => rect(b.x, b.y, b.w, b.h, b.rx, 'fill="#000"')).join('')}</mask>`
   const glow = `<filter id="soft" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="4"/></filter>`
-  const whole = (lit: string) => svg(picture, mask + glow + (words && DEFS),
+  const whole = (lit: string) => svg(picture, mask + glow + (full && DEFS),
     `<g mask="url(#under)">${lit}`
     + rect(x - 5, y - 5, w + 10, h + 10, rx + 5, 'fill="none" stroke="var(--claude)" stroke-width="6" stroke-opacity=".55" filter="url(#soft)"') + '</g>'
-    + words
+    + full
     + rect(x - 4, y - 4, w + 8, h + 8, rx + 4, 'fill="none" stroke="var(--claude)" stroke-width="2"'))
   let lit = '', room = MAX_SOURCE - whole('').length
   for (const l of picture.lines.filter(l => l.from === selected || l.to === selected).sort((a, b) => Number(b.blind) - Number(a.blind))) {
