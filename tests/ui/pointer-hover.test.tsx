@@ -369,3 +369,18 @@ for (const [folders, columns, rows, isLit] of [[25, 300, 120, true], [100, 300, 
     expect(says(label![0]!)).toBe('lib/hub.ts')
     expect([...cells].some(([k]) => Number(k.split(',')[1]) < box.top - 3)).toBe(isLit)
   })
+
+for (const [columns, rows] of [[41, 23], [57, 30], [72, 34], [101, 41]] as const)
+  test(`F10-AC17 in a terminal pane of ${columns} by ${rows} every box over the graph, in the layer and out of it, starts at a whole cell and is whole cells wide and high`, async ($, on) => {
+    const { pane, values } = await open($, on, { graph: BUSY, columns, rows }), { files } = (await pane.find({ type: 'Client' })).props.props
+    for (const selected of [null, ...files.map((f: any) => f.path)]) {
+      values.selected = selected
+      await pane.redraw()
+      const over = (await pane.findAll({ type: 'Box' })).filter((b: any) => b.props.position === 'absolute')
+      expect(over.map((b: any) => b.key)).toEqual(['pointer-box', ...(selected ? ['card'] : [])])
+      for (const b of over) for (const side of ['left', 'top', 'width', 'height']) expect([b.key, side, Number.isInteger(b.props[side])]).toEqual([b.key, side, true])
+      const { width, height } = (await pane.find({ type: 'Client' })).props
+      expect([Number.isInteger(width), Number.isInteger(height)]).toEqual([true, true])
+      for (const f of files) { await move(pane, f.left, f.top); await layerDraws(pane) } // refuses a part of a cell in the layer
+    }
+  })
