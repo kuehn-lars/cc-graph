@@ -1,10 +1,9 @@
 // Pure: the cells of the graph, a `Raster` of boxes joined by box-drawing lines (F09-R23..R27), the light that runs over them, and their packed form.
 import type { FileNode, Layout } from '../../types'
 import { HIDDEN, cellsOf, type Line } from '../layout/route'
-import { fileName } from '../layout/seed'
 import type { View } from '../model/timeline'
 import { CHANGE_TONE, DEFAULT, FILL, NAME, STATE_TONE, TONE, mix, solid } from './palette'
-import { PAD, place } from './place'
+import { PAD, nameIn, place, type Placed } from './place'
 
 /** `[codePoint, foreground, background]` per cell, row-major, three words a cell: the Raster's own layout. */
 type Cells = Uint32Array
@@ -17,10 +16,10 @@ const ARROW = { [DOWN]: '▼', [UP]: '▲' } as Record<number, string> // by the
 const BOTH = '⇅' // two files that import each other, a single row apart
 
 /**
- * The painted graph and what lights it up: the cells of each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports.
+ * The painted graph and what lights it up: each file's box, and of each lit line how far along it a cell is, 0 at the importer and 1 at the file it imports.
  * `lines` and `wires`, 1 for a cell where a line can be seen, are for the hover.
  */
-export type Scene = { cells: Cells; columns: number; boxes: Map<string, number[]>; flow: Map<number, number>; lines: Line[]; wires: Uint8Array }
+export type Scene = { cells: Cells; columns: number; boxes: Map<string, Placed>; flow: Map<number, number>; lines: Line[]; wires: Uint8Array }
 /** F09-R27: `touch`: the boxes of `paths` flash and light runs down the lines of the focus. `open`: a band of light crosses the graph once. `step` counts from 0; past the last one the frame is plain. */
 export type Pulse = { kind: 'touch' | 'open'; paths: string[]; step: number }
 export const PULSE_STEPS = { touch: 10, open: 14 }
@@ -56,6 +55,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
     return scene
   }
   const { placed, frames, lines, taken, focus } = place(view, layout, columns, rows, selected)
+  scene.boxes = placed
   scene.lines = lines
 
   // F09-R30: the frames under the lines.
@@ -107,8 +107,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
   for (const p of placed.values()) {
     const { node, text, left, top, w, boxed } = p, isFocus = node.path === focus, fill = fillOf(node, isFocus)
     const at = (x: number, y: number) => (top + y) * columns + left + x
-    scene.boxes.set(node.path, Array.from({ length: p.h * w }, (_, k) => at(k % w, Math.floor(k / w))))
-    const middle = boxed ? 1 : 0
+    const { row: middle, from, to } = nameIn(p)
     for (let k = 0; k < w; k++) set(at(k, middle), ' ', DEFAULT, fill ?? DEFAULT)
     if (boxed) {
       const bar = node.tokens === null ? 0 : Math.max(1, Math.round((w - 2) * Math.sqrt(node.tokens / biggest)))
@@ -121,8 +120,7 @@ export function paint(view: View, layout: Layout, columns: number, rows: number,
       if (fill === null) { set(at(0, 1), '┆', border); set(at(w - 1, 1), '┆', border) }
     }
     // The focus's name is bright on its box; a tag that is not in context has no fill, so its name takes Claude's colour instead.
-    const end = 2 + [...fileName(node.path)].length
-    text.forEach(([c, fg], k) => set(at(PAD + k, middle), c, isFocus && k >= 2 && k < end ? (fill === null ? TONE.claude.rgb : NAME) : fg, fill ?? DEFAULT))
+    text.forEach(([c, fg], k) => set(at(PAD + k, middle), c, isFocus && PAD + k >= from && PAD + k < to ? (fill === null ? TONE.claude.rgb : NAME) : fg, fill ?? DEFAULT))
     // F08-R8: the key that opens the file's card, as a key cap at its left end.
     const key = picks.indexOf(node.path) + 1
     if (key) set(at(0, middle), String(key), TONE.ink.rgb, TONE.inContext.rgb)
@@ -154,7 +152,7 @@ export function light({ cells, columns, boxes, flow }: Scene, { kind, paths, ste
     if (out[i * 3 + 2] !== DEFAULT) out[i * 3 + 2] = mix(out[i * 3 + 2]!, NAME, part * 0.6)
   }
   if (kind === 'touch') {
-    for (const path of paths) for (const i of boxes.get(path) ?? []) glow(i, 0.9 * (1 - done) ** 2)
+    for (const { left, top, w, h } of paths.flatMap(path => boxes.get(path) ?? [])) for (let y = top; y < top + h; y++) for (let x = left; x < left + w; x++) glow(y * columns + x, 0.9 * (1 - done) ** 2)
     for (const [i, t] of flow) glow(i, 1 - Math.abs(t - done * 1.3) / 0.22)
     return out
   }

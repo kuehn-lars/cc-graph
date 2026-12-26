@@ -2,7 +2,7 @@
 import type { Elements } from 'claude-code'
 import type { Fill, Graph, MemoryNote } from '../../types'
 import { fileName } from '../layout/seed'
-import { cardOver, renderCard, type Facts, type Spot } from './card'
+import { cardOver, renderCard, type Facts } from './card'
 import { encode, type Scene } from './cells'
 import { hoverOf, type Target } from './hover'
 import { KEY_GAP, buttons, keyRows, type Key } from './keys'
@@ -11,6 +11,7 @@ import { pathSegs, segLine } from './line'
 import { FOOTER_NOTES, HOTKEY_ROWS, byNewest, edgeWords, fit } from './list'
 import { meterSegs } from './meter'
 import { TONE, changeParts, nowNode } from './palette'
+import { spotOf } from './place'
 import type { PointerProps } from './pointer'
 import { cols, dim, type Seg } from './width'
 
@@ -80,12 +81,6 @@ function nowSegs(graph: Graph, columns: number, selected: string | null): Seg[] 
   ]
 }
 
-/** Where the `cells` of a box lie on a graph `width` columns wide. */
-const spotOf = (cells: number[], width: number): Spot => {
-  const [first, last] = [cells[0]!, cells.at(-1)!], left = first % width, top = Math.floor(first / width)
-  return { left, top, columns: (last % width) - left + 1, rows: Math.floor(last / width) - top + 1 }
-}
-
 /** What the pointer layer is handed. Where it would be too much, the import lines are the first to go and then the rest of the hover, so that a click still opens a card; null where the paths alone are too much. */
 function pointerProps(graph: Graph, scene: Scene, rows: number, files: Target[], card: Target | null): PointerProps | null {
   const hover = hoverOf(graph, scene, files)
@@ -101,7 +96,7 @@ type Drawn = { graph: Graph; scene: Scene; memory: MemoryNote[]; fill: Fill | nu
 /** `scene` is what the raster shows. `columns` are the text's, with a `margin` at each side; the raster has the margins too. */
 export function renderGraph(table: Table, { graph, scene, memory, fill, notes, columns, margin, room, selected, picks, card, showBlind, isAwake, hasPointer }: Drawn) {
   const { Box, Text, Raster, Client } = table, width = scene.columns
-  const files = [...scene.boxes].map(([path, cells]) => ({ path, ...spotOf(cells, width) }))
+  const files = Array.from(scene.boxes, ([path, box]) => ({ path, ...spotOf(box) }))
   const box = card && files.find(f => f.path === card.file.path)
   const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns: width, rows: room.rows, margin })
   const pointer = hasPointer && pointerProps(graph, scene, room.rows, files, card && over && { path: card.file.path, ...over.spot })

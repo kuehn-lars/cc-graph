@@ -6,6 +6,8 @@ import type { View } from '../model/timeline'
 import { CHANGE_TONE, DEFAULT, GLYPH, NAME, STATE_TONE, TONE, changeParts, nowNode, solid } from './palette'
 import { cols, tail } from './width'
 
+/** A rectangle of cells, counted from the graph's top left corner: a file's box, or the card over the graph. */
+export type Spot = { left: number; top: number; columns: number; rows: number }
 /** A node on the raster: its content row's characters and colours, its box (or tag), and the rows of its folder's frame. */
 export type Placed = { node: FileNode; text: [string, number][]; left: number; top: number; w: number; h: number; boxed: boolean; frame: { top: number; bottom: number } }
 type Member = { node: FileNode; text: [string, number][]; at: { x: number; y: number }; layer: number }
@@ -19,6 +21,8 @@ type Boxes = { placed: Map<string, Placed>; frames: Frame[] }
 /** Where everything of a graph goes, in whole cells: its files, its folders' frames and its import lines, with what a line meets in each cell (see `route`). `focus` is the selected node or else the now node. */
 export type Places = Boxes & { lines: Line[]; taken: Uint8Array; focus: string | null }
 
+/** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
+export const PAD = 2
 /** F09-R24: what a box holds: the glyph, the file name (a character a Raster refuses as `?`; dimmed for a deleted file and one that is not in context), the change word. */
 function content(n: FileNode): [string, number][] {
   const name = solid(n.state) && n.change !== 'deleted' ? NAME : TONE.inactive.rgb
@@ -28,6 +32,10 @@ function content(n: FileNode): [string, number][] {
     ...(n.change ? [['  ', TONE.text] as const, ...changeParts(n)] : []).flatMap(([t, tone]) => [...t].map(c => [c, tone.rgb] as [string, number])),
   ]
 }
+
+/** Where the file name stands in a file's box or tag: its row, and its columns from the first to the one after the last. */
+export const nameIn = ({ node, boxed }: Placed) => ({ row: boxed ? 1 : 0, from: PAD + 2, to: PAD + 2 + [...fileName(node.path)].length })
+export const spotOf = ({ left, top, w, h }: Placed): Spot => ({ left, top, columns: w, rows: h })
 
 /** F09-R30: the layer of each of `ids` under the links `[from, to]`: 0 for one nothing links to, else one more than the deepest that links to it; a link that closes a cycle is ignored (depth first, in `ids` order). */
 function layers(ids: string[], links: [string, string][]) {
@@ -51,8 +59,6 @@ function layers(ids: string[], links: [string, string][]) {
 }
 
 const TITLE_COLUMNS = 24
-/** The columns before a file's glyph, in its box or tag: the key that opens it stands in the first. */
-export const PAD = 2
 
 /** F16: a folder's path in at most `room` columns: "…" stands for the folders that leave from its start; a last folder too long on its own loses its start. */
 function titleOf(folder: string, room: number) {

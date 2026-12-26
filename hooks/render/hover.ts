@@ -1,11 +1,9 @@
 // Pure: what the pointer layer is handed to light up the file under the pointer (F10): an excerpt of the painted graph, as plain data and short, because its props have a limit.
 import type { Graph } from '../../types'
 import { cellsOf, type Corner, type Line } from '../layout/route'
-import { fileName } from '../layout/seed'
-import type { Spot } from './card'
 import type { Scene } from './cells'
 import type { Fact } from './label'
-import { PAD } from './place'
+import { nameIn, type Spot } from './place'
 
 /** The two colours of a cell, as the raster has them, and whether the name of the file is written in it. */
 export type Ink = [foreground: number, background: number, isName: boolean]
@@ -47,10 +45,10 @@ function shared<T>(all: T[]) {
 }
 
 /** What a hover draws for each of `files`, and the lines between them. */
-export function hoverOf(graph: Graph, { cells, columns, lines, wires }: Scene, files: Target[]): Hover {
+export function hoverOf(graph: Graph, { cells, columns, boxes, lines, wires }: Scene, files: Target[]): Hover {
   const inks: Ink[] = [], inkOf = shared(inks)
   const boxOf = (f: Target): Row[] => Array.from({ length: f.rows }, (_, y) => {
-    const row: Row = [], from = PAD + 2, end = y === f.rows >> 1 ? from + [...fileName(f.path)].length : 0
+    const row: Row = [], name = nameIn(boxes.get(f.path)!), from = name.from, end = y === name.row ? name.to : 0
     for (let x = 0; x < f.columns; x++) {
       const i = ((f.top + y) * columns + f.left + x) * 3, char = String.fromCodePoint(cells[i]!), ink: Ink = [cells[i + 1]!, cells[i + 2]!, x >= from && x < end], last = inks[row.at(-2) as number]
       if (last && last[1] === ink[1] && last[2] === ink[2] && (last[0] === ink[0] || (char === ' ' && !ink[2]))) row[row.length - 1] += char // a space has no colour of its own

@@ -7,6 +7,7 @@ import { pathSegs, segLine } from './line'
 import { stateSegs } from './legend'
 import { badgeSegs, fit, fitPath } from './list'
 import { CHANGE_TONE, STATE_TONE, TONE } from './palette'
+import type { Spot } from './place'
 import { cols, dim, wrapSegs, type Seg } from './width'
 
 type Table = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'>
@@ -84,9 +85,6 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns: pane
   const frame = hasFrame ? (file.change ? CHANGE_TONE[file.change] : STATE_TONE[file.state]).key : null
   return { lines, keys: rows, frame, columns, rows: lines.length + rows.length + (hasFrame ? FRAME_ROWS : 0) }
 }
-
-/** The cells of the graph that the card covers, or a file's box, counted from the graph's top left corner. */
-export type Spot = { left: number; top: number; columns: number; rows: number }
 
 /** The card in at most `rows`: one that needs more says in its last line how many it leaves out. In a low place the frame goes first, then the ends of the keys' labels: from 3 rows and 10 columns on there is a line and every key. */
 function cardWithin(facts: Facts, rows: number): Card {

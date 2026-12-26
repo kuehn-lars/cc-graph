@@ -1,10 +1,10 @@
 // Pure: the label beside the file under the pointer (F10): what it says, and where it goes.
 import type { FileNode } from '../../types'
-import type { Spot } from './card'
 import { stateSegs } from './legend'
 import { pathSegs } from './line'
 import { badgeSegs } from './list'
 import { GLYPH, STATE_TONE } from './palette'
+import type { Spot } from './place'
 import { cols, dim, segCols, wrapSegs, type Seg } from './width'
 
 /** What the label says of a file, beside its path. */
