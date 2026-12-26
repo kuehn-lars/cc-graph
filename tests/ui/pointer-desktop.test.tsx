@@ -36,10 +36,13 @@ async function boxOf(pane: any, name: string) {
 /** The lit import lines of a second picture. */
 const linesOf = (source: string) => [...source.matchAll(/<g [^>]*marker-end=[^>]*>(.*?)<\/g>/g)].reduce((n, [, lines]) => n + lines!.split('<path').length - 1, 0) // each with a head at its end
 
+/** The pixels a picture is drawn in, whatever it is shown in. */
+const ownSize = (source: string) => /viewBox="0 0 (\d+) (\d+)"/.exec(source)!.slice(1).map(Number) as [number, number]
+
 /** A pointer event at the pixel `px, py` of the pictures, as the layer hears it: in its cells, with the fraction. */
 async function at(pane: any, px: number, py: number, type: 'move' | 'down' = 'move') {
-  const [graph] = await pictures(pane), { width, height } = (await pane.find({ type: 'Client' })).props
-  const fine = { x: (px / graph.width) * width, y: (py / graph.height) * height }
+  const [graph] = await pictures(pane), { columns, rows } = (await pane.find({ type: 'Client' })).props.props, [width, height] = ownSize(graph.source)
+  const fine = { x: (px / width) * columns, y: (py / height) * rows }
   await pane.pointer({ type, x: Math.floor(fine.x), y: Math.floor(fine.y), fine, ...(type === 'down' && { button: 'left' }) })
 }
 const click = (pane: any, px: number, py: number) => at(pane, px, py, 'down')
@@ -126,7 +129,7 @@ test('F10-AC10 after a click m in the layer fills the prompt once, w asks once a
 test('F10-AC16 F10-AC17 the layer has exactly as many rows as the pictures are high, and every offset and size over the graph is a whole number of cells', async ($, on) => {
   const { pane } = await open($, on, { state: { graph: graphOf([node('src/a.ts', 1), node('src/ghost.ts', 2, { state: 'ghost', tokens: null })]) } })
   const [graph] = await pictures(pane), layer = (await pane.find({ type: 'Client' })).props
-  expect([layer.width, layer.height]).toEqual([89, graph.height / 20])
+  expect([layer.width, layer.height, layer.props.columns]).toEqual(['100%', graph.height / 20, 89])
   for (const name of ['a.ts', 'ghost.ts']) {
     const [x, y] = [...graph.source.slice(0, graph.source.indexOf(`>${name}<`) + 1).matchAll(/<text x="([\d.]+)" y="([\d.]+)"/g)].at(-1)!.slice(1).map(Number) as [number, number]
     await at(pane, x + 2, y - 3) // in the name
@@ -183,7 +186,7 @@ test('F10 at every width the frame and the label of each file, a tag too, stay i
     const [graph] = await pictures(pane)
     for (const [, x, y] of graph.source.matchAll(/<text x="([\d.]+)" y="([\d.]+)" font-size="1(?:1\.5|3)"/g)) {
       await at(pane, Number(x) + 2, Number(y) - 3)
-      const { width, height } = (await pane.find({ type: 'Client' })).props, { children } = await pane.drawn({ in: 'pointer' })
+      const { columns: width, rows: height } = (await pane.find({ type: 'Client' })).props.props, { children } = await pane.drawn({ in: 'pointer' })
       expect(children.map((c: any) => c.props.key)).toEqual(['box', 'label'])
       for (const { props: b } of children) {
         for (const n of [b.left, b.top, b.width, b.height]) expect(Number.isInteger(n)).toBe(true)
@@ -223,11 +226,11 @@ test('F10-AC14 a hover draws the second picture again, which goes on with what p
 
 test('F10-AC13 F10-AC16 the layer takes where the pointer is as a share of the size it was laid out in, whatever that is', async ($, on) => {
   const { pane, selected } = await open($, on)
-  const { width, height } = (await pane.find({ type: 'Client' })).props, [graph] = await pictures(pane), paths = ['a.ts', 'c.ts'] as const
+  const { columns: width, rows: height } = (await pane.find({ type: 'Client' })).props.props, [wide, high] = ownSize((await pictures(pane))[0].source), paths = ['a.ts', 'c.ts'] as const
   for (const [i, scale] of [1.6, 0.7].entries()) {
     const columns = Math.round(width * scale), rows = Math.round(height * scale)
     await pane.resize({ columns, rows })
-    const b = await boxOf(pane, paths[i]!), fine = { x: ((b.x + b.w / 2) / graph.width) * columns, y: ((b.y + b.h / 2) / graph.height) * rows }
+    const b = await boxOf(pane, paths[i]!), fine = { x: ((b.x + b.w / 2) / wide) * columns, y: ((b.y + b.h / 2) / high) * rows }
     await pane.pointer({ type: 'down', x: Math.floor(fine.x), y: Math.floor(fine.y), fine, button: 'left' })
     await pane.key({ key: 'x' })
   }
@@ -286,4 +289,42 @@ test('F10 where the paths are too long for the layer\'s props the pictures are d
   const { pane } = await open($, on, { state: { graph: graphOf(long) } })
   expect((await pictures(pane)).length).toBe(2)
   expect(await pane.find({ type: 'Client' })).toBeUndefined()
+})
+
+// The app draws text in several sizes. A cell grows with it and a picture, which is told its pixels, doesn't; what a cell measures no API says. But the layer is as wide as the pictures, and told how many cells that is.
+test('F10 with another text size the pictures grow or shrink with the cells, so that the frame sits on its file and a click finds it', async ($, on) => {
+  const { pane, selected } = await open($, on), size = async () => (await pictures(pane)).map(p => [p.width, p.height]), { rows } = (await pane.find({ type: 'Client' })).props.props
+  const [[wide, high]] = await size() as [[number, number]], [{ source }] = await pictures(pane) as [any]
+  expect([wide, high]).toEqual([783, rows * 20])
+  await pane.resize({ columns: 71, rows }) // a cell of 11 pixels: the pictures are as wide as 71 of them, and should be as wide as 89
+  const grown = await size()
+  expect(grown[0]).toEqual(grown[1]!)
+  for (const [now, before] of [[grown[0]![0]!, wide], [grown[0]![1]!, high]] as const) expect(Math.abs(now / before - 1.25)).toBeLessThan(0.01)
+  expect((await pictures(pane))[0].source).toBe(source) // told to be larger, not drawn anew
+  await pane.resize({ columns: 89, rows }) // as the app lays it out then
+  expect(await size()).toEqual(grown)
+  await onto(pane, 'a.ts', 'down')
+  expect(selected()).toEqual(['src/a.ts'])
+})
+
+test('F10 a rounded cell more or less is no other text size, and what can\'t be one changes nothing', async ($, on) => {
+  const { pane, selected } = await open($, on), before = (await pictures(pane)).map(p => [p.width, p.height]), { rows } = (await pane.find({ type: 'Client' })).props.props
+  for (const columns of [88, 90, 1, 2000]) {
+    await pane.resize({ columns, rows })
+    expect((await pictures(pane)).map(p => [p.width, p.height])).toEqual(before)
+  }
+  for (const scale of [0, -1, 100, 'x', null]) await pane.post({ scale } as any)
+  expect((await pictures(pane)).map(p => [p.width, p.height])).toEqual(before)
+  await pane.resize({ columns: 89, rows })
+  await onto(pane, 'a.ts', 'down')
+  expect(selected()).toEqual(['src/a.ts'])
+})
+
+test('F10 at the largest text size a tall picture still keeps to 4096 pixels', async ($, on) => {
+  const files = Array.from({ length: 150 }, (_, i) => node(`src/part-${i}/file-${i}.ts`, i + 1))
+  const { pane } = await open($, on, { columns: 57, state: { graph: graphOf(files) } }), { columns, rows } = (await pane.find({ type: 'Client' })).props.props
+  await pane.resize({ columns: Math.round(columns / 1.8), rows })
+  const [graph] = await pictures(pane)
+  expect(graph.width).toBeGreaterThan(800)
+  expect(graph.height).toBeLessThanOrEqual(4096)
 })

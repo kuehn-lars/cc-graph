@@ -279,10 +279,14 @@ function layersNow($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<Render
     const layer = layers.get(surface), now = layer && become(layer)
     if (now && now !== layer) { layers.set(surface, now); isNew = true }
   }
-  if (isNew) $.ui.invalidate('ui.render')
+  if (isNew) redraw($)
 }
+const redraw = ($: Pick<CoreEngineInterface, 'ui'>) => $.ui.invalidate('ui.render')
 /** The keyboard is with the prompt on these surfaces. */
 const keysToPrompt = ($: Pick<CoreEngineInterface, 'ui'>, surfaces: Iterable<RenderSurface>) => layersNow($, surfaces, layer => withKeys(layer, false))
+
+// F10: how many times their own size the pictures of a surface are shown, for the app's text size.
+const scales = new Map<RenderSurface, number>()
 
 // F10: where the card over the pictures stood in the last render on each surface.
 const cards = new Map<RenderSurface, Opened>()
@@ -784,7 +788,8 @@ export const register: Register = (on, options) => {
     const out = await next(e)
     const post = postOf(e.data)
     if (!post) return out
-    const { hover } = post
+    const { hover, scale } = post
+    if (scale !== undefined && scale !== (scales.get(e.surface) ?? 1)) { scales.set(e.surface, scale); redraw($) }
     if (hover !== undefined) layersNow($, [e.surface], layer => withHover(layer, hover)) // a pointer at rest doesn't have the keyboard
     for (const act of unheard(heard, post)) void inTurn(() => doAct($, e.surface, act)).catch((err: unknown) => debug($, 'a post of the pointer layer failed', err))
     return out
@@ -839,7 +844,8 @@ export const register: Register = (on, options) => {
     const layout = view.layout ?? (await readLayout($)), hasFiles = Object.keys(view.graph.files).length > 0
     const size = graphShown && raster ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
     if (isGrid) drawn = size
-    const picture = graphShown && vector && hasFiles ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
+    const scale = scales.get(e.surface) ?? 1
+    const picture = graphShown && vector && hasFiles ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures, scale) : null
     const scene = size && paint(view, layout, size.columns, size.rows, selected)
     const record = playing.get(e.surface)
     if (!picture || view.earlier) record?.clear() // F10: what nobody saw as it happened is not played later
@@ -852,7 +858,7 @@ export const register: Register = (on, options) => {
     const isInLayer = !!layer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
     const pick = (path: string) => select($, path), shared = { fill, memory: await readMemory($), notes, columns, selected, showBlind: blindSpots, isAwake }
     const stage = vector && picture && renderPicture(vector, {
-      view, picture, card, opened: cards.get(e.surface) ?? null, select: pick, selected, hasPointer, notes, margin, showBlind: blindSpots, hovered: layer?.hovered ?? null, playing: record?.size ? stillPlaying(record, (await timeOf($)) ?? Infinity) : new Map(),
+      view, picture, card, opened: cards.get(e.surface) ?? null, select: pick, selected, hasPointer, scale, notes, margin, showBlind: blindSpots, hovered: layer?.hovered ?? null, playing: record?.size ? stillPlaying(record, (await timeOf($)) ?? Infinity) : new Map(),
     })
     keep(cards, e.surface, stage ? stage.opened : null)
     return (

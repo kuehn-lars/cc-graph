@@ -18,7 +18,6 @@ import { WIRE_DEFS, wire, wireGroup, type WireInk } from './wire'
 
 // The most pixels an `Svg` may be told to be wide or high.
 const MAX_PX = 4096
-const MAX_COLUMNS = Math.floor(MAX_PX / COLUMN_PX), MAX_ROWS = Math.floor(MAX_PX / ROW_PX)
 /** The most characters the source of an `Svg` can have: with more, Claude Code refuses the whole pane. */
 export const MAX_SOURCE = 131_072
 
@@ -44,11 +43,13 @@ function placeFitting(graph: Graph, layout: Layout, columns: number, rows: numbe
   return placed.length === files.length && placed.filter(p => p.boxed).length === opened ? boxes : null
 }
 
-export function pictureOf(view: View, layout: Layout, bodyColumns: number, minRows: number, known: Pictures): Picture {
-  const { graph, plan } = view, columns = Math.min(bodyColumns, MAX_COLUMNS), room = Math.min(minRows, MAX_ROWS)
-  const key = JSON.stringify([columns, room, placedBy(view)]), at = JSON.stringify(layout), before = known.get(key)
+/** `scale`: how many times its own size it will be shown, which leaves it fewer pixels of the most there are. */
+export function pictureOf(view: View, layout: Layout, bodyColumns: number, minRows: number, known: Pictures, scale = 1): Picture {
+  const [mostColumns, most] = [COLUMN_PX, ROW_PX].map(px => Math.floor(MAX_PX / px / scale)) as [number, number]
+  const { graph, plan } = view, columns = Math.min(bodyColumns, mostColumns), room = Math.min(minRows, most)
+  const key = JSON.stringify([columns, room, most, placedBy(view)]), at = JSON.stringify(layout), before = known.get(key)
   if (before && (before.layout === null || before.layout === at)) return before
-  const fitting = placeFitting(plan, layout, columns, room), { rows, ...all } = fitting ? { ...fitting, rows: room } : placeTall(plan, columns, room, MAX_ROWS)
+  const fitting = placeFitting(plan, layout, columns, room), { rows, ...all } = fitting ? { ...fitting, rows: room } : placeTall(plan, columns, room, most)
   const { placed, frames } = graph === plan ? all : inPlaces(all, graph) // F13: an earlier turn is drawn in the live graph's places
   const width = Math.floor(columns * COLUMN_PX), height = rows * ROW_PX, shapes = new Map([...placed].map(([path, p]) => [path, shapeOf(p)]))
   if (before && [...shapes].every(([path, { x, y }]) => before.shapes.get(path)!.x === x && before.shapes.get(path)!.y === y)) return Object.assign(before, { layout: at }) // the layout pass moved a point and no box

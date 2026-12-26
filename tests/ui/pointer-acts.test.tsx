@@ -147,7 +147,7 @@ test('F10-AC12 the label is a tooltip: framed, on a ground of its own, never ove
       seen++
       const spot = { left: label.left, top: label.top, columns: label.width, rows: label.height }
       expect([hits(spot, frame), hits(spot, layer.props.card)]).toEqual([false, false])
-      expect(spot.left >= 0 && spot.top >= 0 && spot.left + spot.columns <= layer.width && spot.top + spot.rows <= layer.height).toBe(true)
+      expect(spot.left >= 0 && spot.top >= 0 && spot.left + spot.columns <= layer.props.columns && spot.top + spot.rows <= layer.height).toBe(true)
       expect((await pane.drawn({ in: 'pointer' })).children.at(-1).children[0].props).toMatchObject({ borderStyle: 'round', backgroundColor: 'userMessageBackground' })
     }
   }

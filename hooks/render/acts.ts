@@ -10,7 +10,7 @@ export const outbox = (layer: string): Outbox => ({ layer, count: 0, acts: [], i
 const AGE_MS = 250
 
 /** Posts `what` and the last acts, with `act` as the newest. An act leaves at the second turn of the timer that finds it. */
-export function send(surface: Pick<ClientSurface, 'post' | 'every'>, box: Outbox, what: Pick<Post, 'hover'>, act?: Act) {
+export function send(surface: Pick<ClientSurface, 'post' | 'every'>, box: Outbox, what: Pick<Post, 'hover' | 'scale'>, act?: Act) {
   if (act) box.acts = [...box.acts, { ...act, n: ++box.count }]
   if (act && !box.isAging) {
     box.isAging = true
