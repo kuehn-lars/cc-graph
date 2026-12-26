@@ -19,12 +19,14 @@ export function renderPicture(table: Table, { view, picture, card, isAwake, ...a
   const { selected } = around
   const placed = card ? picture.placed.get(card.file.path) : undefined, box = placed && spotOf(placed)
   const over = card && cardOver(card, box ? { top: box.top, bottom: box.top + box.rows - 1 } : null, { columns, rows, margin: around.margin, isBeside: true })
+  const drawn = graphSource(picture, view)
+  const notes = drawn.missing ? [...around.notes, `+${drawn.missing} more in the list`] : around.notes
   // Meter and now line in words: the app's font lines up no bar.
-  return graphView(table, { ...around, graph, hasBar: false }, [], (
+  return graphView(table, { ...around, notes, graph, hasBar: false }, [], (
     <Box key="stage" flexDirection="column">
-      <Svg key="graph" source={graphSource(picture, view)} alt={altText(graph, around.showBlind, earlier !== null)} width={width} height={height} />
+      <Svg key="graph" source={drawn.source} alt={altText(graph, around.showBlind, earlier !== null)} width={width} height={height} />
       <Box key="over-box" position="absolute" left={0} top={0} width={columns} height={rows}>
-        <Svg key="over" source={overSource(picture, selected)} alt={selected !== null && graph.files[selected] ? `Selected: ${selected}` : 'No file selected'} width={width} height={height} />
+        <Svg key="over" source={overSource(picture, selected, drawn.cut.get(selected ?? ''))} alt={selected !== null && graph.files[selected] ? `Selected: ${selected}` : 'No file selected'} width={width} height={height} />
       </Box>
       {over && renderCard(table, over.card, isAwake, over.spot)}
     </Box>
