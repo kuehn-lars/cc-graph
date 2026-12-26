@@ -34,13 +34,21 @@ test('NFR-A2 l and g are Buttons', async ($, on) => {
 })
 
 for (const surface of SURFACES.filter(s => s !== 'terminal')) {
-  test(`F08-AC5 / NFR-C2 with view: graph the list is drawn on ${surface}`, async ($, on) => {
-    ui(on)
-    on('state.get', (_$, e: any, next) => (e.key === 'view' ? ({ value: { value: 'graph', version: 0 } } as any) : next(e)))
+  test(`F08-AC5 / NFR-C2 with view: graph ${surface} draws the picture, and the list after a press of l`, async ($, on) => {
+    ui(on, undefined, undefined, null)
+    on('state.get', async (_$, e: any, next) => { // the graph, until a press writes a view
+      const read: any = await next(e)
+      return e.key === 'view' && read.value.value === undefined ? { value: { ...read.value, value: 'graph' } } : read
+    })
     await start($)
     const pane = await mount($, surface)
-    expect((await pane.find({ type: 'Text', text: 'Files' }))?.type).toBe('Text')
-    expect((await pane.find({ type: 'Text', text: 'Nothing read yet.' }))?.type).toBe('Text')
+    expect(await pane.find({ type: 'Svg' })).toBeDefined()
+    await pane.unmount()
+    const list = await mount($, surface)
+    await list.press({ key: 'view-list' })
+    expect(await list.find({ type: 'Svg' })).toBeUndefined()
+    expect((await list.find({ type: 'Text', text: 'Files' }))?.type).toBe('Text')
+    expect((await list.find({ type: 'Text', text: 'Nothing read yet.' }))?.type).toBe('Text')
   })
 }
 

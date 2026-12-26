@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { replay } from '../events/kit'
-import { boxOf, decode, lines, mount, node, run, start, ui, viewLaidOut } from './kit'
+import { boxOf, decode, graphOf, imports as edge, lines, mount, node, run, seedState, start, ui } from './kit'
 
 const rows = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Text', text: /^[●◐◌○!⋯] / })).map((r: any) => r.text)
 
@@ -16,9 +16,10 @@ test('F09-AC10 after step 2 login.ts\'s row ends with "imports 2"; password.ts a
 
 test('F09-R10 a ghost says "imported by" its most recently touched importer, then "+n" for the others', async ($, on) => {
   ui(on, { isPlaced: true }, ['desktop'])
-  viewLaidOut(on, [node('g.ts', 1, { state: 'ghost' }), node('a.ts', 2), node('src/b.ts', 4), node('c.ts', 3)], [['a.ts', 'g.ts'], ['src/b.ts', 'g.ts'], ['c.ts', 'g.ts']], {})
+  seedState(on, { graph: graphOf([node('g.ts', 1, { state: 'ghost' }), node('a.ts', 2), node('src/b.ts', 4), node('c.ts', 3)], ['a.ts', 'src/b.ts', 'c.ts'].map(from => edge(from, 'g.ts'))) })
   await start($)
-  const got = await rows(await mount($, 'desktop', 100))
+  const pane = await mount($, 'desktop', 100)
+  const got = await rows(pane)
   expect(got.find(r => r.includes(' g.ts '))).toMatch(/imported by b\.ts \+2$/)
   expect(got.find(r => r.includes(' a.ts '))).toMatch(/imports 1$/)
 })

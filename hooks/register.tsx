@@ -34,6 +34,8 @@ import { MIN_ROWS, POINTER, TOO_SHORT, graphColumns, graphRoom, renderGraph } fr
 import { headerOf, renderHeader } from './render/header'
 import type { Key } from './render/keys'
 import { renderList } from './render/list'
+import { pictureOf, type Pictures } from './render/picture'
+import { renderPicture } from './render/vector'
 import { summarize } from './render/summary'
 
 const GRAPH = { plugin: 'cc-graph', key: 'graph' } as const
@@ -90,6 +92,7 @@ const resetState = ($: StateDollar) => {
     importsOf.clear()
     toLink.clear()
     touched.clear()
+    pictures.clear()
     turnCommands.length = 0
   })
 }
@@ -238,6 +241,9 @@ const land = ($: StateDollar & Pick<CoreEngineInterface, 'clock' | 'ui'>, action
   const timeline = await readTimeline($) // a turn whose end a hook beneath holds up isn't in it yet: it brings what it left itself
   if (amended(timeline, late) !== timeline) await update($, TIMELINE, t => amended(t ?? emptyTimeline, late))
 })
+
+// F10: where the last pictures put everything, so that no line is worked out again while nothing moves.
+const pictures: Pictures = new Map()
 
 // F09-R27: the size of the raster the last render drew (null: the list, or nothing), which a blit must carry. A render and each pulse take a new `pulses` number, so a render ends the pulse running, and a newer pulse keeps an older one from going on.
 // ponytail: one pane, one raster: a render on another surface (no Raster) nulls `drawn`, which only cancels pulses; give each surface its own size if two panes ever show at once.
@@ -766,8 +772,10 @@ export const register: Register = (on, options) => {
         { key: 'card-x', hotkey: 'x', label: 'Close', press: () => select($, null) },
       ],
     } : null
-    // F08-R10: the renderer follows the table (Raster on terminal: F09, Svg: F10, else the list), then `view`.
-    const hasGraph = e.surface === 'terminal' && 'Raster' in table, wantsGraph = hasGraph && (await readView($)) === 'graph'
+    // F08-R10: the renderer follows the table (Raster on terminal: F09, else Svg: F10, else the list), then `view`.
+    const vector = e.surface !== 'terminal' && 'Svg' in table ? table : null
+    const raster = e.surface === 'terminal' && 'Raster' in table ? table : null
+    const hasGraph = vector !== null || raster !== null, wantsGraph = hasGraph && (await readView($)) === 'graph'
     const { bodyColumns, scroll: { bodyRows } } = e.props, isGrid = e.surface === 'terminal', isFocused = e.props.isFocused !== false
     const [isLive, isFirst] = [view.earlier === null, view.earlier?.turn === 1 || view.earlier?.isEarliest]
     const viewKeys: Key[] = [
@@ -779,10 +787,11 @@ export const register: Register = (on, options) => {
     ]
     const header = headerOf(viewKeys, view.earlier, columns)
     const room = graphRoom(bodyRows, header.rows, notes)
-    const graphShown = wantsGraph && room.rows >= MIN_ROWS
-    const hasPointer = graphShown && e.viewport?.isFullscreen === true && !notes.includes(POINTER_OFF) // without fullscreen there is no mouse, and the layer would hide the light
+    const graphShown = wantsGraph && (vector !== null || room.rows >= MIN_ROWS) // a picture that is higher than the pane scrolls with it
+    const hasPointer = graphShown && !vector && e.viewport?.isFullscreen === true && !notes.includes(POINTER_OFF) // without fullscreen there is no mouse, and the layer would hide the light
     const layout = view.layout ?? (await readLayout($))
-    drawn = graphShown ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    drawn = graphShown && !vector ? { columns: graphColumns(bodyColumns), rows: room.rows } : null
+    const picture = graphShown && vector ? pictureOf(view, layout, graphColumns(bodyColumns), Math.max(room.rows, MIN_ROWS), pictures) : null
     const scene = drawn && paint(view, layout, drawn.columns, drawn.rows, selected)
     pointer = scene && hasPointer ? layerAfter(pointer, { files: new Set(scene.boxes.keys()), presses: new Map([...viewKeys, ...(card?.keys ?? [])].map(k => [k.hotkey, k.press])) }, isFocused) : null
     const isInLayer = !!pointer?.hasKeys, isAwake = !isGrid || isFocused || isInLayer // elsewhere the keys are buttons to click
@@ -793,8 +802,8 @@ export const register: Register = (on, options) => {
           {renderHeader(table, header, columns, { isAwake, isInLayer, isGrid })}
           {card && !graphShown && renderCard(table, cardOf(card), isAwake)}
         </Box>
-        {graphShown && scene
-          ? renderGraph(table, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
+        {raster && scene ? renderGraph(raster, { ...shared, graph: view.graph, scene, margin, room, card, hasPointer })
+          : vector && picture ? renderPicture(vector, { ...shared, view, picture, margin, card })
           : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => select($, path), thinking: await readThinking(), warning: wantsGraph ? TOO_SHORT : null, isGrid })}</Box>}
       </Box>
     )
