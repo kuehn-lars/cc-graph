@@ -26,7 +26,7 @@ A file known to the graph that Claude never opened, typically one end of an impo
 A ghost that imports a file Claude changed, or a file changed outside Claude's tools that Claude was never shown.
 
 **Layer**:
-One kind of knowledge drawn on the graph: context, memory, thinking, decisions.
+One kind of knowledge drawn on the graph: context, memory, decisions.
 
 **Pointer layer**:
 What lies unseen over the graph in the fullscreen terminal and in the desktop app, hears the pointer and the keys, and lights up the file under the pointer. It is not a Layer, which is a kind of knowledge.
@@ -57,9 +57,6 @@ A file only subagents touched. It is in their context, not the main conversation
 
 **Turn**:
 One prompt and everything until its `turn.complete`. Numbered from 1 per conversation.
-
-**Step**:
-One model request inside a turn (`turn.step`).
 
 **Compaction**:
 Claude Code replacing the conversation with a summary plus what it keeps (`session.compact`).

@@ -22,7 +22,7 @@ Each release answers one more question about what Claude is doing. There are no 
 
 | Release | The question it answers | How |
 | --- | --- | --- |
-| **v0.4** | Why did Claude touch this file? | A card for each file, with its thinking, and a key to ask |
+| **v0.4** | Why did Claude touch this file? | A card for each file, with a key to ask |
 | **v0.3** | What did Claude miss? | Files that import a change and were never opened, and changes made behind its back |
 | **v0.2** | How do the files hang together? | The graph, with the imports between files |
 | **v0.1** | What does Claude still know? | The list of files in context, and what compaction took |

@@ -149,7 +149,7 @@ async function appCardRows(pane: any): Promise<string[]> {
     rows.push(title!.replace(/ \d+$/, ''))
     for (const row of part.children.slice(1)) {
       const [words, aside = ''] = textRows(row), parts = aside.split(' · '), folder = parts.at(-1)!.endsWith('/') ? parts.pop()! : ''
-      rows.push(`  ${row.type === 'Button' ? `${folder}${words}${parts.filter(Boolean).map(m => ` (${m})`).join('')}` : title === 'Thinking' || /^Thinking \d/.test(title!) ? `${parts[0]}  ${words}${parts[1] ? ` of ${parts[1]}` : ''}` : aside ? `${words}: ${aside}` : words}`)
+      rows.push(`  ${row.type === 'Button' ? `${folder}${words}${parts.filter(Boolean).map(m => ` (${m})`).join('')}` : aside ? `${words}: ${aside}` : words}`)
     }
   }
   return rows

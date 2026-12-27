@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import type { FileNode, ThinkingNote } from '../../types'
+import type { FileNode } from '../../types'
 import { cardRows, cols, graphOf, height, imports, mount, node, seedState, start, ui, writes } from './kit'
 
 const DRAWN = ['terminal', 'desktop'] as const
@@ -124,25 +124,6 @@ test('F11-R1 a file only subagents touched does not claim to be in the conversat
   expect(rows![1]).toBe('in context · subagent only · ≈100 tokens · 10 lines')
 })
 
-const thought = (turn: number, text: string, over: Partial<ThinkingNote> = {}): ThinkingNote => ({ turn, step: 0, text, chars: [...text].length, files: ['src/a.ts'], ...over })
-
-for (const surface of DRAWN)
-  test(`F11-R1 the newest 3 thinking notes that name the file, one row each, "of ‹chars› characters" on a cut one, on ${surface}`, async ($, on) => {
-    const thinking = [
-      thought(1, 'Too old to show.'), thought(2, 'Read the limiter.\n\nThen the route.'), thought(3, 'About another file.', { files: ['src/b.ts'] }),
-      thought(4, 'Start with the types.', { chars: 1234, files: ['src/b.ts', 'src/a.ts'] }), thought(5, `Check ${'the callers and '.repeat(20)}stop.`),
-    ]
-    const rows = under(await cardFor($, on, { graph: graphOf([node('src/a.ts', 1)]), thinking }, 'src/a.ts', surface, 64), 'Thinking')!
-    expect(rows.slice(1)).toEqual(['turn 4  Start with the types.… of 1234 characters', 'turn 2  Read the limiter. Then the route.'])
-    expect(rows[0]).toMatch(/^turn 5 {2}Check the callers and .*… of 331 characters$/)
-    expect(rows).toHaveLength(3)
-  })
-
-test('F11-R1 with captureThinking off the card shows no thinking', { options: { captureThinking: false } }, async ($, on) => {
-  const rows = await cardFor($, on, { graph: graphOf([node('src/a.ts', 1)]), thinking: [thought(1, 'Held from before.')] }, 'src/a.ts')
-  expect(rows).toEqual(['src/a.ts', 'in context · ≈100 tokens · 10 lines'])
-})
-
 // Every part at its fullest, with paths, a command and a task longer than a narrow pane, some of them in wide characters. (No folder has one: the graph can't draw its title.)
 const FULL = 'src/some/very/deep/folder/日本語のドキュメント.ts'
 const full = () => {
@@ -152,7 +133,6 @@ const full = () => {
     graph: graphOf([node(FULL, 9, { change: 'edited', added: 3, removed: 1, seen: 'lines 1 to 40 of 120', agents: ['a1', 'b2', 'c3', 'd4'], reason: 'changed by `sed -i "s/設計/✅ done/" src/日本語/a.ts && npm run build -- --al…` in worktree agent-acf6cc8b99268ed6a' }), ...others],
       others.flatMap(o => [imports(FULL, o.path, { guessed: true }), imports(o.path, FULL)])),
     agents: agent('a1', 'general-purpose', 'Find every caller of the limiter and list 日本語 paths'),
-    thinking: Array.from({ length: 5 }, (_, i) => thought(i + 1, `✅ 先读取登录文件然后检查配置文件 ${'and then the route '.repeat(12)}`, { chars: 2345, files: [FULL] })),
   }
 }
 

@@ -1,4 +1,4 @@
-// Pure: the footer notes for I5's "the cap is exceeded" (F14-AC8) and for hidden thinking (F05-R6).
+// Pure: the footer note for I5's "the cap is exceeded" (F14-AC8).
 const CAP = / over the cap of \d+$/
 
 /** The notes with the cap note replaced by the current count, or dropped when the graph is within the cap; `notes` itself when that changes nothing. */
@@ -9,11 +9,5 @@ export function withCapNote(notes: string[], files: number, max: number): string
   return [...notes.filter(n => !CAP.test(n)), ...(note ? [note] : [])]
 }
 
-/** F05-R6: the footer note of thinking that streams without text. */
-const HIDDEN = 'Thinking is hidden: turn on showThinkingSummaries to see it.'
-
-/** F05-R5, R6, R9: the notes with the hidden note once while `hidden`, without it otherwise; `notes` itself when that changes nothing. */
-export function withHiddenNote(notes: string[], hidden: boolean): string[] {
-  if (notes.includes(HIDDEN) === hidden) return notes
-  return hidden ? [...notes, HIDDEN] : notes.filter(n => n !== HIDDEN)
-}
+/** What 0.4.0 and older said of thinking they couldn't show. */
+export const OLD_NOTE = 'Thinking is hidden: turn on showThinkingSummaries to see it.'

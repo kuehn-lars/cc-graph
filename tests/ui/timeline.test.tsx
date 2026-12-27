@@ -260,16 +260,15 @@ for (const view of ['l', 'g'])
   })
 
 for (const view of ['l', 'g'])
-  test(`F13 while an earlier turn is shown nothing is said of the window, and memory, thinking and footer notes stay, in the ${view === 'l' ? 'list' : 'graph'}`, async ($, on) => {
+  test(`F13 while an earlier turn is shown nothing is said of the window, and memory and footer notes stay, in the ${view === 'l' ? 'list' : 'graph'}`, async ($, on) => {
     seedState(on, {
       fill: { tokens: 82000, window: 200000, percent: 41 }, notes: ['a footer note'],
       memory: [{ path: 'CLAUDE.md', type: 'Project', tokens: 10, reason: null }],
-      thinking: [{ turn: 2, step: 0, text: 'Add the test.', chars: 13, files: [] }],
     })
     const { pane } = await reference($, on)
     await press(pane, view)
     const texts = async () => textRows(await pane.drawn()).join('\n')
-    const stay = view === 'l' ? ['a footer note', '■ Project  CLAUDE.md  ≈10', 'turn 2  Add the test.'] : ['a footer note', '■ CLAUDE.md']
+    const stay = view === 'l' ? ['a footer note', '■ Project  CLAUDE.md  ≈10'] : ['a footer note', '■ CLAUDE.md']
     expect(await texts()).toContain('41% of 200k context')
     for (const words of stay) expect(await texts()).toContain(words)
     await press(pane, 'p')

@@ -59,7 +59,6 @@ export type GraphDiff = {
 export type Snapshot = { turn: number; at: number; diff: GraphDiff }
 export type Timeline = { base: Graph; snapshots: Snapshot[] }   // base: the graph before the oldest kept snapshot
 
-export type ThinkingNote = { turn: number; step: number; text: string; chars: number; files: string[] }
 export type MemoryNote = { path: string; type: string; tokens: number | null; reason: string | null }
 export type Fill = { tokens: number | null; window: number; percent: number | null }
 export type Agent = { id: string; type: string; description: string }
@@ -75,7 +74,7 @@ declare module 'claude-code' {
       layout: Layout
       fill: Fill | null
       memory: MemoryNote[]
-      thinking: ThinkingNote[]         // newest 20
+      thinking: never[]                // kept by 0.4.0 and older, emptied at `session.start`
       timeline: Timeline               // newest 50 snapshots over a base
       agents: Record<string, Agent>
       notes: string[]                  // one-line footer notes, e.g. "blind spots need git"

@@ -38,14 +38,14 @@
 | <kbd>m</kbd>&nbsp;<kbd>w</kbd>&nbsp;<kbd>o</kbd>&nbsp;<kbd>x</kbd> | <samp>on the card: put the file into your prompt, ask Claude why it touched it, open it in your editor, close the card</samp> |
 | <kbd>ctrl+x</kbd>&nbsp;<kbd>tab</kbd> | <samp>from the prompt back to the pane; <kbd>esc</kbd> closes it</samp> |
 
-<samp>The settings are in **/config**. To see Claude's thinking too, put `"showThinkingSummaries": true` into your Claude Code settings.</samp>
+<samp>The settings are in **/config**.</samp>
 
 <br>
 <img src=".github/assets/h-privacy.svg" alt="privacy" width="100%">
 
 - <samp>**It only watches.** It changes nothing Claude does and writes no file.</samp>
 - <samp>**Nothing leaves your machine** unless you press <kbd>w</kbd>, which asks Claude one question.</samp>
-- <samp>**It keeps no file contents**, only paths, sizes, counts, short thinking excerpts and the last answer to <kbd>w</kbd>. All of it is gone when the conversation ends.</samp>
+- <samp>**It keeps no file contents**, only paths, sizes, counts, the start of a command that changed a file, what a subagent was asked to do, and the last answer to <kbd>w</kbd>. All of it is gone when the conversation ends.</samp>
 - <samp>**It runs two programs:** read-only git, and your editor when you press <kbd>o</kbd>.</samp>
 
 <samp>CI fails if the code does [more than that](docs/non-functional-requirements.md#privacy-and-security).</samp>

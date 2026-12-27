@@ -1,11 +1,11 @@
 // Pure: the card of the selected file (F11) in the terminal: above the list, or floating over the graph (F10). What it says is what the desktop's card (`appCard.tsx`) says too.
 import type { Elements } from 'claude-code'
-import type { Agent, FileNode, Graph, ThinkingNote, Why } from '../../types'
+import type { Agent, FileNode, Graph, Why } from '../../types'
 import { plural } from '../parse/measure'
 import { KEY_GAP, buttons, inPairs, keyRows, type Key } from './keys'
 import { pathSegs, segLine } from './line'
 import { stateSegs } from './legend'
-import { badgeSegs, fit, fitPath } from './list'
+import { badgeSegs, fitPath } from './list'
 import { CHANGE_TONE, STATE_TONE, TONE } from './palette'
 import type { Spot } from './place'
 import { GOOD_CARD_ROWS, type Side, type cardRoom } from './scroll'
@@ -21,7 +21,6 @@ const FRAME_ROWS = 2, FRAME_COLUMNS = 4 // the sides and a column of room inside
 const FRAME_LINES = 3 // the lines below which a card that is cut gives up its frame: the path, the state and what is left out
 
 const INDENT = '  '
-const THOUGHTS = 3 // the newest thinking notes shown
 
 /** A heading and its entries, one row each; nothing without entries. */
 const section = (title: string, entries: Seg[][]): Seg[][] => (entries.length ? [[{ text: title, bold: true, color: 'suggestion' }], ...entries.map(e => [{ text: INDENT }, ...e])] : [])
@@ -55,31 +54,16 @@ function importEntry({ n, guessed }: { n: FileNode; guessed: boolean }, columns:
 /** `Explore` and `Find the callers`; an agent whose name is still on its way goes by the start of its id. */
 export const agentWords = (id: string, a?: Agent): [type: string, task: string] => [a?.type ?? 'agent', a?.description ?? id.slice(0, 8)]
 
-/** The newest thinking notes that name a file, newest first. */
-export const thoughtsOn = (thinking: ThinkingNote[], path: string) => thinking.filter(t => t.files.includes(path)).slice(-THOUGHTS).reverse()
-
-/** A note on one line, and whether that is all of it. */
-export const thoughtLine = (n: ThinkingNote) => ({ text: n.text.trim().replace(/\s+/g, ' '), whole: n.chars <= [...n.text].length })
-
-/** `turn 4  Start with the types.… of 1234 characters`, on one row of `columns`: a note cut there, or already when it was kept, says how long it was. */
-function thoughtEntry(n: ThinkingNote, columns: number): Seg[] {
-  const head = `turn ${n.turn}  `, { text, whole } = thoughtLine(n)
-  if (whole && cols(head + text) <= columns) return [dim(head), { text }]
-  const of = ` of ${n.chars} characters`
-  const room = columns - cols(head) - cols(of)
-  return [dim(head), { text: fit(whole ? text : `${text}…`, room) }, dim(of)]
-}
-
 /** The answer to "Ask why", whole, over as many rows as it takes: what it is, then its text, that it is on its way, or why there is none. */
 const sideAnswer = (w: Why, columns: number): Seg[][] => [
   ...wrapSegs([{ text: 'Side answer, not added to the conversation', bold: true }], columns),
   ...wrapSegs([w.pending ? dim('Waiting for the answer…') : { text: w.text ?? w.failure ?? '', color: w.failure ? TONE.blind.key : undefined }], columns - cols(INDENT)).map(l => [{ text: INDENT }, ...l]),
 ]
 
-/** Everything the card can say, in a pane of `columns`; `thinking` oldest first. */
-export type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; thinking: ThinkingNote[]; why: Why | null; keys: Key[]; columns: number }
+/** Everything the card can say, in a pane of `columns`. */
+export type Facts = { graph: Graph; file: FileNode; agents: Record<string, Agent>; why: Why | null; keys: Key[]; columns: number }
 
-export function cardOf({ graph, file, agents, thinking, why, keys, columns: paneColumns }: Facts, hasFrame = paneColumns >= FRAME_FROM): Card {
+export function cardOf({ graph, file, agents, why, keys, columns: paneColumns }: Facts, hasFrame = paneColumns >= FRAME_FROM): Card {
   const columns = paneColumns - (hasFrame ? FRAME_COLUMNS : 0)
   const room = columns - cols(INDENT), linked = (end: 'from' | 'to') => importEdges(graph, file.path, end).map(e => importEntry(e, room))
   const lines = [
@@ -90,7 +74,6 @@ export function cardOf({ graph, file, agents, thinking, why, keys, columns: pane
     ...section('Imports', linked('to')),
     ...section('Imported by', linked('from')),
     ...section('Subagents', file.agents.map((id): Seg[] => { const [type, task] = agentWords(id, agents[id]); return [{ text: type }, dim(`: ${task}`)] }).reverse()),
-    ...section('Thinking', thoughtsOn(thinking, file.path).map(t => thoughtEntry(t, room))),
   ]
   const rows = keyRows(keys, columns)
   const frame = hasFrame ? (file.change ? CHANGE_TONE[file.change] : STATE_TONE[file.state]).key : null

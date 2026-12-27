@@ -8,9 +8,8 @@ import { capOf, evict } from './model/evict'
 import { asked, noted, relinked, targetOf, type ImportTarget, type Linked } from './model/imports'
 import { loaded, refreshed, sized } from './model/memory'
 import { worktreeName } from './model/node'
-import { withCapNote, withHiddenNote } from './model/notes'
+import { OLD_NOTE, withCapNote } from './model/notes'
 import { askedFor, layerAfter, unheard, withHover, withKeys, type PointerLayer } from './model/pointerLayer'
-import { EMPTY_BLOCK, addChunk, thinkingNote, type Block } from './model/thinking'
 import { amended, back, earlierView, emptyTimeline, forward, liveView, withSnapshot, type Ended, type Pressed } from './model/timeline'
 import { pendingWhy, settledWhy, stoppedWhy, whyPrompt } from './model/why'
 import { editAction, notebookEditAction } from './parse/fileEdited'
@@ -57,7 +56,7 @@ const AGENTS = { plugin: 'cc-graph', key: 'agents' } as const
 const MEMORY = { plugin: 'cc-graph', key: 'memory' } as const
 const NOTES = { plugin: 'cc-graph', key: 'notes' } as const
 const LAYOUT = { plugin: 'cc-graph', key: 'layout' } as const
-const THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
+const OLD_THINKING = { plugin: 'cc-graph', key: 'thinking' } as const
 const WHY = { plugin: 'cc-graph', key: 'why' } as const
 const TIMELINE = { plugin: 'cc-graph', key: 'timeline' } as const
 const VIEW_TURN = { plugin: 'cc-graph', key: 'viewTurn' } as const
@@ -92,7 +91,6 @@ const resetState = ($: StateDollar) => {
     await update($, MEMORY, () => [])
     await update($, NOTES, () => [])
     await update($, LAYOUT, () => ({}))
-    await update($, THINKING, () => []) // F05-R11
     asking = null
     await update($, WHY, () => null)
     await update($, TIMELINE, () => emptyTimeline)
@@ -610,56 +608,15 @@ let maxNodes = capOf(undefined)
 let importEdges = true
 // F07-R12, F14-R2: read once; off, `root` stays null, so no git job is ever queued, and the list has no Blind spots section. Shell reads need no git.
 let blindSpots = true
-// F05-R5, F14-R2: read once; off, no `turn.step` hook and no Thinking section.
-let captureThinking = true
 // F14-R2, R4: read once; empty means the default.
 let editorCommand = ''
-// F05-R4: the newest notes kept.
-const MAX_THINKING = 20
-
-/** F05-R6, R9: the footer's hidden-thinking note on or off; `notes` is written only when that changes. */
-async function hiddenNote($: StateDollar, hidden: boolean) {
-  const notes = (await read($, NOTES)) ?? []
-  if (withHiddenNote(notes, hidden) !== notes) await update($, NOTES, ns => withHiddenNote(ns ?? [], hidden))
-}
 
 export const register: Register = (on, options) => {
   maxNodes = capOf(options.maxNodes)
   importEdges = options.importEdges !== false
   blindSpots = options.blindSpots !== false
-  captureThinking = options.captureThinking !== false
   editorCommand = String(options.editorCommand ?? '')
 
-  // F05-R1, R5, R7, R10, F14-R2: off, no hook at all. On, every chunk passes as it came and the stream's result is returned;
-  // a stream that rejects or is closed passes that on, and stores nothing. Recording sits in a `try`, so it never costs a chunk.
-  // F05-R2, R4, NFR-P2: a main-loop step keeps per block its first 400 code points, its length and whether it is all whitespace; one write of `thinking` after the result.
-  if (captureThinking) on('turn.step', async function* ($, e, next) {
-    if (e.agentId) return yield* next(e) // F05-R7: a subagent's step is forwarded and costs nothing
-    const stream = next(e)
-    const blocks = new Map<number, Block>()
-    let failed: unknown = null
-    for await (const chunk of stream) {
-      try {
-        if (chunk.kind === 'thinking' && !failed) blocks.set(chunk.index, addChunk(blocks.get(chunk.index) ?? EMPTY_BLOCK, chunk.text))
-      } catch (err) {
-        failed = err
-      }
-      yield chunk
-    }
-    const result = await stream.result
-    try {
-      if (failed) throw failed
-      const note = thinkingNote(blocks.values(), result.toolUses, cwd, await readTurn($), e.index)
-      // F05-R6, R9: after a step with thinking chunks, the footer names the setting while no note is held.
-      if (blocks.size) {
-        const held = note ? await update($, THINKING, ts => [...(ts ?? []), note].slice(-MAX_THINKING)) : await read($, THINKING)
-        await hiddenNote($, !held?.length)
-      }
-    } catch (err) {
-      debug($, 'thinking note dropped', err)
-    }
-    return result
-  })
   on('session.start', async ($, e, next) => {
     const out = await next(e)
     cwd = out.cwd
@@ -670,11 +627,9 @@ export const register: Register = (on, options) => {
       const live = await readGraph($)
       pressed = { left: live, live, layout: await readLayout($) }
     }
-    // F05-R5: state outlives the reload that switched capture off, so what it held goes; each key written only if it holds something.
-    if (!captureThinking) {
-      if ((await read($, THINKING))?.length) await update($, THINKING, () => [])
-      await hiddenNote($, false)
-    }
+    // State outlives the reload of an update: what 0.4.0 kept of Claude's thinking goes, and its footer note. Each key is written only if it holds something.
+    if ((await read($, OLD_THINKING))?.length) await update($, OLD_THINKING, () => [])
+    if ((await read($, NOTES))?.includes(OLD_NOTE)) await update($, NOTES, ns => (ns ?? []).filter(n => n !== OLD_NOTE))
     await $.command.register({
       name: 'graph', description: 'Show what Claude read, searched and changed', argumentHint: '[list|graph]', immediate: true,
     })
@@ -867,12 +822,10 @@ export const register: Register = (on, options) => {
     // F13: the timeline and the turn are read only for an earlier turn: at live, a write of theirs would draw the pane again and end its pulse.
     const view = viewTurn === null ? liveView(live) : earlierView(await readTimeline($), viewTurn, await readTurn($), live, pressed)
     const fill = view.earlier ? null : await readFill($) // the window has no history, and today's figure beside an earlier turn's files would mislead
-    // Read only where it is drawn: a graph that read it without a card would be drawn again after each step, and end its pulse.
-    const readThinking = async () => (captureThinking ? (await read($, THINKING)) ?? [] : null)
     const margin = e.props.bodyColumns >= MARGIN_FROM ? 1 : 0, columns = e.props.bodyColumns - 2 * margin
     const file = selected === null ? undefined : view.graph.files[selected]
     const card: Facts | null = file ? {
-      graph: view.graph, file, agents: (await read($, AGENTS)) ?? {}, thinking: (await readThinking()) ?? [], why: (await read($, WHY)) ?? null, columns,
+      graph: view.graph, file, agents: (await read($, AGENTS)) ?? {}, why: (await read($, WHY)) ?? null, columns,
       keys: cardKeys($, file),
     } : null
     // F08-R10: the renderer follows the table (Raster on terminal: F09, else Svg: F10, else the list), then `view`.
@@ -933,7 +886,7 @@ export const register: Register = (on, options) => {
         {graph ? graph.tree
           : stage ? stage.tree
           : vector && draws === 'welcome' ? renderWelcome(vector, { isEarlier: view.earlier !== null, canPoint: hasPointer, rows: room.rows }, pictures)
-          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => pickInList($, path, bringIn), thinking: await readThinking(), warning, isGrid })}</Box>}
+          : <Box key="list" paddingX={margin}>{renderList(table, { ...shared, graph: view.graph, select: path => pickInList($, path, bringIn), warning, isGrid })}</Box>}
       </Box>
     )
   })

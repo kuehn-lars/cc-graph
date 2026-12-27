@@ -10,7 +10,6 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | `Edge` | An import between two files, or a decision linked to a file | F06, F07, F12 |
 | `Decision` | A choice Claude logged with `log_decision` | F12 |
 | `CompactMark` | One main-loop compaction | F03 |
-| `ThinkingNote` | An excerpt of one step's visible thinking and the files that step named | F05 |
 | `MemoryNote` | One memory file in the context | F04 |
 | `Fill` | The context window's real fill | F03 |
 | `Agent` | A subagent's type and task, kept after the engine forgets it | F15 |
@@ -76,8 +75,7 @@ Every reducer keeps these true. Each has a test, named by its ID, in the event t
 5. **I5** The graph holds at most `maxNodes` file nodes (F14, default 60). When a write would exceed it, nodes are evicted oldest `lastTurn` first, in this order: `ghost`, `search`, `compacted`, `partial`, `read`. A node with a change, and any node with an edge to or from one, is never evicted. If nothing can be evicted, the cap is exceeded and the footer says by how much.
 6. **I6** `ui.render` hooks only read state. Every write comes from another event, a press or the off-path queue.
 7. **I7** A compaction with `agentId` set never changes a node.
-8. **I8** Thinking text lives only in `$.state`. Nothing is written to `$.store`, to disk, or into the conversation.
-9. **I9** One event changes `graph` with one `update`, so every version a reader sees satisfies I1 to I5.
+8. **I9** One event changes `graph` with one `update`, so every version a reader sees satisfies I1 to I5.
 
 ## Estimates
 
@@ -90,7 +88,6 @@ Every reducer keeps these true. Each has a test, named by its ID, in the event t
 | What | Limit | Why |
 | --- | --- | --- |
 | File nodes | `maxNodes`, 20 to 200, default 60 | Readability and state size (I5, F14) |
-| Thinking notes | Newest 20, at most 400 characters each | NFR-P5; thinking is the most sensitive data held |
 | Snapshots | Newest 50 over a base graph | NFR-P5; the base keeps replay exact (F13) |
 | Footer notes | Newest 5 shown | One line each |
 | Whole state | Under 1 MB on the 500-call fixture | NFR-P5 |

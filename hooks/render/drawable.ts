@@ -1,4 +1,4 @@
-// Pure: texts as Claude Code draws them. It refuses a whole pane for one control character in a text, a label or a summary, and a file name, a command or Claude's thinking may hold any.
+// Pure: texts as Claude Code draws them. It refuses a whole pane for one control character in a text, a label or a summary, and a file name or a command may hold any.
 import type { Elements } from 'claude-code'
 import { cols } from './width'
 
