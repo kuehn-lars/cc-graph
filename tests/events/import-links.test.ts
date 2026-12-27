@@ -253,7 +253,7 @@ test('F06-R6 a list of files that git had to cut short can\'t say what is missin
   expect(await edges()).toEqual(['src/a.ts -> src/b.ts ?'])
 })
 
-for (const [what, cwd, root, to] of [['in a folder of the repository', '/w', '/', 'lib/b.ts'], ['reached by another path than git gives', '/w', '/elsewhere', null]] as const)
+for (const [what, root, to] of [['in a folder of the repository', '/', 'lib/b.ts'], ['reached by another path than git gives', '/elsewhere', null]] as const)
   test(`F06-R6 a session ${what}: ${to ? 'the paths are taken from the top' : 'git is not asked, and the guess stays'}`, async ($, on) => {
     const s = await session($, on, ['w/src/a.ts', 'w/lib/b.ts'], '', false, root)
     await s.open('src/a.ts', "import '../lib/b'"); await s.settle()

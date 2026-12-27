@@ -29,7 +29,7 @@ export function legendLines(graph: Graph, memory: MemoryNote[], columns: number)
   const entries: Seg[][] = [
     ...(Object.keys(GLYPH) as NodeState[]).filter(s => files.some(n => n.state === s)).map(stateBox),
     ...(Object.keys(CHANGE_TONE) as Change[]).filter(c => files.some(n => n.change === c)).map(c => [{ text: ` ${CHANGE_WORD[c]} `, color: name, bg: hex(FILL[c]) }]),
-    ...(graph.edges.some(e => e.kind === 'import') ? [[{ text: '▼', color: hex(TONE.wire.rgb) }, { text: ' imports', color: grey }]] : []),
+    ...(graph.edges.length ? [[{ text: '▼', color: hex(TONE.wire.rgb) }, { text: ' imports', color: grey }]] : []),
     ...(files.some(n => n.state !== 'ghost' && n.tokens !== null) ? [[{ text: '▀▀', color: hex(STATE_TONE.read.rgb) }, { text: ' size', color: grey }]] : []), // the bar along a box's bottom
     ...memory.map(n => n.path).sort().map(path => [{ text: '■', color: 'planMode' }, { text: ` ${path}`, color: grey }]),
   ]

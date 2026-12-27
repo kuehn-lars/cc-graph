@@ -4,7 +4,7 @@ import { graphOf, mount, node, paneProps, seedState, start, textRows, ui } from 
 // F08, F13, F03 on the surfaces that draw app UI: the toolbar over the graph and the list.
 
 const GRAPH = graphOf([node('src/a.ts', 1, { state: 'compacted' }), node('src/b.ts', 2, { change: 'edited', added: 3, removed: 1 }), node('package.json', 0, { state: 'unread', tokens: null, change: 'blind', reason: 'changed by `npm i`' })])
-const snapshot = (turn: number) => ({ turn, at: 0, diff: { seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } })
+const snapshot = (turn: number) => ({ turn, at: 0, diff: { seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] } })
 const FILL = { tokens: 82000, window: 200000, percent: 41 }
 
 async function open($: any, on: any, state: Record<string, unknown>, surface: 'desktop' | 'vscode' | 'mobile' = 'desktop', graph = GRAPH) {

@@ -1,5 +1,4 @@
 import reference from '../../fixtures/sessions/reference'
-import thinking from '../../fixtures/sessions/thinking'
 import { expect, mock, test } from 'claude-code/testing'
 import { decode, mount, start, ui } from '../ui/kit'
 import { complete, observe, turn, written } from './kit'
@@ -103,21 +102,6 @@ test('F09-AC36 a blit answered deny changes nothing: the Read still returns its 
   await clock.advance(1100)
   expect(b.seen).toHaveLength(FRAMES) // each ring is refused, the rest still follow
   expect(out).toEqual(read.result)
-})
-
-test('F09-R27 a step\'s thinking arrives during the pulse: without a card the graph shows none of it, so nothing is drawn again and all its blits follow', async ($, on) => {
-  const clock = mock.clock(on)
-  const b = setup(on, 'graph')
-  const step: any = thinking.shown.find(r => r.event === 'turn.step')!
-  on('turn.step', async function* () { yield* step.chunks.filter((c: any) => c.kind !== 'engine'); return step.result })
-  await start($)
-  await mount($, 'terminal', COLUMNS, 30)
-  await b.read($)
-  await clock.advance(100)
-  for await (const _ of $.turn.step(step.input)); // the mod keeps its thinking
-  expect(written.thinking).toHaveLength(1)
-  await clock.advance(1000)
-  expect(b.seen).toHaveLength(FRAMES)
 })
 
 test('F09-R27 a turn completes during the pulse: at live the graph shows nothing of its snapshot, so nothing is drawn again and all its blits follow', async ($, on) => {

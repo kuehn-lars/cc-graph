@@ -33,12 +33,6 @@
       "description": "Run read-only git to find files a shell command changed and importers Claude never opened. Off, shell reads still show.",
       "default": true
     },
-    "captureThinking": {
-      "type": "boolean",
-      "title": "Keep thinking excerpts",
-      "description": "Keep a short excerpt of Claude's thinking per step, in memory only, linked to the files it touched. Off, no thinking is kept.",
-      "default": true
-    },
     "editorCommand": {
       "type": "string",
       "title": "Editor command",

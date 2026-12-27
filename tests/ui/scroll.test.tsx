@@ -1,7 +1,7 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, mock, test } from 'claude-code/testing'
 import { expectUnder } from '../bench/best'
-import { TALL, boxOf, cardRows, firstTurn, graphOf, height, imports, layerDraws, lines, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
+import { TALL, boxOf, cardRows, firstTurn, graphOf, height, imports, layerDraws, mountFullscreen, node, pageKey, seedState, shown, start, textRows, ui, wheel, whole, writes } from './kit'
 
 // F17: a graph with more files than the pane has room for scrolls. What it shows is read from the raster, and what lies over it from the pointer layer and the card.
 

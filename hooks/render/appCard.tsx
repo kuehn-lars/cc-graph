@@ -3,7 +3,7 @@
 import type { Elements } from 'claude-code'
 import type { FileNode, Graph } from '../../types'
 import { fileName } from '../layout/seed'
-import { agentWords, changeSegs, contextSegs, importEdges, thoughtLine, thoughtsOn, type Facts } from './card'
+import { agentWords, changeSegs, contextSegs, importEdges, type Facts } from './card'
 import type { Key } from './keys'
 import { overlap } from './label'
 import { QUIET, segTexts } from './line'
@@ -48,7 +48,7 @@ function linesIn(text: string, room: number, size = 14, isBold = false) {
 }
 
 /** What the card says of a file, and the cells it takes in a pane of `columns`. `max`: the entries it shows of a section. */
-export function appCardOf({ graph, file, agents, thinking, why, keys, columns: pane }: Facts, max = MAX_ENTRIES): AppCard {
+export function appCardOf({ graph, file, agents, why, keys, columns: pane }: Facts, max = MAX_ENTRIES): AppCard {
   const name = fileName(file.path), folder = file.path.slice(0, -name.length)
   const change = changeSegs(file), facts = [[{ text: `${GLYPH[file.state]} `, color: STATE_TONE[file.state].key }, ...contextSegs(file)], ...(change.length ? [change] : [])]
   const section = (title: string, entries: Entry[]): Section[] => (entries.length ? [{ title: entries.length > 1 ? `${title} ${entries.length}` : title, entries: entries.slice(0, max), more: Math.max(0, entries.length - max) }] : [])
@@ -56,10 +56,6 @@ export function appCardOf({ graph, file, agents, thinking, why, keys, columns: p
   const isPair = links.length > 1 && pane >= MAX_COLUMNS // side by side they make the card a third lower, and it hides less
   const sections = [...(isPair ? [links] : links.map(s => [s])), ...[
     ...section('Subagents', file.agents.map((id): Entry => { const [text, aside] = agentWords(id, agents[id]); return { key: `agent-${id}`, text, aside } }).reverse()),
-    ...section('Thinking', thoughtsOn(thinking, file.path).map((t): Entry => {
-      const { text, whole } = thoughtLine(t), aside = `turn ${t.turn} · ${t.chars} characters`, shown = cut(whole ? text : `${text}…`, 14, (Math.min(pane, MAX_COLUMNS) - 2 * SIDES - 2) * COLUMN_PX - textWidth(aside, SMALL))
-      return { key: `thought-${t.turn}-${t.step}`, text: shown, aside: shown === text ? `turn ${t.turn}` : aside }
-    })),
   ].map(s => [s])]
   const answer = why?.path === file.path ? { text: why.pending ? 'Waiting for the answer…' : why.text ?? why.failure ?? '', isFailure: !!why.failure, isPending: why.pending } : null
 

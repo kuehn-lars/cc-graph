@@ -59,7 +59,7 @@ test('F08-R7 an empty graph says on desktop what the terminal\'s says, and shows
 })
 
 test('F13 an earlier turn without files says so on desktop, with no example and nothing of a next prompt', async ($, on) => {
-  const snapshot = { turn: 1, at: 0, diff: { seq: 0, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }
+  const snapshot = { turn: 1, at: 0, diff: { seq: 0, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] } }
   const pane = await desktop($, on, { graph: graphOf([node('src/a.ts', 1)]), turn: 2, timeline: { base: graphOf([]), snapshots: [snapshot] }, viewTurn: 1 }), all = textRows(await pane.drawn())
   expect(all).toContain('No files yet in this turn')
   expect(all.join(' ')).not.toContain('next prompt')
@@ -208,7 +208,7 @@ const placeOf = (source: string, name: string) => new RegExp(`<text x="([\\d.]+)
 
 test('F13 on desktop an earlier turn is drawn in the places of the live graph', async ($, on) => {
   const [a, b] = [node('src/a.ts', 1), node('test/b.ts', 2)]
-  const snapshot = { turn: 1, at: 0, diff: { seq: 1, files: { [a.path]: a }, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }
+  const snapshot = { turn: 1, at: 0, diff: { seq: 1, files: { [a.path]: a }, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] } }
   const state: Record<string, unknown> = { graph: graphOf([a, b, node('src/c.ts', 3)]), turn: 2, timeline: { base: graphOf([]), snapshots: [snapshot] }, viewTurn: null }
   ui(on, { isPlaced: true }, ['desktop'], null)
   on('state.get', async (_$, e: any, next) => (e.key in state ? ({ value: { value: state[e.key], version: 0 } } as any) : next(e)))

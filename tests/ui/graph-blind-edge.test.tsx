@@ -6,8 +6,8 @@ const ERROR = 0xff6b80
 const draw = async ($: any, on: any, blind: boolean) => {
   const nodes = [node('src/auth/login.ts', 2, { change: 'edited' }), node('src/api/users.ts', 1, { state: 'ghost', mainLoop: false })]
   const graph: Graph = {
-    seq: 2, files: Object.fromEntries(nodes.map(n => [n.path, n])), decisions: [], compactions: [],
-    edges: [{ from: 'src/api/users.ts', to: 'src/auth/login.ts', kind: 'import', blind, guessed: false }],
+    seq: 2, files: Object.fromEntries(nodes.map(n => [n.path, n])), compactions: [],
+    edges: [{ from: 'src/api/users.ts', to: 'src/auth/login.ts', blind, guessed: false }],
   }
   const layout = { 'src/api/users.ts': { x: 25, y: 10 }, 'src/auth/login.ts': { x: 75, y: 50 } }
   const values: Record<string, unknown> = { view: 'graph', graph, layout }

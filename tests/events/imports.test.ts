@@ -14,8 +14,8 @@ test('F06-AC1 reading login.ts links password.ts and sessions.ts: guessed edges,
   await start($)
   await read($, login)
   expect(await edgesOf()).toEqual([
-    { from: 'src/auth/login.ts', to: 'src/auth/password.ts', kind: 'import', blind: false, guessed: true },
-    { from: 'src/auth/login.ts', to: 'src/auth/sessions.ts', kind: 'import', blind: false, guessed: true },
+    { from: 'src/auth/login.ts', to: 'src/auth/password.ts', blind: false, guessed: true },
+    { from: 'src/auth/login.ts', to: 'src/auth/sessions.ts', blind: false, guessed: true },
   ])
   const files = (await graphOf())!.files
   expect(files['src/auth/password.ts']).toMatchObject({ state: 'ghost', tokens: null })
@@ -84,7 +84,7 @@ test('F06-AC8 the recorded Edit of login.ts that adds ../middleware/rateLimit li
   engine(on, edit)
   await start($)
   await $.tool.call({ ...edit.input, file_path: '/w/src/auth/login.ts' })
-  expect(await edgesOf()).toContainEqual({ from: 'src/auth/login.ts', to: 'src/middleware/rateLimit.ts', kind: 'import', blind: false, guessed: true })
+  expect(await edgesOf()).toContainEqual({ from: 'src/auth/login.ts', to: 'src/middleware/rateLimit.ts', blind: false, guessed: true })
   expect((await graphOf())!.files['src/middleware/rateLimit.ts']).toMatchObject({ state: 'ghost' })
 })
 
@@ -131,7 +131,7 @@ test('F06-R9 (derived) a Write of exactly 200,000 characters is still parsed', a
 // Ticket 01's recording (src/auth/password.js, login.ts, src/a.ts, app/*.py, docs/usage.md), cut down to the reads a test needs.
 // DERIVED: seeded state, not tool output; the node a Read of `path` leaves.
 const seeded = (path: string, state: 'read' | 'ghost' = 'read'): Graph => ({
-  seq: 1, edges: [], decisions: [], compactions: [],
+  seq: 1, edges: [], compactions: [],
   files: { [path]: { path, state, change: null, reason: null, tokens: 100, seen: '', hits: 0, added: 0, removed: 0, line: null, readId: 'toolu_01', agents: [], mainLoop: true, firstTurn: 0, lastTurn: 0, touched: 1 } },
 })
 const only = (...files: string[]) => ({ events: mixed.events.filter(r => r.event !== 'tool.call' || files.some(f => r.input.file_path?.endsWith(f))) })
@@ -140,47 +140,47 @@ test('F06-AC6 password.js already a node: the edge from login.ts points to it, n
   await replayAll($, on, only('src/auth/password.js', 'src/auth/login.ts'))
   const g = (await graphOf())!
   const pw = g.edges.filter(e => e.to.startsWith('src/auth/password'))
-  expect(pw).toEqual([{ from: 'src/auth/login.ts', to: 'src/auth/password.js', kind: 'import', blind: false, guessed: false }])
+  expect(pw).toEqual([{ from: 'src/auth/login.ts', to: 'src/auth/password.js', blind: false, guessed: false }])
   expect(g.files['src/auth/password.ts']).toBeUndefined()
   expect(g.files['src/auth/password.js']).toMatchObject({ state: 'read' })
 })
 
 test('F06-AC7 no nodes: src/a.ts importing ./util.js points to src/util.ts, guessed', async ($, on) => {
   await replayAll($, on, only('src/a.ts'))
-  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.ts', kind: 'import', blind: false, guessed: true }])
+  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.ts', blind: false, guessed: true }])
   expect((await graphOf())!.files['src/util.ts']).toMatchObject({ state: 'ghost' })
 })
 
 test('F06-R6 a node for a later candidate beats the first guess (util.js exists, a.ts imports ./util.js)', async ($, on) => {
   seedGraph(on, seeded('src/util.js'))
   await replayAll($, on, only('src/a.ts'))
-  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.js', kind: 'import', blind: false, guessed: false }])
+  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.js', blind: false, guessed: false }])
   expect((await graphOf())!.files['src/util.ts']).toBeUndefined()
 })
 
 test('F06-R6 a ghost is a guess, not a confirmation: a second importer of the ghost still guesses', async ($, on) => {
   seedGraph(on, seeded('src/util.ts', 'ghost'))
   await replayAll($, on, only('src/a.ts'))
-  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.ts', kind: 'import', blind: false, guessed: true }])
+  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.ts', blind: false, guessed: true }])
 })
 
 test('F06-R6 a ghost of another family does not pull a TypeScript importer off its first guess', async ($, on) => {
   seedGraph(on, seeded('src/util.js', 'ghost'))
   await replayAll($, on, only('src/a.ts'))
-  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.ts', kind: 'import', blind: false, guessed: true }])
+  expect(await edgesOf()).toEqual([{ from: 'src/a.ts', to: 'src/util.ts', blind: false, guessed: true }])
 })
 
 // Ticket 05: Python. The recorded read of app/views.py holds `from .models import User`, `from . import models` and `import app.models`.
 test('F06-AC3 the recorded read of app/views.py links app/models.py: one guessed edge, a ghost, nothing for import app.models', async ($, on) => {
   await replayAll($, on, only('app/views.py'))
-  expect(await edgesOf()).toEqual([{ from: 'app/views.py', to: 'app/models.py', kind: 'import', blind: false, guessed: true }])
+  expect(await edgesOf()).toEqual([{ from: 'app/views.py', to: 'app/models.py', blind: false, guessed: true }])
   expect(Object.keys((await graphOf())!.files).sort()).toEqual(['app/models.py', 'app/views.py'])
   expect((await graphOf())!.files['app/models.py']).toMatchObject({ state: 'ghost' })
 })
 
 test('F06-R4 app/models.py already read: the edge points to it, not guessed', async ($, on) => {
   await replayAll($, on, only('app/models.py', 'app/views.py'))
-  expect(await edgesOf()).toEqual([{ from: 'app/views.py', to: 'app/models.py', kind: 'import', blind: false, guessed: false }])
+  expect(await edgesOf()).toEqual([{ from: 'app/views.py', to: 'app/models.py', blind: false, guessed: false }])
 })
 
 test('F06-R4 import app.models alone links only to an existing node', async ($, on) => {
@@ -219,7 +219,7 @@ test('F06-R4 a package node app/models/__init__.py is found when it already exis
   engine(on, viewsWith('import app.models\n'))
   await start($)
   await read($, '/w/app/views.py')
-  expect(await edgesOf()).toEqual([{ from: 'app/views.py', to: 'app/models/__init__.py', kind: 'import', blind: false, guessed: false }])
+  expect(await edgesOf()).toEqual([{ from: 'app/views.py', to: 'app/models/__init__.py', blind: false, guessed: false }])
 })
 
 test('F06-AC12 importEdges false: reading login.ts leaves no edge and no ghost', { options: { importEdges: false } }, async ($, on) => {

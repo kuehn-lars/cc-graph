@@ -268,7 +268,7 @@ export function curves(edges: Edge[], boxes: Map<string, Rect>, titles: Rect[], 
     }
   }
 
-  const ways = new Map<Edge, Draw>(), drawn = edges.filter(e => e.kind === 'import' && e.from !== e.to && boxes.has(e.from) && boxes.has(e.to))
+  const ways = new Map<Edge, Draw>(), drawn = edges.filter(e => e.from !== e.to && boxes.has(e.from) && boxes.has(e.to))
   // The longest first: they pass the most boxes, so they get the straightest lanes.
   for (const { edge } of drawn.map(e => ({ edge: e, reach: Math.abs(boxes.get(e.from)!.y - boxes.get(e.to)!.y) })).sort((a, b) => b.reach - a.reach)) {
     const a = boxes.get(edge.from)!, b = boxes.get(edge.to)!

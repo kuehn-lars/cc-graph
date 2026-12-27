@@ -1,6 +1,6 @@
 // Pure: the list view. Takes the element table from `$.ui.resolve(e)` and the graph; returns a tree.
 import type { Elements } from 'claude-code'
-import type { FileNode, Fill, Graph, MemoryNote, ThinkingNote } from '../../types'
+import type { FileNode, Fill, Graph, MemoryNote } from '../../types'
 import { fileName } from '../layout/seed'
 import { worktreeName } from '../model/node'
 import { blindSpots } from './blind'
@@ -37,7 +37,7 @@ export function edgeWords(graph: Graph) {
   const words = new Map<string, string>()
   const importers = new Map<string, string[]>(), imports = new Map<string, number>()
   for (const e of graph.edges)
-    if (e.kind === 'import' && graph.files[e.from]) {
+    if (graph.files[e.from]) {
       importers.set(e.to, [...(importers.get(e.to) ?? []), e.from])
       imports.set(e.from, (imports.get(e.from) ?? 0) + 1)
     }
@@ -113,20 +113,10 @@ const memoryRow = (n: MemoryNote): Seg[] => [
   { text: '■ ', color: 'planMode' }, dim(n.type), { text: '  ' }, ...pathSegs(n.path), dim(`${n.reason ? `  ${n.reason}` : ''}  ≈${n.tokens === null ? '?' : count(n.tokens)}`),
 ]
 
-// F05-R8: the newest 3 notes, newest first: `turn 4  Check the limiter.  → login.ts, rateLimit.ts`; no arrow part without files.
-// The text gives way first, so the files stay; only when not even "…" fits beside them is the whole row cut.
-const THINKING_ROWS = 3
-function thinkingRow(n: ThinkingNote, columns: number): Seg[] {
-  const head = `turn ${n.turn}  `, line = n.text.split('\n').find(l => l.trim()) ?? ''
-  const arrow = n.files.length ? `  → ${n.files.map(fileName).join(', ')}` : ''
-  const room = columns - cols(head) - cols(arrow)
-  return room < 1 ? [{ text: fit(head + line + arrow, columns) }] : [dim(head), { text: fit(line, room) }, { text: arrow, color: STATE_TONE.read.key }]
-}
+type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; warning: string | null; isAwake: boolean; isGrid: boolean }
 
-type Drawn = { graph: Graph; fill: Fill | null; memory: MemoryNote[]; notes: string[]; columns: number; selected: string | null; select: (path: string) => void; showBlind: boolean; thinking: ThinkingNote[] | null; warning: string | null; isAwake: boolean; isGrid: boolean }
-
-/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up; the others have the meter in their toolbar. `thinking` null: capture is off, and the section is left out (F05-R5). `warning`: why the list is drawn and not the graph, where the person sees it at once. */
-export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, thinking, warning, isAwake, isGrid }: Drawn) {
+/** `isGrid`: the surface draws every character in one cell, so columns, rules and bars line up; the others have the meter in their toolbar. `warning`: why the list is drawn and not the graph, where the person sees it at once. */
+export function renderList(table: Table, { graph, fill, memory, notes, columns, selected, select, showBlind, warning, isAwake, isGrid }: Drawn) {
   const { Box, Text, Button } = table
   const files = byNewest(graph), rows = fileRows(files, edgeWords(graph), columns - MARK_COLUMNS - LABEL_COLUMNS, isGrid), blind = showBlind ? blindSpots(graph) : []
   /** `Files ─────────`: a heading, what it counts, and a rule to the edge. */
@@ -172,9 +162,6 @@ export function renderList(table: Table, { graph, fill, memory, notes, columns, 
       ))}
       {memory.length > 0 && heading('Memory', memoryTotal(memory))}
       {memory.map(n => segLine(table, `memory-${n.path}`, memoryRow(n), columns))}
-      {thinking && heading('Thinking')}
-      {thinking && thinking.length === 0 && none('No thinking captured yet.')}
-      {thinking?.slice(-THINKING_ROWS).reverse().map(n => segLine(table, `thinking-${n.turn}-${n.step}`, thinkingRow(n, columns), columns))}
       {blind.length === 0 && blindSection}
       {notes.slice(-FOOTER_NOTES).map((n, i) => <Text key={`note-${i}`} dimColor>{fit(n, columns)}</Text>)}
     </Box>

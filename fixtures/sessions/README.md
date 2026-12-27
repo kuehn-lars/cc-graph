@@ -15,7 +15,7 @@ How the recording differs from the story (the spec follows the recording, not th
 | Spec says | Recorded |
 | --- | --- |
 | `routes/index.ts` has 120 lines | `totalLines` 121 (the trailing newline) |
-| Step 7 and 12 `log_decision` result is the F12 tool's | The probe serves the tool (`$.tool.register`, F12-R1) and answers `{ result: '{"logged":true,"id":"D1"}' }`. The engine refuses an object as a plugin tool's result ("expected string, array or undefined"), so F12-R4's `{ result: { logged: true, id } }` cannot work as written. The model's tool input is real; the result is the probe's answer, not Claude Code's |
+| Steps 7 and 12 call `log_decision`, a tool CC Graph doesn't have | It was for a feature that was dropped later (#35). The probe serves the tool (`$.tool.register`) and answers `{ result: '{"logged":true,"id":"D1"}' }`: the engine refuses an object as a plugin tool's result ("expected string, array or undefined"). The model's tool input is real; the result is the probe's answer, not Claude Code's |
 | Step 13 `npm test`: exit 0, output has `src/auth/login.ts:21` | Exit 1 (`isError: true`): the sample app's imports have no `.ts` extension, so `node --test` cannot load `login.test.ts` (`ERR_MODULE_NOT_FOUND`). No `login.ts:21` in the output. Not faked |
 | Compaction 33,942 to 5,616 tokens | 22,694 to 4,959 (Claude Code ran with `--setting-sources project`, so the prompt is smaller). Two kept messages, `user` summary and `assistant`, no tool use: `kept: 0` as specified |
 | Re-attachments captured in spike S1 | Five `file` attachments (`login.ts`, `rateLimit.ts`, `config.ts`, `redis.ts`, `sessions.ts`) arrive at the first request of turn 2, in this recording's own session, so their paths match its `tool.call` rows. The spike's copies (`spike-s1/`, other paths) were not spliced in |
@@ -137,14 +137,3 @@ The five `file` attachment texts and the compaction result captured in spike S1 
 ## `edited-text-file.ts`: an `edited_text_file` attachment (F07-Q1, F07-R7)
 
 Recorded 2026-10-16 from Claude Code 2.1.300 (Haiku, interactive, the person's own settings: auto mode with Bash first) in `/private/tmp/cc-graph-rec/sample-app`, a committed copy of `fixtures/sample-app`, with the spike S4 probe. Claude ran the two `Bash` calls in `calls`; the next request carried the attachment, whose `text` is kept as the probe logged it. The debug log replaced a secret-looking span with `[REDACTED]`; nothing else is edited. A person's edit between turns, to a file Claude had read, raised no attachment in the same session.
-
-
-## `thinking.ts`: thinking chunks shown and hidden (F05, spike S2)
-
-Two interactive runs of Claude Code 2.1.302 (Haiku, effort high, 2026-10-17) in `/private/tmp/claude-501/rec-thinking/sample-app`, a committed copy of `fixtures/sample-app`, with the throwaway probe `thinking-probe/`. `export default { claudeCode, shown, hidden }`; each is the probe's rows in the order the hooks ran: `session.start`, `turn.start` (a subagent's carries `agentId`) and `turn.step` as `{ event, input, chunks, result }`, `chunks` being every chunk the hook read from `next(e)`. `shown` ran with `--settings '{"showThinkingSummaries":true}'`, so every thinking chunk has text; `hidden` ran without it, so every thinking chunk has empty text. The prompt is `thinking-turn1.txt`. One edit, for the public repository: the account context the recording session added to the agent's read named a connected MCP server, and the sentences of thinking and text that describe it (in the chunks, `result.answer` and the task notification's `input.text`) read `[redacted: account context]`; the chunks the redaction emptied are dropped, so no step mixes chunks with and without text. Nothing else is edited. What the runs answer: [Spike S2](https://github.com/kuehn-lars/cc-graph/issues/28#issuecomment-8025577387).
-
-### Record again
-
-1. Copy `fixtures/sample-app` to `/private/tmp/claude-501/rec-thinking/sample-app` (this exact folder: streamed tool input splits paths across chunks, so a path cannot be rewritten afterwards), `git init`, commit. Between runs: `git checkout . && git clean -fdx`, and empty `/tmp/cc-graph-thinking/`.
-2. From inside the copy, in a terminal: `claude --model haiku --effort high --settings '{"showThinkingSummaries":true}' --setting-sources project --plugin-dir <repo>/fixtures/sessions/thinking-probe --permission-mode acceptEdits "$(cat <repo>/fixtures/sessions/thinking-turn1.txt)"`, wait for the agent's report, `/exit`. Then the same without `--settings`.
-3. `node scripts/record-thinking-session.mjs fixtures/sessions/thinking.ts <shown log> <hidden log>`; it refuses a log that holds a personal path.

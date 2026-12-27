@@ -7,10 +7,8 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | Entity | What it is | Written by |
 | --- | --- | --- |
 | `FileNode` | One file and what Claude saw of it | F01, F02, F03, F06, F07, F15 |
-| `Edge` | An import between two files, or a decision linked to a file | F06, F07, F12 |
-| `Decision` | A choice Claude logged with `log_decision` | F12 |
+| `Edge` | An import between two files | F06, F07 |
 | `CompactMark` | One main-loop compaction | F03 |
-| `ThinkingNote` | An excerpt of one step's visible thinking and the files that step named | F05 |
 | `MemoryNote` | One memory file in the context | F04 |
 | `Fill` | The context window's real fill | F03 |
 | `Agent` | A subagent's type and task, kept after the engine forgets it | F15 |
@@ -25,14 +23,14 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 
 | State | Meaning | In context | Graph | List glyph |
 | --- | --- | --- | --- | --- |
-| `ghost` | Known to the graph, never opened (an import's other end, a decision's file, a mentioned PDF) | no | Dashed tag with three dots | `⋯` |
+| `ghost` | Known to the graph, never opened (an import's other end, a mentioned PDF) | no | Dashed tag with three dots | `⋯` |
 | `search` | Claude saw only search hits | the hit lines | Dotted outline, dotted ring | `◌` |
 | `partial` | Read with a range, cut by the token cap, or edited without a read | part | Half-strength fill, half disc | `◐` |
 | `read` | Read whole, written by Claude, mentioned by the person, or kept or re-attached by compaction | yes | Filled, disc | `●` |
 | `compacted` | Was in context before a compaction and was not kept | summary only | Dashed outline without fill, ring, name dimmed | `○` |
 | `unread` | Changed outside Claude's tools and never read | no | Dashed outline without fill, red ring with `!` | `!` |
 
-`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10): its sign, a shape of its own for each state, stands before the name, under it are the state in words and the size, along the bottom the size as a bar, and the change is on a chip in the terminal's words. The terminal graph (F09) draws a file in context as a filled box and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Decisions are violet diamonds `◆` (F12); memory files are squares `■` in their own cluster (F04).
+`read`, `partial` and `search` form the in-context group. The Graph column is the vector graph's (F10): its sign, a shape of its own for each state, stands before the name, under it are the state in words and the size, along the bottom the size as a bar, and the change is on a chip in the terminal's words. The terminal graph (F09) draws a file in context as a filled box and any other as a dashed outline, each with its list glyph, its name, a word for its change and its size as a bar along the bottom; the fill, or the outline's colour, is the change's, and Claude's orange is the file it is working on. A ghost is a tag without a box. A node no main-loop event touched is drawn in the vector graph with a second, dotted outline, and its list row says "agent" ("subagent only", F15). Memory files are squares `■` in their own cluster (F04).
 
 ## Changes
 
@@ -61,7 +59,7 @@ The graph is a handful of small records held in `$.state` for the conversation. 
 | Shell change seen by `git` | any other | unchanged; `change` `created`, `deleted` or `blind` (F07-R6), `edited` when the command names the file (F07-R17) | F07 |
 | Shell read: `cat`, `bat`, `nl` of a whole file | any | `read` | F07-R19 |
 | Shell read: `head`, `tail`, `sed -n`, or a persisted output | any but `read` | `partial` | F07-R19 |
-| Import found; decision names a file; `@` mention of a PDF by reference | new | `ghost` | F06, F07, F12, F01 |
+| Import found; `@` mention of a PDF by reference | new | `ghost` | F06, F07, F01 |
 | The last import of a file nobody opened is gone, or led to another file | `ghost` | removed | F06 |
 | `/clear`, `/resume`, `/branch` | any | removed (the graph starts empty) | F03 |
 
@@ -71,13 +69,12 @@ Every reducer keeps these true. Each has a test, named by its ID, in the event t
 
 1. **I1** The meter sums `tokens` over main-loop nodes in the in-context group. Nodes with `tokens: null` are counted ("+3 unknown"), never summed as zero. Memory files are shown beside it, not in it.
 2. **I2** `change` is `created` only after a `Write` whose result was `type: 'create'`, or a shell command that created the file (F07-R6). Later edits keep `created`.
-3. **I3** Every edge's endpoints exist: a file node or a decision. A missing file endpoint is added as a `ghost`.
+3. **I3** Every edge's endpoints exist. A missing one is added as a `ghost`.
 4. **I4** One node per normalized path. Paths inside the conversation's working directory (from `session.start`) are stored relative to it; others stay absolute. Normalization is lexical: `\` becomes `/`, `.` and `..` segments are resolved, repeated separators collapse, a Windows drive letter is lower-cased. Symbolic links are not resolved, because the mod reads no file system ([ADR 0002](adr/0002-no-file-reads.md)). A path under `.claude/worktrees/‹name›/` inside the working directory names the file after that prefix (F15-R9).
 5. **I5** The graph holds at most `maxNodes` file nodes (F14, default 60). When a write would exceed it, nodes are evicted oldest `lastTurn` first, in this order: `ghost`, `search`, `compacted`, `partial`, `read`. A node with a change, and any node with an edge to or from one, is never evicted. If nothing can be evicted, the cap is exceeded and the footer says by how much.
 6. **I6** `ui.render` hooks only read state. Every write comes from another event, a press or the off-path queue.
 7. **I7** A compaction with `agentId` set never changes a node.
-8. **I8** Thinking text lives only in `$.state`. Nothing is written to `$.store`, to disk, or into the conversation.
-9. **I9** One event changes `graph` with one `update`, so every version a reader sees satisfies I1 to I5.
+8. **I9** One event changes `graph` with one `update`, so every version a reader sees satisfies I1 to I5.
 
 ## Estimates
 
@@ -90,7 +87,6 @@ Every reducer keeps these true. Each has a test, named by its ID, in the event t
 | What | Limit | Why |
 | --- | --- | --- |
 | File nodes | `maxNodes`, 20 to 200, default 60 | Readability and state size (I5, F14) |
-| Thinking notes | Newest 20, at most 400 characters each | NFR-P5; thinking is the most sensitive data held |
 | Snapshots | Newest 50 over a base graph | NFR-P5; the base keeps replay exact (F13) |
 | Footer notes | Newest 5 shown | One line each |
 | Whole state | Under 1 MB on the 500-call fixture | NFR-P5 |

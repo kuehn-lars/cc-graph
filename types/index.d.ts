@@ -21,14 +21,11 @@ export type FileNode = {
 }
 
 export type Edge = {
-  from: string               // importer, or decision id
-  to: string                 // imported file, or linked file
-  kind: 'import' | 'decision'
+  from: string               // importer
+  to: string                 // imported file
   blind: boolean             // a ghost importing a changed file (F07)
   guessed: boolean           // the target's extension was not confirmed (F06)
 }
-
-export type Decision = { id: string; title: string; because: string | null; files: string[]; turn: number }
 
 export type CompactMark = {
   turn: number
@@ -42,7 +39,6 @@ export type Graph = {
   seq: number                // grows by one with every touch of a node
   files: Record<string, FileNode>
   edges: Edge[]
-  decisions: Decision[]
   compactions: CompactMark[]
 }
 
@@ -53,18 +49,16 @@ export type GraphDiff = {
   moved: string[]                          // files removed and added again: taken out first, so they go to the end
   edgesAdded: Edge[]                       // new, or changed: one that turned blind takes the place of the old one
   edgesRemoved: Edge[]                     // taken out first
-  decisionsAdded: Decision[]
   compactionsAdded: CompactMark[]
 }
 export type Snapshot = { turn: number; at: number; diff: GraphDiff }
 export type Timeline = { base: Graph; snapshots: Snapshot[] }   // base: the graph before the oldest kept snapshot
 
-export type ThinkingNote = { turn: number; step: number; text: string; chars: number; files: string[] }
 export type MemoryNote = { path: string; type: string; tokens: number | null; reason: string | null }
 export type Fill = { tokens: number | null; window: number; percent: number | null }
 export type Agent = { id: string; type: string; description: string }
 export type Point = { x: number; y: number }   // layout units on a 100 × 64 canvas
-export type Layout = Record<string, Point>     // by node id: a file path or a decision id
+export type Layout = Record<string, Point>     // by file path
 export type Why = { path: string; pending: boolean; text: string | null; failure: string | null }
 
 declare module 'claude-code' {
@@ -75,7 +69,7 @@ declare module 'claude-code' {
       layout: Layout
       fill: Fill | null
       memory: MemoryNote[]
-      thinking: ThinkingNote[]         // newest 20
+      thinking: never[]                // kept by 0.4.0 and older, emptied at `session.start`
       timeline: Timeline               // newest 50 snapshots over a base
       agents: Record<string, Agent>
       notes: string[]                  // one-line footer notes, e.g. "blind spots need git"

@@ -33,8 +33,8 @@ test('F09-R26 a line whose way is blocked goes round: out under its own folder, 
 
 test('F10 the lines of one file can be read without painting a cell: which end is the imported one, and which line is blind', () => {
   const all = lines({ a: [4, 0, 14], b: [4, 8, 14], c: [4, 16, 14] },
-    imports('a', 'b'), imports('b', 'c', { blind: true }), imports('c', 'a'), imports('c', 'gone'), imports('a', 'c', { kind: 'decision' }))
-  expect(all.map(l => [l.from, l.to])).toEqual([['a', 'b'], ['b', 'c'], ['c', 'a']]) // a file without a place has no line, and a decision is no import
+    imports('a', 'b'), imports('b', 'c', { blind: true }), imports('c', 'a'), imports('c', 'gone'))
+  expect(all.map(l => [l.from, l.to])).toEqual([['a', 'b'], ['b', 'c'], ['c', 'a']]) // a file without a place has no line
   expect(all.filter(l => l.from === 'c' || l.to === 'c')).toEqual([
     { from: 'b', to: 'c', blind: true, isUpward: false, path: [[11, 12], [11, 16]] },
     { from: 'c', to: 'a', blind: false, isUpward: true, path: [[11, 16], [11, 15], [18, 15], [18, 5], [11, 5], [11, 4]] }, // closes the cycle, round the box of `b`

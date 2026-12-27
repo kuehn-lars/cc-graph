@@ -15,8 +15,8 @@ import pyte
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLAUDE = shutil.which(sys.argv[1] if len(sys.argv) > 1 else 'claude')
 PLACES = {'above the prompt': (100, 44), 'above the prompt in a low window': (100, 34), 'beside the conversation': (160, 45)}
-# Of fixtures/sample-app. The last one is the newest.
-FILES = ['src/config.ts', 'src/db/redis.ts', 'src/auth/sessions.ts', 'src/auth/password.ts', 'src/routes/index.ts', 'src/api/users.ts', 'test/helpers.ts', 'package.json', 'src/auth/login.ts']
+# Of fixtures/sample-app. Claude Code reads them at once, so any can end last, and the graph follows that one. The last here lies more than a page from the top, so that the check often starts there.
+FILES = ['src/config.ts', 'src/auth/sessions.ts', 'src/auth/password.ts', 'src/routes/index.ts', 'src/api/users.ts', 'test/helpers.ts', 'package.json', 'src/auth/login.ts', 'src/db/redis.ts']
 FAKE_KEY = 'not-a-key-the-model-is-played-on-localhost'
 
 
@@ -145,7 +145,10 @@ def problem(t, is_beside):
     t.say('/graph')
     if not t.run(15, HEADER): return 'the pane did not open'
     t.run(3)
-    if any('↑ ' in r for r in look(t)[2]): t.page_up()  # it follows Claude to a file further down
+    for _ in range(10):  # it follows Claude to a file further down, which can be pages from the top
+        if not any('↑ ' in r for r in look(t)[2]): break
+        t.page_up()
+    else: return 'Page Up does not lead to the top of the graph'
     top, left, opened = look(t)
     if (left > t.screen.columns // 4) != is_beside: return f'the pane is not there but at column {left}'
     if any('Graph needs a taller pane' in r for r in opened): return 'the list is drawn, so this checks nothing: give it more rows'

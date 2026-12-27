@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { Edge, FileNode, Graph } from '../../types'
+import type { FileNode, Graph } from '../../types'
 import fileEdit from '../../fixtures/tool-results/edit-replace-all'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { commands, complete, engine, git, replayTurns, turn, written } from '../events/kit'
@@ -52,7 +52,7 @@ type Turns = { live: Graph; earlier: Graph; selected?: string; columns?: number;
 /** A mounted pane whose live graph is `live`, in turn 2, and whose turn 1 ended with `earlier`; the files have no stored position, so each starts at its folder's. */
 async function turns($: any, on: any, { live, earlier, selected, columns = 64, rows = 30 }: Turns) {
   ui(on)
-  const diff = { seq: earlier.seq, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
+  const diff = { seq: earlier.seq, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] }
   seedState(on, { graph: live, turn: 2, timeline: { base: earlier, snapshots: [{ turn: 1, at: 0, diff }] }, selected: selected ?? null })
   await start($)
   const pane = await mount($, 'terminal', columns, rows)
@@ -426,7 +426,7 @@ test('NFR-P3 a render of an earlier turn, 60 nodes and 120 edges over 50 snapsho
   const { live, earlier } = sixty(i => (i % 4 === 0 ? ghost : edited))
   expect([Object.keys(earlier.files).length, new Set(earlier.edges.map(e => `${e.from} ${e.to}`)).size]).toEqual([60, 120])
   const touched = Object.fromEntries(Object.entries(earlier.files).slice(0, 20)) // each turn touched 20 files
-  const snapshots = Array.from({ length: 50 }, (_, i) => ({ turn: i + 1, at: 0, diff: { seq: earlier.seq, files: touched, moved: [], edgesAdded: earlier.edges.slice(0, 5), edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }))
+  const snapshots = Array.from({ length: 50 }, (_, i) => ({ turn: i + 1, at: 0, diff: { seq: earlier.seq, files: touched, moved: [], edgesAdded: earlier.edges.slice(0, 5), edgesRemoved: [], compactionsAdded: [] } }))
   seedState(on, { view: 'graph', graph: live, turn: 51, timeline: { base: earlier, snapshots }, viewTurn: 50, selected: 'src/d1/f1.ts' })
   await start($)
   await expectUnder(50, async () => {

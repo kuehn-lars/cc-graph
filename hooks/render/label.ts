@@ -5,7 +5,7 @@ import { pathSegs } from './line'
 import { badgeSegs } from './list'
 import { GLYPH, STATE_TONE } from './palette'
 import type { Spot } from './place'
-import { cols, dim, segCols, wrapSegs, type Seg } from './width'
+import { dim, wrapSegs, type Seg } from './width'
 
 /** What the label says of a file, beside its path. */
 export type LabelFacts = Pick<FileNode, 'state' | 'change' | 'added' | 'removed' | 'mainLoop'>

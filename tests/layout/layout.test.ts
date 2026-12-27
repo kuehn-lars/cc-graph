@@ -10,7 +10,7 @@ const graphOf = (n: number, edges: Edge[] = []): Graph => ({
   seq: n, files: Object.fromEntries(Array.from({ length: n }, (_, i) => {
     const path = `${folders[i % folders.length]}/f${i}.ts`.replace(/^\//, '')
     return [path, node(path, i + 1)]
-  })), edges, decisions: [], compactions: [],
+  })), edges, compactions: [],
 })
 const edgesOf = (g: Graph, count: number) => {
   const paths = Object.keys(g.files)
@@ -65,7 +65,7 @@ test('F09-AC12 a position of a node no longer in the graph is dropped', () => {
 
 const chain = ['src/routes/index.ts', 'src/auth/login.ts', 'src/auth/sessions.ts']
 const graphFrom = (paths: string[], edges: Edge[]): Graph => ({
-  seq: paths.length, files: Object.fromEntries(paths.map((p, i) => [p, node(p, i + 1)])), edges, decisions: [], compactions: [],
+  seq: paths.length, files: Object.fromEntries(paths.map((p, i) => [p, node(p, i + 1)])), edges, compactions: [],
 })
 
 test('F09-AC25 in a new chain each importer ends at least 10 units above the file it imports', () => {

@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'claude-code/testing'
 import { SURFACES, graphOf, imports, mount, mountFullscreen, node, seedState, start, textRows, ui, writes } from './kit'
 
-// A file name may hold any character but `/`, a command and Claude's thinking any at all. Claude Code refuses a whole pane for one control character in a text, and in a Raster for one that is not a cell wide.
+// A file name may hold any character but `/`, a command any at all. Claude Code refuses a whole pane for one control character in a text, and in a Raster for one that is not a cell wide.
 
 const ODD = 'src/o\u0001d/a\u001b[31m\u009bb\nc\u202e\u00ad🎉.ts'
 const GRAPH = graphOf([
@@ -9,7 +9,7 @@ const GRAPH = graphOf([
 ], [imports(ODD, 'src/b.ts'), imports('src/o\u0001d/ghost\u007f.ts', ODD, { blind: true })])
 const STATE = {
   graph: GRAPH, notes: ['a note\u0001'], agents: { a1: { id: 'a1', type: 'Explore\u0001', description: 'Find\u0002 it' } },
-  thinking: [{ turn: 1, step: 0, text: 'Look at\u0003 it.', chars: 12, files: [ODD] }], why: { path: ODD, pending: false, text: 'Because\u0004 of\ud800 it.', failure: null },
+  why: { path: ODD, pending: false, text: 'Because\u0004 of\ud800 it.', failure: null },
   memory: [{ path: 'CLAUDE\u0001.md', type: 'Project', reason: null, tokens: 10 }],
 }
 const REFUSED = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/
@@ -20,7 +20,7 @@ const said = (el: any): string[] => (typeof el === 'string' ? [el] : [el?.props?
 for (const surface of SURFACES)
   for (const view of ['graph', 'list'] as const)
     for (const selected of [null, ODD])
-      test(`F10 F08 the ${view} on ${surface} is drawn with control characters in names, commands and thoughts, ${selected ? 'with such a file selected' : 'with none selected'}`, async ($, on) => {
+      test(`F10 F08 the ${view} on ${surface} is drawn with control characters in names and commands, ${selected ? 'with such a file selected' : 'with none selected'}`, async ($, on) => {
         mock.clock(on)
         ui(on, { isPlaced: true }, [surface], null)
         seedState(on, { ...STATE, view, selected })

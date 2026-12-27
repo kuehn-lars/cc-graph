@@ -125,7 +125,7 @@ test('F09-AC45 a selected node is named instead, "⏺ selected", with its change
 
 test('F09-AC45 a selected ghost\'s line leaves "never opened" to the card too; a selection that left the graph leaves the now line whole', async ($, on) => {
   ui(on)
-  const values: Record<string, unknown> = { view: 'graph', selected: 'src/api/users.ts', graph: { seq: 2, files: { 'src/api/users.ts': node('src/api/users.ts', 1, { state: 'ghost', seen: '' }), 'a.ts': node('a.ts', 2, { change: 'external', reason: 'changed outside Claude' }) }, edges: [], decisions: [], compactions: [] } }
+  const values: Record<string, unknown> = { view: 'graph', selected: 'src/api/users.ts', graph: { seq: 2, files: { 'src/api/users.ts': node('src/api/users.ts', 1, { state: 'ghost', seen: '' }), 'a.ts': node('a.ts', 2, { change: 'external', reason: 'changed outside Claude' }) }, edges: [], compactions: [] } }
   seedState(on, values)
   await start($)
   const pane = await mount($, 'terminal', 120, 40)
