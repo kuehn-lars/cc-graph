@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { test } from 'claude-code/testing'
 import { expectUnder } from '../bench/best'
 import { SURFACES, mount, mountFullscreen, node, start, ui, viewLaidOut } from './kit'
 

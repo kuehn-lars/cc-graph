@@ -1,6 +1,6 @@
 import reference from '../../fixtures/sessions/reference'
 import readWhole from '../../fixtures/tool-results/read-whole'
-import { expect, test } from 'claude-code/testing'
+import { test } from 'claude-code/testing'
 import { beneath, seedGraph, turn } from '../events/kit'
 import { node } from '../ui/kit'
 import { expectUnder } from './best'

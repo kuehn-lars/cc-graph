@@ -1,5 +1,4 @@
 import { expect, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
 import { SURFACES, mount, run, start, ui, writes } from './kit'
 
 /** The values the mod wrote to `view`. */

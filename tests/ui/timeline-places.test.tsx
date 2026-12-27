@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { Edge, FileNode, Graph } from '../../types'
+import type { FileNode, Graph } from '../../types'
 import fileEdit from '../../fixtures/tool-results/edit-replace-all'
 import readWhole from '../../fixtures/tool-results/read-whole'
 import { commands, complete, engine, git, replayTurns, turn, written } from '../events/kit'
