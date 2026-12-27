@@ -233,7 +233,7 @@ test('F17 a pane that becomes lower while a card is open keeps the card beside i
 test('F17 with a card open in 6 rows, a turn before the file was there leaves the graph where it is, though it has no card then', async ($, on) => {
   const live = { ...TALL, files: { ...TALL.files, 'src/a.ts': node('src/a.ts', 99) } }, { 'src/a.ts': _, ...before } = live.files
   const { pane, values } = await open($, on, live, { columns: 96 })
-  const empty = { seq: 98, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
+  const empty = { seq: 98, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] }
   Object.assign(values, { selected: 'src/a.ts', turn: 2, timeline: { base: { ...live, files: before }, snapshots: [{ turn: 1, at: 0, diff: empty }] } })
   await pane.redraw()
   const { file } = await lookAt(pane, 'src/a.ts', 96, 6, 'live'), { says } = await shown(pane)

@@ -10,11 +10,11 @@ const file = (path: string, touched: number, over: Partial<FileNode>): FileNode 
   path, state: 'read', change: null, reason: null, tokens: 900, seen: '', hits: 0, added: 0, removed: 0, line: null, readId: null, agents: [], mainLoop: true, firstTurn: 1, lastTurn: 1, touched, ...over,
 })
 const EXAMPLE: Graph = {
-  seq: 4, decisions: [], compactions: [],
+  seq: 4, compactions: [],
   files: Object.fromEntries([
     file('src/app.ts', 2, { change: 'edited', added: 12, removed: 3, tokens: 2400 }), file('src/login.ts', 4, { tokens: 1300 }), file('src/session.ts', 1, { state: 'ghost', tokens: null }),
   ].map(n => [n.path, n])),
-  edges: [['src/app.ts', 'src/login.ts'], ['src/login.ts', 'src/session.ts']].map(([from, to]) => ({ from: from!, to: to!, kind: 'import', blind: false, guessed: false })),
+  edges: [['src/app.ts', 'src/login.ts'], ['src/login.ts', 'src/session.ts']].map(([from, to]) => ({ from: from!, to: to!, blind: false, guessed: false })),
 }
 const PLACES = { 'src/app.ts': { x: 50, y: 10 }, 'src/login.ts': { x: 50, y: 30 }, 'src/session.ts': { x: 50, y: 50 } } // one under the other
 const COLUMNS = 40, ROWS = 11

@@ -53,7 +53,7 @@
 <br>
 <img src=".github/assets/h-roadmap.svg" alt="roadmap" width="100%">
 
-<img src=".github/assets/roadmap.svg" alt="Roadmap: v0.1 to v0.4 have shipped, next is v0.5 with the desktop app, the pointer and the timeline, then v0.6 with decisions, then v1.0, ready for everyone" width="100%">
+<img src=".github/assets/roadmap.svg" alt="Roadmap: v0.1 to v0.4 have shipped, next is v0.5 with the desktop app, the pointer and the timeline, then v1.0, ready for everyone" width="100%">
 
 <samp>What each release brings is in [ROADMAP.md](ROADMAP.md).</samp>
 

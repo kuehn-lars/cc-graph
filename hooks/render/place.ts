@@ -139,7 +139,7 @@ const GAP_X = 3, GAP_Y = 1 // between folders in a row, and between rows: where 
 
 /** The file nodes by folder, each folder's in order of the layers of the imports inside it, then of position (F09-R30). */
 export function membersOf(graph: Graph, layout: Layout) {
-  const links = graph.edges.filter(e => e.kind === 'import' && graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
+  const links = graph.edges.filter(e => graph.files[e.from] && graph.files[e.to]).map(e => [e.from, e.to] as [string, string])
   const byFolder = new Map<string, Member[]>(), inside = new Map<string, [string, string][]>()
   for (const n of Object.values(graph.files)) {
     const f = folderOf(n.path), member = { node: n, text: content(n), at: layout[n.path] ?? seedPoint(f), layer: 0 }
@@ -315,7 +315,7 @@ export function placingOf(graph: Graph, { columns, rows, layout, placings }: Can
 export const placedBy = (graph: Graph) => [
   nowOf(graph),
   Object.values(graph.files).map(n => [n.path, n.state === 'ghost', n.change, n.added, n.removed]),
-  graph.edges.map(e => [e.from, e.to, e.kind, e.blind]),
+  graph.edges.map(e => [e.from, e.to, e.blind]),
 ]
 
 /** F13: what the box of a node holds in `room` columns: a change word too long for them is cut and closed by "…" in its colour. */

@@ -89,7 +89,6 @@ for (const surface of DRAWN)
     const graph = graphOf([node('src/auth/login.ts', 3), node('src/config.ts', 2), ghost('src/auth/password.ts'), node('src/routes/index.ts', 1)], [
       imports('src/auth/login.ts', 'src/config.ts'), imports('src/auth/login.ts', 'src/auth/password.ts', { guessed: true }),
       imports('src/routes/index.ts', 'src/auth/login.ts', { guessed: true }), imports('src/routes/index.ts', 'src/config.ts'),
-      { from: 'src/auth/login.ts', to: 'src/config.ts', kind: 'decision', blind: false, guessed: false },
     ])
     const rows = await cardFor($, on, { graph }, 'src/auth/login.ts', surface)
     expect(under(rows, 'Imports')).toEqual(['src/auth/password.ts (never opened) (path guessed)', 'src/config.ts'])

@@ -4,8 +4,8 @@ import { mount, node, rowButtons, start, textRows, ui } from './kit'
 
 const ghosts = (n: number, blind = true) => {
   const files = Object.fromEntries(Array.from({ length: n }, (_, i) => [`src/g${i}.ts`, node(`src/g${i}.ts`, i + 2, { state: 'ghost', mainLoop: false })]))
-  const edges = Object.keys(files).map(from => ({ from, to: 'src/auth/login.ts', kind: 'import' as const, blind, guessed: false }))
-  return { seq: n + 1, files: { 'src/auth/login.ts': node('src/auth/login.ts', 1, { change: 'edited' }), ...files }, edges, decisions: [], compactions: [] } satisfies Graph
+  const edges = Object.keys(files).map(from => ({ from, to: 'src/auth/login.ts', blind, guessed: false }))
+  return { seq: n + 1, files: { 'src/auth/login.ts': node('src/auth/login.ts', 1, { change: 'edited' }), ...files }, edges, compactions: [] } satisfies Graph
 }
 const seedGraph = (on: any, graph: Graph) =>
   on('state.get', async (_$: any, e: any, next: any) => (e.key === 'graph' ? ({ value: { value: graph, version: 0 } } as any) : next(e)))

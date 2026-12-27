@@ -330,7 +330,7 @@ for (const reason of ['answer', 'aborted', 'error'] as const)
     await turn($, 't2')
     await complete($, { reason }); await clock.advance(100)
     expect(turns()).toEqual([1, 2])
-    expect(inTurn(2)).toEqual({ seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] })
+    expect(inTurn(2)).toEqual({ seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] })
   })
 
 test('F13-AC1 files evicted at the cap, one of them read again in the same turn, replay in the live graph\'s order, and so do their edges', { options: { maxNodes: 20 } }, async ($, on) => {
@@ -414,7 +414,7 @@ for (const source of ['clear', 'resume', 'fork'] as const)
     await complete($)
     await $.classic.SessionStart({ source })
     await clock.advance(100)
-    expect(timeline()).toEqual({ base: { seq: 0, files: {}, edges: [], decisions: [], compactions: [] }, snapshots: [] })
+    expect(timeline()).toEqual({ base: { seq: 0, files: {}, edges: [], compactions: [] }, snapshots: [] })
     // The new conversation counts from turn 1.
     await turn($, 't3')
     await read('b.ts')

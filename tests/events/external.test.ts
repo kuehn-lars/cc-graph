@@ -11,7 +11,7 @@ const node = (path: string, over: Partial<FileNode> = {}): FileNode => ({
   path, state: 'read', change: null, reason: null, tokens: 100, seen: '40 lines', hits: 0, added: 0, removed: 0,
   line: null, readId: 'toolu_01', agents: [], mainLoop: true, firstTurn: 0, lastTurn: 0, touched: 1, ...over,
 })
-const graphWith = (...nodes: FileNode[]): Graph => ({ seq: nodes.length, files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], decisions: [], compactions: [] })
+const graphWith = (...nodes: FileNode[]): Graph => ({ seq: nodes.length, files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], compactions: [] })
 
 async function attach($: any, on: any, graph: Graph, input: any, cwd = '/w') {
   engine(on, { tool: '', tool_use_id: '', input: {}, result: null })

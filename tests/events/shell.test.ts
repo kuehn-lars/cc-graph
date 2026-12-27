@@ -65,7 +65,7 @@ test('F07-AC12 a file a command created is created, unread, with a reason naming
 test('F07-AC13 rm and a rename: deleted files keep their state, the new path is created; one write of graph', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1) }, edges: [], compactions: [] })
   const after = out['git-status-after-npm-install'].stdout
   git(on, [after, after, out['git-status-variety'].stdout])
   await session($, clock, 'rm test/helpers.ts')
@@ -97,7 +97,7 @@ test('F07-AC15 outside a repository a Bash call runs no git status, and the foot
 test('F07-R6 a change Claude made with Edit is not blamed on the next command', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'package.json': node('package.json', 1, { change: 'edited', added: 1 }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'package.json': node('package.json', 1, { change: 'edited', added: 1 }) }, edges: [], compactions: [] })
   git(on, [out['git-status-clean'].stdout, out['git-status-clean'].stdout, out['git-status-after-npm-install'].stdout])
   await session($, clock)
   expect(await nodeOf('package.json')).toMatchObject({ change: 'edited', reason: null })
@@ -292,7 +292,7 @@ const ONLY = 'only what the command changed'
 test('F07-AC30 sed -i on a file Claude only searched: edited, partial "only what the command changed", its tokens and readId kept', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/auth/login.ts': node('src/auth/login.ts', 1, { state: 'search', hits: 2, tokens: 31, readId: 'r1', seen: '2 search hits, never opened' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/auth/login.ts': node('src/auth/login.ts', 1, { state: 'search', hits: 2, tokens: 31, readId: 'r1', seen: '2 search hits, never opened' }) }, edges: [], compactions: [] })
   const command = "sed -i '' 's/verify/verifyUser/' src/auth/login.ts"
   git(on, [clean, clean, ' M src/auth/login.ts\0'])
   await session($, clock, command)
@@ -311,7 +311,7 @@ test('F07-AC31 a file a command names and creates is created, partial "only what
 test('F07-R17 a named change keeps a read node read, and a ghost it names becomes partial', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 2, files: { 'a.ts': node('a.ts', 1), 'b.ts': node('b.ts', 2, { state: 'ghost', tokens: null, mainLoop: false }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 2, files: { 'a.ts': node('a.ts', 1), 'b.ts': node('b.ts', 2, { state: 'ghost', tokens: null, mainLoop: false }) }, edges: [], compactions: [] })
   git(on, [clean, clean, ' M a.ts\0 M b.ts\0'])
   await session($, clock, "sed -i '' s/x/y/ a.ts b.ts")
   expect(await nodeOf('a.ts')).toMatchObject({ change: 'edited', state: 'read', seen: '10 lines' })
@@ -323,19 +323,19 @@ test('F07-AC35 git checkout -- of a file Claude edited clears its change and its
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
   const ghost = node('src/db/redis.ts', 1, { state: 'ghost', tokens: null, mainLoop: false })
-  seedGraph(on, { seq: 1, files: { 'src/config.ts': node('src/config.ts', 1, { change: 'edited', added: 1, removed: 1, line: 4 }), 'src/db/redis.ts': ghost }, edges: [{ from: 'src/db/redis.ts', to: 'src/config.ts', kind: 'import', blind: true, guessed: false }], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/config.ts': node('src/config.ts', 1, { change: 'edited', added: 1, removed: 1, line: 4 }), 'src/db/redis.ts': ghost }, edges: [{ from: 'src/db/redis.ts', to: 'src/config.ts', blind: true, guessed: false }], compactions: [] })
   const dirty = ' M src/config.ts\0 M README.md\0'
   git(on, [dirty, dirty, clean], '/w', [head[0]])
   await session($, clock, 'git checkout -- src/config.ts README.md')
   expect(await nodeOf('src/config.ts')).toMatchObject({ change: null, reason: null, added: 0, removed: 0 })
   expect(await nodeOf('README.md')).toBeUndefined()
-  expect(written.graph.edges).toEqual([{ from: 'src/db/redis.ts', to: 'src/config.ts', kind: 'import', blind: false, guessed: false }])
+  expect(written.graph.edges).toEqual([{ from: 'src/db/redis.ts', to: 'src/config.ts', blind: false, guessed: false }])
 })
 
 test('F07-AC35 git stash takes the change away but the file stays edited', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/config.ts': node('src/config.ts', 1, { change: 'edited', added: 1, removed: 1 }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/config.ts': node('src/config.ts', 1, { change: 'edited', added: 1, removed: 1 }) }, edges: [], compactions: [] })
   git(on, [' M src/config.ts\0', ' M src/config.ts\0', clean], '/w', [head[0]])
   await session($, clock, 'git stash')
   expect(written.graph).toBeUndefined() // the seeded node, edited, is not touched
@@ -344,7 +344,7 @@ test('F07-AC35 git stash takes the change away but the file stays edited', async
 test('F07-R6 a deleted file a command restores loses its deletion', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'test/helpers.ts': node('test/helpers.ts', 1, { state: 'unread', change: 'deleted', reason: 'deleted by `rm test/helpers.ts`' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'test/helpers.ts': node('test/helpers.ts', 1, { state: 'unread', change: 'deleted', reason: 'deleted by `rm test/helpers.ts`' }) }, edges: [], compactions: [] })
   git(on, [' D test/helpers.ts\0', ' D test/helpers.ts\0', clean], '/w', [head[0]])
   await session($, clock, 'git restore test/helpers.ts')
   expect(await nodeOf('test/helpers.ts')).toMatchObject({ change: null, reason: null })
@@ -353,7 +353,7 @@ test('F07-R6 a deleted file a command restores loses its deletion', async ($, on
 test('F15-R1 a subagent\'s shell change carries its id: a subagent only read node stays read and subagent only, a new node is subagent only', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/auth/sessions.ts': node('src/auth/sessions.ts', 1, { mainLoop: false, agents: [AGENT] }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/auth/sessions.ts': node('src/auth/sessions.ts', 1, { mainLoop: false, agents: [AGENT] }) }, edges: [], compactions: [] })
   git(on, [clean, clean, ' M src/auth/sessions.ts\0 D test/helpers.ts\0'], '/w', [], [], { [WT]: null })
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
@@ -374,7 +374,7 @@ test('F07-AC37 after an earlier cd src, sed -i on config.ts names src/config.ts:
 test('F07-AC39 mv of a file Claude read: the old path is deleted, the new one created and read with its seen and tokens', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { tokens: 166, seen: '22 lines', readId: 'r1' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { tokens: 166, seen: '22 lines', readId: 'r1' }) }, edges: [], compactions: [] })
   git(on, [clean, clean, ' D src/db/redis.ts\0?? src/db/cache.ts\0'])
   await session($, clock, 'mv src/db/redis.ts src/db/cache.ts')
   expect(await nodeOf('src/db/redis.ts')).toMatchObject({ change: 'deleted' })
@@ -384,7 +384,7 @@ test('F07-AC39 mv of a file Claude read: the old path is deleted, the new one cr
 test('F07-R17 git mv into a folder carries the read over to the file of the same name there', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { state: 'partial', seen: 'lines 1 to 5' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { state: 'partial', seen: 'lines 1 to 5' }) }, edges: [], compactions: [] })
   git(on, [clean, clean, 'R  src/store/redis.ts\0src/db/redis.ts\0'])
   await session($, clock, 'git mv src/db/redis.ts src/store/')
   expect(await nodeOf('src/store/redis.ts')).toMatchObject({ change: 'created', state: 'partial', seen: 'lines 1 to 5' })
@@ -401,7 +401,7 @@ test('F07-AC40 a patch a command applies names the files it changes: edited, not
 test('F07-AC41 a deleted, committed file that git reset --hard brings back has no change', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'test/helpers.ts': node('test/helpers.ts', 1, { state: 'unread', change: 'deleted', reason: 'deleted by `git rm -q test/helpers.ts && git commit -qm drop`' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'test/helpers.ts': node('test/helpers.ts', 1, { state: 'unread', change: 'deleted', reason: 'deleted by `git rm -q test/helpers.ts && git commit -qm drop`' }) }, edges: [], compactions: [] })
   git(on, [clean], '/w', [head[1], head[1], head[0]], ['A\0test/helpers.ts\0'])
   await session($, clock, 'git reset --hard HEAD~1')
   expect(await nodeOf('test/helpers.ts')).toMatchObject({ change: null, reason: null })
@@ -410,7 +410,7 @@ test('F07-AC41 a deleted, committed file that git reset --hard brings back has n
 test('F07-AC42 git reset --hard HEAD~1 discards a deletion the diff does not name', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { change: 'deleted', reason: 'deleted by `rm src/db/redis.ts`' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { change: 'deleted', reason: 'deleted by `rm src/db/redis.ts`' }) }, edges: [], compactions: [] })
   git(on, [' D src/db/redis.ts\0', ' D src/db/redis.ts\0', clean], '/w', [head[1], head[1], head[0]], ['A\0test/helpers.ts\0'])
   await session($, clock, 'git reset --hard HEAD~1')
   expect(await nodeOf('src/db/redis.ts')).toMatchObject({ change: null })
@@ -419,7 +419,7 @@ test('F07-AC42 git reset --hard HEAD~1 discards a deletion the diff does not nam
 test('F07-AC42 a commit whose diff names the deletion keeps it deleted', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { change: 'deleted', reason: 'deleted by `rm src/db/redis.ts`' }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/db/redis.ts': node('src/db/redis.ts', 1, { change: 'deleted', reason: 'deleted by `rm src/db/redis.ts`' }) }, edges: [], compactions: [] })
   git(on, [' D src/db/redis.ts\0', ' D src/db/redis.ts\0', clean], '/w', [head[0], head[0], head[1]], ['D\0src/db/redis.ts\0'])
   await session($, clock, 'git commit -qam drop')
   expect(written.graph).toBeUndefined() // nothing to change: the seeded node stays deleted
@@ -429,7 +429,7 @@ test('F07-AC42 a commit whose diff names the deletion keeps it deleted', async (
 test('F07-AC44 a file the person changed between turns is external, "changed outside Claude", and no blind spot', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/config.ts': node('src/config.ts', 1) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/config.ts': node('src/config.ts', 1) }, edges: [], compactions: [] })
   git(on, [clean, ' M src/config.ts\0 D test/helpers.ts\0?? notes.md\0'])
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
@@ -442,7 +442,7 @@ test('F07-R20 a reason saying Claude was shown it stays, and Claude\'s own chang
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
   const shown = 'changed outside Claude; Claude was shown it'
-  seedGraph(on, { seq: 2, files: { 'a.ts': node('a.ts', 1, { change: 'external', reason: shown }), 'b.ts': node('b.ts', 2, { change: 'edited', added: 2 }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 2, files: { 'a.ts': node('a.ts', 1, { change: 'external', reason: shown }), 'b.ts': node('b.ts', 2, { change: 'edited', added: 2 }) }, edges: [], compactions: [] })
   git(on, [clean, ' M a.ts\0 M b.ts\0'])
   await start($); await clock.advance(50)
   await turn($); await clock.advance(50)
@@ -463,7 +463,7 @@ test('F07-AC45 a file created, printed and removed in one command is deleted, wi
 test('F07-AC45 the same without git, and rm -rf of a folder deletes the nodes in it; a file named again after its rm is not deleted', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: { ...quiet, stdout: 'x' } })
-  seedGraph(on, { seq: 2, files: { 'tmp/a.ts': node('tmp/a.ts', 1), 'b.ts': node('b.ts', 2) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 2, files: { 'tmp/a.ts': node('tmp/a.ts', 1), 'b.ts': node('b.ts', 2) }, edges: [], compactions: [] })
   git(on, [''], null)
   await session($, clock, created)
   expect(await nodeOf('notes/draft.md')).toMatchObject({ change: 'deleted' })
@@ -483,7 +483,7 @@ test('F07-AC46 a second sed -i of a changed file is edited although its letters 
 test('F07-AC46 without git, printf >> of a file with a node makes it edited; a file with no node gets none', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/routes/index.ts': node('src/routes/index.ts', 1) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/routes/index.ts': node('src/routes/index.ts', 1) }, edges: [], compactions: [] })
   git(on, [''], null)
   await session($, clock, 'printf x >> src/routes/index.ts && printf y > other.ts 2>/dev/null')
   expect(await nodeOf('src/routes/index.ts')).toMatchObject({ change: 'edited', state: 'read' })
@@ -512,7 +512,7 @@ test('F07-AC47 a file a heredoc created takes its lines as added, in the same wr
 test('F07-AC48 a line appended to a created, untracked file sets added to its new length', async ($, on) => {
   const clock = mock.clock(on)
   engine(on, { tool: 'Bash', tool_use_id: 'x', input: {}, result: quiet })
-  seedGraph(on, { seq: 1, files: { 'src/util.ts': node('src/util.ts', 1, { change: 'created', added: 3, state: 'partial', seen: ONLY }) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { 'src/util.ts': node('src/util.ts', 1, { change: 'created', added: 3, state: 'partial', seen: ONLY }) }, edges: [], compactions: [] })
   git(on, ['?? src/util.ts\0'], '/w', [], [], {}, { 'src/util.ts': out['git-numstat-appended'].stdout })
   await session($, clock, "printf 'x\\n' >> src/util.ts")
   expect(await nodeOf('src/util.ts')).toMatchObject({ change: 'created', added: 4 })

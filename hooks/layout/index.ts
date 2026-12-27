@@ -20,8 +20,7 @@ function startOf(path: string, previous: Layout, graph: Graph): Point {
   const offset = startPoint(path)
   const newest = (paths: string[]) => paths.filter(p => previous[p]).sort((a, b) => (graph.files[b]?.touched ?? 0) - (graph.files[a]?.touched ?? 0) || (a < b ? -1 : 1))[0]
   const by = (p: string | undefined, dy: number) => p && { x: clamp(previous[p]!.x + offset.x - seedPoint(folderOf(path)).x, 0, CANVAS.width), y: clamp(previous[p]!.y + dy, 0, CANVAS.height) }
-  const imports = graph.edges.filter(e => e.kind === 'import')
-  return by(newest(imports.filter(e => e.to === path).map(e => e.from)), BELOW) || by(newest(imports.filter(e => e.from === path).map(e => e.to)), -BELOW) || offset
+  return by(newest(graph.edges.filter(e => e.to === path).map(e => e.from)), BELOW) || by(newest(graph.edges.filter(e => e.from === path).map(e => e.to)), -BELOW) || offset
 }
 
 export function layout(previous: Layout, graph: Graph): Layout {
@@ -31,7 +30,7 @@ export function layout(previous: Layout, graph: Graph): Layout {
   const index = new Map(paths.map((p, i) => [p, i]))
   const links = graph.edges.flatMap(e => {
     const a = index.get(e.from), b = index.get(e.to)
-    return a === undefined || b === undefined || e.kind !== 'import' ? [] : [[a, b] as const]
+    return a === undefined || b === undefined ? [] : [[a, b] as const]
   })
   const n = paths.length
   const linked = paths.map(() => new Array<boolean>(n).fill(false))

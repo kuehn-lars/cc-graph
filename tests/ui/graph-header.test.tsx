@@ -4,7 +4,7 @@ import { mount, node, paneProps, start, textRows, ui } from './kit'
 const FILL = { tokens: 60000, window: 1000000, percent: 6 }
 /** The test's own `state.get` hook beneath the mod: the graph view of these nodes and this fill. */
 function viewFilled(on: any, fill: unknown, ...nodes: any[]) {
-  const values: Record<string, unknown> = { view: 'graph', fill, graph: { seq: nodes.length, files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], decisions: [], compactions: [] } }
+  const values: Record<string, unknown> = { view: 'graph', fill, graph: { seq: nodes.length, files: Object.fromEntries(nodes.map(n => [n.path, n])), edges: [], compactions: [] } }
   on('state.get', async (_$: any, e: any, next: any) => (e.key in values ? ({ value: { value: values[e.key], version: 0 } } as any) : next(e)))
 }
 /** The meter line. */

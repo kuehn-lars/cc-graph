@@ -80,7 +80,7 @@ test('F02-AC6 grep -rn hits are counted as for rg -n', async ($, on) => {
 // Only F03 produces `compacted`, so the graph is seeded: the first read of `graph` answers a graph holding the node.
 test('F02-AC7 a compacted node hit by a search becomes search', async ($, on) => {
   setup(on, rgN.stdout)
-  seedGraph(on, { seq: 5, files: { 'src/auth/login.ts': compacted('src/auth/login.ts', 0) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 5, files: { 'src/auth/login.ts': compacted('src/auth/login.ts', 0) }, edges: [], compactions: [] })
   await start($)
   await bash($, rgN.command)
   expect(await nodeOf('src/auth/login.ts')).toMatchObject({ state: 'search', hits: 2 })
@@ -100,7 +100,7 @@ test('F02-AC13 the same search run twice over a search node gives hits 4, twice 
 
 test('F02-AC14 a compacted node with 5 hits, hit twice, is search with hits 2 and "2 search hits since compaction"', async ($, on) => {
   const { seen } = setup(on, rgN.stdout)
-  seedGraph(on, { seq: 5, files: { 'src/auth/login.ts': compacted('src/auth/login.ts', 5) }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 5, files: { 'src/auth/login.ts': compacted('src/auth/login.ts', 5) }, edges: [], compactions: [] })
   await start($)
   await bash($, rgN.command)
   expect(await nodeOf('src/auth/login.ts')).toMatchObject({
@@ -199,7 +199,7 @@ for (const command of [`cd $DIR && ${inSrc.command}`, `cd - && ${inSrc.command}`
 
 // F02-R4: the other states a search meets. The graph is seeded, as for `compacted` (only other features produce these).
 const seeded = (state: FileNode['state'], over: Partial<FileNode> = {}): FileNode => ({ ...compacted('src/auth/login.ts', 0), state, ...over })
-const graphWith = (node: FileNode) => ({ seq: 5, files: { [node.path]: node }, edges: [], decisions: [], compactions: [] })
+const graphWith = (node: FileNode) => ({ seq: 5, files: { [node.path]: node }, edges: [], compactions: [] })
 
 test('F02-R4 a partial node hit by a search stays partial, keeps tokens, seen and readId, and its hits grow', async ($, on) => {
   setup(on, rgN.stdout)

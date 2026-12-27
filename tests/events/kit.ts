@@ -48,20 +48,19 @@ export const complete = ($: any, over: { reason?: 'answer' | 'aborted' | 'error'
 
 /** The graph after the last snapshot: each diff applied to the base in turn, as `GraphDiff` describes it. Written apart from the code under test. */
 export function replayed({ base, snapshots }: Timeline): Graph {
-  let { seq, files, edges, decisions, compactions } = structuredClone(base)
+  let { seq, files, edges, compactions } = structuredClone(base)
   for (const { diff } of snapshots) {
     seq = diff.seq
     for (const [path, node] of Object.entries(diff.files)) {
       if (!node || diff.moved.includes(path)) delete files[path]
       if (node) files[path] = node
     }
-    const same = (a: Graph['edges'][number]) => (b: Graph['edges'][number]) => a.from === b.from && a.to === b.to && a.kind === b.kind
+    const same = (a: Graph['edges'][number]) => (b: Graph['edges'][number]) => a.from === b.from && a.to === b.to
     for (const e of diff.edgesRemoved) edges = edges.filter(x => !same(e)(x))
     for (const e of diff.edgesAdded) edges = edges.some(same(e)) ? edges.map(x => (same(e)(x) ? e : x)) : [...edges, e]
-    decisions = [...decisions, ...diff.decisionsAdded]
     compactions = [...compactions, ...diff.compactionsAdded]
   }
-  return { seq, files, edges, decisions, compactions }
+  return { seq, files, edges, compactions }
 }
 
 /** Seeds the graph: a `state.get` hook beneath the mod answers the first read of `graph` with `graph` at version 0, then passes on. The answer is `{ value: StateRead }`, as the kit's own `next(e)` returns it. */
@@ -116,14 +115,14 @@ export async function replay($: any, on: On, upToStep: number, reattached = fals
   for (const r of rows.slice(0, last + 1).filter(r => r.process > 1)) await raise(r)
 }
 
-/** Replays the whole reference session, both turns completed (see `complete`). `settle` runs after every row, to drain the queue. */
-export async function replayTurns($: any, on: On, settle: () => Promise<unknown> = async () => {}) {
+/** Replays the whole reference session, both turns completed (see `complete`). `settle` runs after every row, with that row, to drain the queue. */
+export async function replayTurns($: any, on: On, settle: (row: (typeof reference.events)[number]) => Promise<unknown> = async () => {}) {
   const raise = player($, on)
   for (const [i, r] of reference.events.entries()) {
     await raise(r)
-    await settle()
+    await settle(r)
     const next = reference.events[i + 1]
-    if (r.event === 'tool.call' && (!next || next.process !== r.process)) await complete($), await settle() // the last call of a turn
+    if (r.event === 'tool.call' && (!next || next.process !== r.process)) await complete($), await settle(r) // the last call of a turn
   }
 }
 

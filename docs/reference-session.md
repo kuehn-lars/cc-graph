@@ -4,7 +4,7 @@ One small project and one short story that every check replays. The story touche
 
 It is used two ways:
 
-- **Scripted replay.** `fixtures/sessions/reference.ts` holds the events below with the results Claude Code returned; `tests/scenarios` replays them through the test kit and compares the graph with `fixtures/sessions/reference.golden.json` at each checkpoint. This is exact and runs in CI.
+- **Scripted replay.** `fixtures/sessions/reference.ts` holds the events below with the results Claude Code returned; `tests/scenarios` replays them through the test kit and compares the graph with each checkpoint below. This is exact and runs in CI.
 - **Manual check.** A person runs the same prompts in a real session in `fixtures/sample-app`. Claude will not take exactly these steps, so the manual check looks for the same shape, not the same graph.
 
 ## The sample project
@@ -32,7 +32,7 @@ Files Claude creates: `src/middleware/rateLimit.ts` (12 lines, imports only the 
 
 ## The story
 
-Settings: defaults, except `decisions: true` for the steps marked F12. Window: 200,000 tokens.
+Settings: defaults. Window: 200,000 tokens.
 
 ### Turn 1: "Add rate limiting to the login route."
 
@@ -44,7 +44,7 @@ Settings: defaults, except `decisions: true` for the steps marked F12. Window: 2
 | 4 | `Read src/auth/sessions.ts` | `text`, whole | `sessions.ts` `read`; ghost `db/redis.ts` |
 | 5 | `Read src/db/redis.ts`, `Read src/config.ts` | `text`, whole, both | both `read`; edge `redis.ts → config.ts` |
 | 6 | `Write src/middleware/rateLimit.ts` | `type: 'create'`, 12 lines | `rateLimit.ts` `read`, `created +12` |
-| 7 | F12: `log_decision` "In-memory limiter, not Redis", files `rateLimit.ts`, `redis.ts` | The JSON string `{"logged":true,"id":"D1"}` (F12-R4) | decision D1 with two links |
+| 7 | `log_decision`, a tool of the recording's probe | A JSON string | nothing changes: a tool CC Graph doesn't look at |
 | 8 | `Edit src/auth/login.ts` | one hunk, +2 −0 | `login.ts` `edited +2 −0`; edge `login.ts → rateLimit.ts`; queued `git grep` finds `routes/index.ts` and `api/users.ts` |
 | 9 | `Bash npm install rate-limiter-flexible` | exit 0; `git status` then shows `package.json`, `package-lock.json` modified | both `unread`, `blind`, "changed by `npm install rate-limiter-flexible`" |
 
@@ -58,16 +58,16 @@ Settings: defaults, except `decisions: true` for the steps marked F12. Window: 2
 | --- | --- | --- | --- |
 | 10 | `Write test/login.test.ts` | `type: 'create'`, 7 lines | `login.test.ts` `read`, `created +7`; edges to `login.ts` and `test/helpers.ts`, a ghost |
 | 11 | `Read test/helpers.ts` | `text`, whole | `helpers.ts` `read` |
-| 12 | F12: `log_decision` "Limit by IP, 5 attempts per minute", files `rateLimit.ts`, `login.ts` | The JSON string `{"logged":true,"id":"D2"}` | decision D2 with two links |
+| 12 | `log_decision` again | A JSON string | nothing changes |
 | 13 | `Bash npm test` | exit 1 (`isError`): `ERR_MODULE_NOT_FOUND` for `src/auth/login`, because the sample app's imports have no `.ts` extension; no `src/auth/login.ts:21` in the output | nothing changes: not a search |
 
 ### What the recording showed
 
-`fixtures/sessions/reference.ts` follows the story except where this document says otherwise: `totalLines` 121, the compaction figures, the five re-attachments, and step 13. Steps 7 and 12 are real tool input, but the answer is a probe-registered tool's: the engine accepts only a string, an array or `undefined` as a plugin tool's result, so `log_decision` answers a JSON string (F12-R4). Step 13 fails because `npm test` cannot load `login.test.ts`; the sample app is not changed. No checkpoint depends on a `path:line` hit from test output (RS-5 only needs that nothing changes), so the "output that looks like a search hit" case of F02-R6 is covered by F02-AC4 alone.
+`fixtures/sessions/reference.ts` follows the story except where this document says otherwise: `totalLines` 121, the compaction figures, the five re-attachments, and step 13. Steps 7 and 12 call a tool for a feature that was dropped after the recording (#35). Step 13 fails because `npm test` cannot load `login.test.ts`; the sample app is not changed. No checkpoint depends on a `path:line` hit from test output (RS-5 only needs that nothing changes), so the "output that looks like a search hit" case of F02-R6 is covered by F02-AC4 alone.
 
 ## Checkpoints
 
-The scenario test asserts each checkpoint at the step named, in one test per checkpoint. A checkpoint is part of a milestone's gate only once every feature it needs has shipped: RS-1 and RS-4 from v0.1, RS-2 and RS-3 from v0.3, RS-5 from v0.6.
+The scenario test asserts each checkpoint at the step named, in one test per checkpoint. A checkpoint is part of a milestone's gate only once every feature it needs has shipped: RS-1 and RS-4 from v0.1, RS-2 and RS-3 from v0.3, RS-5 from v0.5.
 
 - **RS-1** After step 3: `routes/index.ts` is `partial` with `seen` "lines 1 to 40 of 121"; `login.ts` is `read` with 2 hits; `password.ts` is `search` with `seen` "2 search hits, never opened".
 - **RS-2** After step 8 and its queued work: `api/users.ts` is a `ghost` with a `blind` edge to `login.ts`, and the footer names it; `routes/index.ts` has no blind mark because Claude opened it.
@@ -93,8 +93,6 @@ The scenario test asserts each checkpoint at the step named, in one test per che
 | `test/helpers.ts` | `read` | | |
 
 Import edges: `routes/index.ts → login.ts`, `login.ts → password.ts`, `login.ts → sessions.ts`, `sessions.ts → redis.ts`, `redis.ts → config.ts`, `login.ts → rateLimit.ts`, `users.ts → login.ts` (blind), `login.test.ts → login.ts`, `login.test.ts → helpers.ts`.
-
-Decision edges (with `decisions: true`): D1 to `rateLimit.ts` and `redis.ts`; D2 to `rateLimit.ts` and `login.ts`.
 
 Memory: `CLAUDE.md` (`Project`) and `src/auth/CLAUDE.md` (nested).
 

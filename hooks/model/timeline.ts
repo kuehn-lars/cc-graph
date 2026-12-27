@@ -33,7 +33,7 @@ function diffOf(before: Graph, after: Graph): GraphDiff {
     seq: after.seq,
     files: Object.fromEntries([...files.gone.map(path => [path, null] as const), ...files.put]), moved: files.moved,
     edgesAdded: edges.put.map(([, e]) => e), edgesRemoved: [...edges.gone, ...edges.moved].map(k => old.get(k)!),
-    decisionsAdded: after.decisions.slice(before.decisions.length), compactionsAdded: after.compactions.slice(before.compactions.length),
+    compactionsAdded: after.compactions.slice(before.compactions.length),
   }
 }
 
@@ -44,7 +44,7 @@ function applied(g: Graph, d: GraphDiff): Graph {
   for (const [path, node] of Object.entries(d.files)) if (node) files[path] = node; else delete files[path]
   for (const e of d.edgesRemoved) edges.delete(edgeKey(e))
   for (const e of d.edgesAdded) edges.set(edgeKey(e), e)
-  return { seq: d.seq, files, edges: [...edges.values()], decisions: [...g.decisions, ...d.decisionsAdded], compactions: [...g.compactions, ...d.compactionsAdded] }
+  return { seq: d.seq, files, edges: [...edges.values()], compactions: [...g.compactions, ...d.compactionsAdded] }
 }
 
 /** The graph as of the end of `turn`; without one, after the newest snapshot. */

@@ -91,7 +91,7 @@ test('F01-AC12 a compacted node answered file_unchanged stays compacted', async 
     path: 'src/auth/login.ts', state: 'compacted', change: null, reason: null, tokens: 414, seen: '49 lines', hits: 0, added: 0, removed: 0,
     line: null, readId: 'toolu_seed', agents: [], mainLoop: true, firstTurn: 0, lastTurn: 0, touched: 5,
   }
-  seedGraph(on, { seq: 5, files: { 'src/auth/login.ts': compacted }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 5, files: { 'src/auth/login.ts': compacted }, edges: [], compactions: [] })
   await start($)
   await read($, '/w/src/auth/login.ts')
   // Another event writes the graph: the node is as seeded, not touched, not read.

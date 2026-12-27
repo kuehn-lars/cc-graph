@@ -10,7 +10,7 @@ export const importers = (g: Graph, a: Importers, turn: number): Graph =>
   a.importers.reduce((g, from) => {
     const blind = !g.files[from] || g.files[from]!.state === 'ghost'
     if (a.onlyBlind && !blind) return g
-    const out = ghost(g, from, turn), old = out.edges.find(e => e.kind === 'import' && e.from === from && e.to === a.path)
-    if (!old) return { ...out, edges: [...out.edges, { from, to: a.path, kind: 'import' as const, blind, guessed: false }] }
+    const out = ghost(g, from, turn), old = out.edges.find(e => e.from === from && e.to === a.path)
+    if (!old) return { ...out, edges: [...out.edges, { from, to: a.path, blind, guessed: false }] }
     return old.guessed || (blind && !old.blind) ? { ...out, edges: out.edges.map(e => (e === old ? { ...e, blind: blind || e.blind, guessed: false } : e)) } : out
   }, g)

@@ -8,8 +8,8 @@ const GRAPH = graphOf([node('src/a.ts', 3), node('src/b.ts', 2), node('lib/c.ts'
 // Turn 1 ended with src/a.ts alone, turn 2 with all three.
 const EARLIER = graphOf([node('src/a.ts', 1)])
 const TURNS = { turn: 3, timeline: { base: EARLIER, snapshots: [
-  { turn: 1, at: 0, diff: { seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } },
-  { turn: 2, at: 0, diff: { seq: 3, files: GRAPH.files, moved: [], edgesAdded: GRAPH.edges, edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } },
+  { turn: 1, at: 0, diff: { seq: 1, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] } },
+  { turn: 2, at: 0, diff: { seq: 3, files: GRAPH.files, moved: [], edgesAdded: GRAPH.edges, edgesRemoved: [], compactionsAdded: [] } },
 ] } }
 
 /** Every state the mod writes and every call that leaves it, in order. The answer to "Ask why" comes after `holdsAnswer`. */

@@ -38,7 +38,7 @@ test('F07-AC1 an Edit of login.ts without opening users.ts: users.ts is a ghost 
   await session($, clock)
   await editLogin($); await clock.advance(100)
   expect(await nodeOf('src/api/users.ts')).toMatchObject({ state: 'ghost' })
-  expect((await graphOf())?.edges).toContainEqual({ from: 'src/api/users.ts', to: 'src/auth/login.ts', kind: 'import', blind: true, guessed: false })
+  expect((await graphOf())?.edges).toContainEqual({ from: 'src/api/users.ts', to: 'src/auth/login.ts', blind: true, guessed: false })
   const [grep] = greps(seen)
   expect(grep!.slice(0, 7)).toEqual(['git', 'grep', '-n', '-I', '--untracked', '-E', '-e'])
   expect(grep!.slice(grep!.indexOf('--') + 1)).toContain('*.ts')
@@ -133,7 +133,7 @@ test('F07-AC34 sed -i on login.ts, a change the command names, searches for its 
   await $.tool.call({ tool: 'Bash', command: "sed -i '' 's/verify/verifyUser/' src/auth/login.ts" }); await clock.advance(100)
   expect(greps(seen)).toHaveLength(1)
   expect(await nodeOf('src/api/users.ts')).toMatchObject({ state: 'ghost' })
-  expect((await graphOf())?.edges).toContainEqual({ from: 'src/api/users.ts', to: 'src/auth/login.ts', kind: 'import', blind: true, guessed: false })
+  expect((await graphOf())?.edges).toContainEqual({ from: 'src/api/users.ts', to: 'src/auth/login.ts', blind: true, guessed: false })
 })
 
 test('F07-R2 a change no command named searches nothing', async ($, on) => {

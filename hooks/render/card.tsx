@@ -42,7 +42,7 @@ const linesToChange = (n: FileNode, columns: number) => [pathSegs(n.path), ...(n
 
 /** The files at the other end of a file's import edges, whether the path was guessed too, the never opened first, then the newest. `end`: the end they are at, `to` for what it imports. */
 export const importEdges = (graph: Graph, path: string, end: 'from' | 'to') =>
-  graph.edges.flatMap(e => (e.kind === 'import' && e[end === 'to' ? 'from' : 'to'] === path && graph.files[e[end]] ? [{ n: graph.files[e[end]]!, guessed: e.guessed }] : []))
+  graph.edges.flatMap(e => (e[end === 'to' ? 'from' : 'to'] === path && graph.files[e[end]] ? [{ n: graph.files[e[end]]!, guessed: e.guessed }] : []))
     .sort((a, b) => Number(b.n.state === 'ghost') - Number(a.n.state === 'ghost') || b.n.touched - a.n.touched)
 
 /** One of them on a row: `src/api/users.ts (never opened) (path guessed)`. */

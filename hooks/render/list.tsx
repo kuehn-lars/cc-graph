@@ -37,7 +37,7 @@ export function edgeWords(graph: Graph) {
   const words = new Map<string, string>()
   const importers = new Map<string, string[]>(), imports = new Map<string, number>()
   for (const e of graph.edges)
-    if (e.kind === 'import' && graph.files[e.from]) {
+    if (graph.files[e.from]) {
       importers.set(e.to, [...(importers.get(e.to) ?? []), e.from])
       imports.set(e.from, (imports.get(e.from) ?? 0) + 1)
     }

@@ -1,6 +1,9 @@
 import reference from '../../fixtures/sessions/reference'
 import { expect, test } from 'claude-code/testing'
-import { graphOf, nodeOf, replay } from '../events/kit'
+import type { Graph } from '../../types'
+import { graphOf, nodeOf, replay, replayed, written } from '../events/kit'
+import { GOLDEN } from '../ui/kit'
+import { wholeSession } from './kit'
 
 const step3 = reference.events.find(e => e.step === 3)!.input as any
 
@@ -31,4 +34,18 @@ test('RS-4 after the compaction and the five re-attachments, two files are compa
   expect(Object.fromEntries(Object.values(graph.files).filter(n => n.change).map(n => [n.path, n.change])))
     .toEqual({ 'src/auth/login.ts': 'edited', 'src/middleware/rateLimit.ts': 'created' })
   expect(graph.compactions).toEqual([{ turn: 1, trigger: 'manual', tokensBefore: 22694, tokensAfter: 4959, kept: 0 }])
+})
+
+/** What the golden graph says of each file and each import, whatever their order. */
+const golden = (g: Graph) => ({
+  files: Object.values(g.files).map(n => `${n.path} ${n.state} ${n.change} +${n.added} −${n.removed}`).sort(),
+  edges: g.edges.map(e => `${e.from} → ${e.to}${e.blind ? ' blind' : ''}`).sort(),
+})
+
+test('RS-5 after step 13 the graph is the golden graph, the timeline holds two snapshots, and replaying them from its base gives the live graph', async ($, on) => {
+  await wholeSession($, on)
+  const graph = (await graphOf())!
+  expect(golden(graph)).toEqual(golden(GOLDEN))
+  expect(written.timeline.snapshots.map((s: any) => s.turn)).toEqual([1, 2])
+  expect(replayed(written.timeline)).toEqual(graph)
 })

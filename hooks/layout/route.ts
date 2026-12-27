@@ -49,9 +49,9 @@ export function route(edges: Edge[], placed: Map<string, Box>, frames: Frame[], 
   const down = (x: number, a: number, b: number) => alongColumn[x * (rows + 1) + b + 1]! - alongColumn[x * (rows + 1) + a]! // column x from row a to b
 
   const lines: Line[] = []
-  for (const { kind, from, to, blind } of edges) {
+  for (const { from, to, blind } of edges) {
     const a = placed.get(from), b = placed.get(to)
-    if (kind !== 'import' || !a || !b) continue
+    if (!a || !b) continue
     // F09-R30: an importer's layer is above what it imports, so one end is always above the other (a link that closes a cycle points up): from the middle of the bottom side down to the top side.
     const [upper, lower] = a.top + a.h < b.top ? [a, b] : b.top + b.h < a.top ? [b, a] : [null, null]
     if (!upper || !lower) continue

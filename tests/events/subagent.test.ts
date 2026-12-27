@@ -86,7 +86,7 @@ test('F15-AC2 a subagent reads password.ts, then the main loop does: it joins th
 test('F15-AC7 a compacted main-loop node read by a subagent stays compacted with its readId; the id is added (DERIVED: the seeded graph)', async ($, on) => {
   const compacted = { path: 'src/auth/login.ts', state: 'compacted', change: null, reason: null, tokens: 300, seen: '49 lines', hits: 0, added: 0, removed: 0,
     line: null, readId: 'toolu_main', agents: [], mainLoop: true, firstTurn: 0, lastTurn: 0, touched: 1 } satisfies FileNode
-  seedGraph(on, { seq: 1, files: { [compacted.path]: compacted }, edges: [], decisions: [], compactions: [] })
+  seedGraph(on, { seq: 1, files: { [compacted.path]: compacted }, edges: [], compactions: [] })
   // The meter sums in-context nodes only (F03-R5), so a node that stays compacted leaves it unchanged; no /graph call here, it would consume the seed.
   const { call } = await session($, on)
   await call(agentReadLogin)

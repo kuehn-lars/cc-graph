@@ -277,7 +277,7 @@ test('F10 when the window loses the focus nothing is lit any more, because a ter
 test('F10 a tag lights up as a box does, and on an earlier turn the label and the lines are those of that turn', async ($, on) => {
   const then = graphOf([node('src/a.ts', 1, { state: 'partial' }), node('src/b.ts', 2, { state: 'ghost', tokens: null, seen: '' })], [imports('src/a.ts', 'src/b.ts')])
   const changed = Object.fromEntries(Object.entries(GRAPH.files).filter(([, n]) => n.path !== 'app/e.ts'))
-  const none = { moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] }
+  const none = { moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] }
   const { pane } = await open($, on, { state: { turn: 3, timeline: { base: then, snapshots: [{ turn: 1, at: 0, diff: { ...none, seq: 2, files: {} } }, { turn: 2, at: 0, diff: { ...none, seq: 5, files: changed } }] } } })
   const label = async (name: string) => { await hover(pane, name); return (await layerDraws(pane)).label!.map(says) }
   expect(await label('d.ts')).toEqual(['lib/d.ts', '⋯ never opened'])

@@ -1,5 +1,5 @@
 // Throwaway recording probe for fixtures/sessions/reference.ts (see ../../README.md). Not part of the mod.
-// It logs the events of the reference session as the hooks see them and serves the F12 tool `log_decision`.
+// It logs the events of the reference session as the hooks see them and serves `log_decision`, a tool for a feature that was dropped later (#35).
 import type { Register } from 'claude-code'
 
 const OUT = '/tmp/cc-graph-reference/log-' + Date.now() + '.json'

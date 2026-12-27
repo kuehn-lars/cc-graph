@@ -4,7 +4,7 @@ import { node } from '../ui/kit'
 import { written, writes } from './kit'
 
 // Everything the mod holds when a conversation is mid-way: a graph with a node, turn 4, a selection, view 'graph'.
-const graph: Graph = { seq: 1, files: { 'a.ts': node('a.ts', 1) }, edges: [], decisions: [], compactions: [] }
+const graph: Graph = { seq: 1, files: { 'a.ts': node('a.ts', 1) }, edges: [], compactions: [] }
 const held: Record<string, unknown> = { graph, turn: 4, selected: 'a.ts', view: 'graph', viewTurn: 2, timeline: { base: graph, snapshots: [] }, agents: { ag1: { id: 'ag1', type: 'Explore', description: 'x' } } }
 const canary = { stopReason: 'unknown to every hook' }
 
@@ -17,7 +17,7 @@ function setup(on: any) {
   on('classic.SessionStart', () => canary)
 }
 
-const emptyGraph = { seq: 0, files: {}, edges: [], decisions: [], compactions: [] }
+const emptyGraph = { seq: 0, files: {}, edges: [], compactions: [] }
 
 test('F03-AC8 a graph with nodes and view graph, then source clear: the graph is empty and view is still graph', async ($, on) => {
   setup(on)

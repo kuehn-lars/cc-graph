@@ -19,7 +19,7 @@ import { shellChanged, type ShellChanged } from './shellChanged'
 export type FileAction = FileRead | FileUnchanged | FileEdited | FileWritten | Mention | Searched | Commanded | Batch
 export type Action = FileAction | Compacted | Reattached | ShellChanged | Importers | Linked | External | Outside
 
-export const emptyGraph: Graph = { seq: 0, files: {}, edges: [], decisions: [], compactions: [] }
+export const emptyGraph: Graph = { seq: 0, files: {}, edges: [], compactions: [] }
 
 export function reduce(g: Graph | undefined, a: Action, turn: number): Graph {
   const graph = g ?? emptyGraph

@@ -33,7 +33,7 @@ function pruned(g: Graph, keep: (e: Edge) => boolean): Graph {
 
 /** An edge from `from` to `to`, one per pair: a new one, or the old one made certain. */
 function linked(g: Graph, edge: Edge, turn: number): Graph {
-  const out = ghost(g, edge.to, turn), old = out.edges.find(e => e.to === edge.to && e.from === edge.from && e.kind === edge.kind)
+  const out = ghost(g, edge.to, turn), old = out.edges.find(e => e.to === edge.to && e.from === edge.from)
   if (!old) return { ...out, edges: [...out.edges, edge] }
   return old.guessed && !edge.guessed ? { ...out, edges: out.edges.map(e => (e === old ? { ...e, guessed: false } : e)) } : out
 }
@@ -46,7 +46,7 @@ type Known = { has: (path: string) => boolean; settled?: ReadonlySet<ImportTarge
  * With `isWhole` the imports are all of the file's, so an edge that none of them explains goes too.
  */
 function link(g: Graph, from: string, imports: ImportTarget[], { has, settled, canGuess, isWhole }: Known, turn: number): Graph {
-  const own = g.edges.filter(e => e.kind === 'import' && e.from === from)
+  const own = g.edges.filter(e => e.from === from)
   const [certain, guesses] = [false, true].map(guessed => new Set(own.filter(e => e.guessed === guessed).map(e => e.to))) as [Set<string>, Set<string>]
   const isDeleted = (path: string) => g.files[path]?.change === 'deleted'
   let out = g
@@ -62,9 +62,9 @@ function link(g: Graph, from: string, imports: ImportTarget[], { has, settled, c
     }
     if (to === from) continue
     kept.add(to)
-    out = linked(out, { from, to, kind: 'import', blind: false, guessed: known === undefined }, turn)
+    out = linked(out, { from, to, blind: false, guessed: known === undefined }, turn)
   }
-  return pruned(out, e => e.kind !== 'import' || e.from !== from || kept.has(e.to) || !(isWhole || imports.some(i => canMean(i, e.to))))
+  return pruned(out, e => e.from !== from || kept.has(e.to) || !(isWhole || imports.some(i => canMean(i, e.to))))
 }
 
 /** The imports a read, write or edit of `from` brought. `isAsked`: git is about to say which files there are (`linked`), so nothing is guessed: a file that isn't there would come and go. */

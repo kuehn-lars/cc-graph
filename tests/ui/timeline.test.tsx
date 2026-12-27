@@ -280,7 +280,7 @@ for (const [columns, headerRows] of [[24, 4], [40, 3], [64, 2], [100, 2]] as con
   test(`F13 the header takes ${headerRows} rows of a pane ${columns} columns wide, at live and at a long turn number, and with the graph fills the pane exactly, or the list is drawn`, async ($, on) => {
     ui(on)
     const graph = { ...graphOf([node('src/a.ts', 1)]), compactions: [{ turn: 147, trigger: 'auto' as const, tokensBefore: null, tokensAfter: null, kept: 0 }] }
-    const oldest = { turn: 147, at: 0, diff: { seq: graph.seq, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], decisionsAdded: [], compactionsAdded: [] } }
+    const oldest = { turn: 147, at: 0, diff: { seq: graph.seq, files: {}, moved: [], edgesAdded: [], edgesRemoved: [], compactionsAdded: [] } }
     const values: Record<string, unknown> = { view: 'graph', graph, turn: 160, notes: ['one'], timeline: { base: graph, snapshots: [oldest] } }
     seedState(on, values)
     await start($)
