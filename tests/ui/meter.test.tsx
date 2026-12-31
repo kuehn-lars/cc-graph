@@ -22,7 +22,7 @@ test('F03-AC12 with no measurement the meter says nothing of the window', async 
   expect(await meter(await mount($, 'terminal'))).toBe('≈0 in 0 files')
 })
 
-test('F03-AC13 with no surface and no measurement /graph answers a text starting with the meter line', async ($, on) => {
+test('F03-AC13 with no surface and no measurement /cc-graph answers a text starting with the meter line', async ($, on) => {
   ui(on, undefined, [])
   await start($)
   const out = await run($)

@@ -106,7 +106,7 @@ for (const [command, source] of [['/resume', 'resume'], ['/branch', 'fork']] as 
   test(`F17 after ${command} a graph that was scrolled follows the now node again`, { options: { importEdges: false } }, followsAfter(source))
 
 for (const args of ['', 'graph'])
-  test(`F17 /graph ${args} shows the file Claude is on in a graph that was scrolled, and it follows again`, { options: { importEdges: false } }, async ($, on) => {
+  test(`F17 /cc-graph ${args} shows the file Claude is on in a graph that was scrolled, and it follows again`, { options: { importEdges: false } }, async ($, on) => {
     const { pane, read } = await working($, on)
     await read(LOW)
     await wheel($, -300)
@@ -117,7 +117,7 @@ for (const args of ['', 'graph'])
   })
 
 // NFR-P3: a write draws the pane, also one of what is there already, and this one would do it in the first frame of the light.
-test('F17 /graph writes no row where nobody has scrolled', { options: { importEdges: false } }, async ($, on) => {
+test('F17 /cc-graph writes no row where nobody has scrolled', { options: { importEdges: false } }, async ($, on) => {
   const all = writes(on)
   await working($, on)
   await run($)
@@ -293,7 +293,7 @@ for (const [what, act, isFollowing] of [
   ['the person scrolled', ($: any) => wheel($, -300), false],
   ['the card was closed and another file clicked', async (_$: any, pane: any, read: any) => { await pane.key({ key: 'x' }); await click(pane, 'd06/f6.ts'); await read(...MORE) }, false],
   ['/clear', async ($: any, _pane: any, read: any) => { await $.classic.SessionStart({ hook_event_name: 'SessionStart', source: 'clear' }); await read(...FILES, HIGH) }, true],
-  ['/graph', ($: any) => run($), true],
+  ['/cc-graph', ($: any) => run($), true],
 ] as const)
   test(`F17 g brings a file picked in the list no longer in view after ${what}`, { options: { importEdges: false } }, async ($, on) => {
     const { pane, read } = await lowered($, on)

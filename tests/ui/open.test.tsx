@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 import { SURFACES, mount, paneProps, run, start, ui } from './kit'
 
 for (const surface of SURFACES) {
-  test(`F08-AC1 /graph opens the pane and an empty graph shows "Nothing read yet." on ${surface}`, async ($, on) => {
+  test(`F08-AC1 /cc-graph opens the pane and an empty graph shows "Nothing read yet." on ${surface}`, async ($, on) => {
     const { opened } = ui(on)
     await start($)
     const out = await run($)
@@ -13,11 +13,11 @@ for (const surface of SURFACES) {
   })
 }
 
-test('F08-R1 /graph is registered at session.start, immediate, with description and hint', async ($, on) => {
+test('F08-R1 /cc-graph is registered at session.start, immediate, with description and hint', async ($, on) => {
   const { registered } = ui(on)
   await start($)
   expect(registered).toEqual([
-    { name: 'graph', description: 'Show what Claude read, searched and changed', argumentHint: '[list|graph]', immediate: true },
+    { name: 'cc-graph', description: 'Show what Claude read, searched and changed', argumentHint: '[list|graph]', immediate: true },
   ])
 })
 

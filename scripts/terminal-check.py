@@ -142,7 +142,7 @@ def problem(t, is_beside):
     t.run(2)
     t.say('go')
     if not t.run(30, ' Done.'): return 'the files were not read'
-    t.say('/graph')
+    t.say('/cc-graph')
     if not t.run(15, HEADER): return 'the pane did not open'
     t.run(3)
     for _ in range(10):  # it follows Claude to a file further down, which can be pages from the top

@@ -1,4 +1,4 @@
-// Pure: the text `/graph` answers where nothing draws (F08-R4). Blind spots (F07) join it when they ship.
+// Pure: the text `/cc-graph` answers where nothing draws (F08-R4). Blind spots (F07) join it when they ship.
 import type { FileNode, Fill, Graph, NodeState } from '../../types'
 import { GLYPH } from './palette'
 import { meterLine } from './meter'

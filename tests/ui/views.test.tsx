@@ -17,7 +17,7 @@ test('F08-AC4 pressing l then g switches view, and the choice survives a second 
   expect(views(seen)).toEqual(['list', 'graph'])
   await start($)
   await run($)
-  // The host keeps `view`; a second session.start and a bare /graph write nothing over it.
+  // The host keeps `view`; a second session.start and a bare /cc-graph write nothing over it.
   expect(views(seen)).toEqual(['list', 'graph'])
   expect((await pane.find({ type: 'Raster' }))?.key).toBe('graph') // the terminal draws the graph now (F09)
 })
@@ -51,7 +51,7 @@ for (const surface of SURFACES.filter(s => s !== 'terminal')) {
   })
 }
 
-test('F08-R2 /graph list and /graph graph set view; any other argument leaves it', async ($, on) => {
+test('F08-R2 /cc-graph list and /cc-graph graph set view; any other argument leaves it', async ($, on) => {
   ui(on)
   const seen = writes(on)
   await start($)
@@ -62,7 +62,7 @@ test('F08-R2 /graph list and /graph graph set view; any other argument leaves it
   expect(views(seen)).toEqual(['graph', 'list'])
 })
 
-test('F08-R2 /graph list sets view even when no surface is attached, and still answers in text', async ($, on) => {
+test('F08-R2 /cc-graph list sets view even when no surface is attached, and still answers in text', async ($, on) => {
   const { opened } = ui(on, undefined, [])
   const seen = writes(on)
   await start($)

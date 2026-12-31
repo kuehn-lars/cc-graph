@@ -631,7 +631,7 @@ export const register: Register = (on, options) => {
     if ((await read($, OLD_THINKING))?.length) await update($, OLD_THINKING, () => [])
     if ((await read($, NOTES))?.includes(OLD_NOTE)) await update($, NOTES, ns => (ns ?? []).filter(n => n !== OLD_NOTE))
     await $.command.register({
-      name: 'graph', description: 'Show what Claude read, searched and changed', argumentHint: '[list|graph]', immediate: true,
+      name: 'cc-graph', description: 'Show what Claude read, searched and changed', argumentHint: '[list|graph]', immediate: true,
     })
     await refreshMemory($)
     if (blindSpots) enqueue($, () => findRoot($))
@@ -755,7 +755,7 @@ export const register: Register = (on, options) => {
     return out
   }).catch(($, e, next) => next(e))
 
-  on('command.run', { command: 'graph' }, async ($, e) => {
+  on('command.run', { command: 'cc-graph' }, async ($, e) => {
     const arg = e.args.trim()
     if (arg === 'list' || arg === 'graph') await setView($, arg) // F08-R2: also where nothing draws
     // F08-R4 / NFR-C3: where nothing draws, answer in text and open nothing.

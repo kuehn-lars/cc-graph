@@ -5,7 +5,7 @@ import { commands, engine, replay } from '../events/kit'
 import { node, run, seed, start, ui } from './kit'
 
 
-test('F08-AC8 with no surface and the graph at RS-1, /graph opens no pane and answers the counts', async ($, on) => {
+test('F08-AC8 with no surface and the graph at RS-1, /cc-graph opens no pane and answers the counts', async ($, on) => {
   const { opened } = ui(on, undefined, [])
   await replay($, on, 3)
   const out = await run($)
@@ -34,7 +34,7 @@ test('F08-R4 an empty graph says so', async ($, on) => {
   expect((await run($)).text).toBe('≈0 in 0 files · window –\nNothing read yet.')
 })
 
-test('NFR-C3 with no surface every F01 hook and /graph run without error', async ($, on) => {
+test('NFR-C3 with no surface every F01 hook and /cc-graph run without error', async ($, on) => {
   const answer = engine(on, readWhole)
   on('prompt.mention', () => ({ type: 'file' }))
   const opened: any[] = []

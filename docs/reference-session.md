@@ -101,7 +101,7 @@ Footer, newest first: `package-lock.json`, `package.json`, `src/api/users.ts`.
 ## Manual check (whole product)
 
 1. Copy `fixtures/sample-app` to a temporary folder, `git init`, commit everything, and run `claude --plugin-dir <path to this repository>` there, at least 160 columns wide.
-2. Run `/graph`, then send "Add rate limiting to the login route. Don't open other files than you need."
+2. Run `/cc-graph`, then send "Add rate limiting to the login route. Don't open other files than you need."
 3. Watch the pane while Claude works. A blind spot on `src/api/users.ts` appears soon after Claude edits `login.ts`, before the turn ends.
 4. Run `/compact`. Older reads turn hollow; the files Claude Code re-attached stay filled.
 5. Send "Add a test for the limit." The timeline now has two turns.

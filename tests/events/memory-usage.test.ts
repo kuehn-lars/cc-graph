@@ -34,7 +34,7 @@ function setup($: any, on: any, usage: unknown) {
     if (answer.usage === 'throw') throw new Error('no usage')
     return { value: answer.usage }
   })
-  on('command.register', () => ({ value: { command: 'graph' } }))
+  on('command.register', () => ({ value: { command: 'cc-graph' } }))
   on('session.measure', () => (beneath.measure++, measured))
   on('classic.InstructionsLoaded', () => ({ stopReason: 'unknown to every hook' }))
   on('prompt.attachment', () => attached)
