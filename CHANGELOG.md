@@ -5,6 +5,7 @@ Versions follow semver. Each release names the Claude Code versions it was teste
 ## Unreleased
 
 - F08 the command that opens the pane is now `/cc-graph`, also with `list` and `graph` behind it. `/graph` is gone.
+- F19 the README says which languages have import lines and blind spots: TypeScript, JavaScript and Python. A check fails when that list and the code differ (F19-AC1).
 
 ## 0.5.0 (2026-12-31)
 

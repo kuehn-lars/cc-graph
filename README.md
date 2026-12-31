@@ -26,6 +26,8 @@
 
 <samp>**Supported versions:** Needs Claude Code v2.1.352 or later. Every change is tested on that version and on the newest one. An older Claude Code isn't supported: run `claude update` first.</samp>
 
+<samp>**Supported languages:** Import lines and blind spots (files that import a change and were never opened) work in TypeScript, JavaScript and Python. [More are planned](ROADMAP.md#next). Everything else, such as what Claude read and changed, works in every language. C# and Swift can't have import lines, because their imports never name a file.</samp>
+
 <br>
 <img src=".github/assets/h-the-pane.svg" alt="the pane" width="100%">
 

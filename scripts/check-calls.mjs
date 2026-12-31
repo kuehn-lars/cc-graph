@@ -7,6 +7,7 @@ import { callSites } from './call-sites.mjs'
 import { copies, helperCopies } from './copies.mjs'
 import { fullBreakdowns } from './full-breakdown.mjs'
 import { upward, wiringMath } from './layers.mjs'
+import { languages } from './languages.mjs'
 import { leftovers } from './leftovers.mjs'
 import { oldestFiles, oldestVersion } from './oldest.mjs'
 import { ownAnswers } from './own-answers.mjs'
@@ -98,6 +99,7 @@ if (existsSync(glossary)) {
 }
 
 for (const p of oldestVersion(Object.fromEntries(oldestFiles.map(f => [f, readFileSync(join(root, f), 'utf8')])))) problems.push(`NFR-C1: ${p}`)
+for (const p of languages(readFileSync(join(root, 'README.md'), 'utf8'), readFileSync(join(root, 'hooks/parse/imports.ts'), 'utf8'))) problems.push(`F19-AC1: ${p}`)
 
 for (const p of problems) console.error(p)
 console.log(`check-calls: ${problems.length} problem${problems.length === 1 ? '' : 's'}`)
