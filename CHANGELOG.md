@@ -2,6 +2,11 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
+## Unreleased
+
+- F08 the command that opens the pane is now `/cc-graph`, also with `list` and `graph` behind it. `/graph` is gone.
+- F19 the README says which languages have import lines and blind spots: TypeScript, JavaScript and Python. A check fails when that list and the code differ (F19-AC1).
+
 ## 0.5.0 (2026-12-31)
 
 **Needs Claude Code 2.1.352 or later.** What happened, and can I click it: step back through the conversation turn by turn (F13), point at a file to light up its imports and click it to open its card, in the fullscreen terminal and in the desktop app (F10), see the graph in the desktop app as pictures (F10), and scroll a graph that is higher than the pane (F17). The pane has a new look and opens with the graph, and imports lead to the file they name (F06, F08, F09). Claude's thinking is gone, and with it the `captureThinking` setting (F05). Tested on Claude Code 2.1.352 and 2.1.358.

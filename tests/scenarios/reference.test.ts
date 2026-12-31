@@ -18,13 +18,13 @@ test('RS-1 after step 3, routes/index.ts is partial, login.ts is read with 2 hit
   })
 })
 
-// The three recorded processes each start a session: the /graph registration must go through every time.
+// The three recorded processes each start a session: the /cc-graph registration must go through every time.
 test('RS-4 after the compaction and the five re-attachments, two files are compacted, the five are read, one CompactMark', async ($, on) => {
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   const registered: string[] = []
   on('command.register', (_$, e, next) => (registered.push(e.name), next(e)))
   await replay($, on, 9, true)
-  expect(registered).toEqual(['graph', 'graph', 'graph'])
+  expect(registered).toEqual(['cc-graph', 'cc-graph', 'cc-graph'])
   const graph = (await graphOf())!
   const files = (paths: string[]) => paths.map(p => graph.files[p]?.state)
   expect(files(['src/routes/index.ts', 'src/auth/password.ts'])).toEqual(['compacted', 'compacted'])

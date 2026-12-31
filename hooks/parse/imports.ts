@@ -3,6 +3,8 @@ import { isAbs, normalize } from './path'
 
 // Pure: F06. The imports of a text Claude's own tool result carried, one entry per language (F06 Implementation decisions).
 type Language = {
+  /** What the README calls it: `scripts/languages.mjs` compares the two (F19-AC1). */
+  names: string[]
   extensions: string[]
   /** Every module specifier the text names, in order, bare ones included. */
   specifiers: (text: string) => string[]
@@ -81,6 +83,7 @@ function moduleFiles(name: string, ts: boolean): string[] {
 }
 
 const typescript: Language = {
+  names: ['TypeScript', 'JavaScript'],
   extensions: CODE,
   specifiers: text => [...text.matchAll(TS_TOKENS)].flatMap(m => m[2] ?? m[4] ?? m[6] ?? []).filter(s => !s.includes('${')),
   targetFor(spec, from) {
@@ -108,6 +111,7 @@ const pyNames = (list: string) =>
   list.replace(/#[^\n]*/g, '').split(',').flatMap(i => /^\s*([A-Za-z_][\w.]*)/.exec(i)?.[1] ?? [])
 
 const python: Language = {
+  names: ['Python'],
   extensions: ['.py'],
   // `from . import x` names the module `.x`. `from .a import x` names `.a`, and `.a:x`: x may be a module in the package a.
   specifiers: text => [...text.matchAll(PY_TOKENS)].flatMap(m => {

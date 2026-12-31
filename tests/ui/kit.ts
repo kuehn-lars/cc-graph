@@ -39,11 +39,11 @@ export const pageKey = ($: any, way: 1 | -1, bodyRows = 34) => wheel($, way * bo
 /** The rows of a pane whose graph has `rasterRows` of them: less the header's two, the meter and the now line, and the two legend lines from 14 rows on. */
 export const paneFor = (rasterRows: number) => rasterRows + 4 + (rasterRows >= 14 ? 2 : 0)
 
-/** The person typing `/graph` (or `/graph <args>`) in the composer of a 160-column fullscreen terminal. */
+/** The person typing `/cc-graph` (or `/cc-graph <args>`) in the composer of a 160-column fullscreen terminal. */
 export const run = ($: any, args = '') =>
-  $.command.run({ command: 'graph', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
+  $.command.run({ command: 'cc-graph', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })
 
-/** The bottom hooks for `/graph`: `ui.open` answers `placed` and records its calls, `ui.toast` records its text, `command.register` records the command. Until a test or a press picks a view it is the `list`, as most tests read rows; with `view` null it is what a new session has. */
+/** The bottom hooks for `/cc-graph`: `ui.open` answers `placed` and records its calls, `ui.toast` records its text, `command.register` records the command. Until a test or a press picks a view it is the `list`, as most tests read rows; with `view` null it is what a new session has. */
 export function ui(on: On, placed: { isPlaced: true } | { isPlaced: false; reason: string } = { isPlaced: true }, surfaces: readonly RenderSurface[] = ['terminal'], view: 'list' | null = 'list') {
   const opened: any[] = []
   const toasts: string[] = []

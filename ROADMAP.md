@@ -11,6 +11,8 @@ Each release answers one more question about what Claude is doing. There are no 
 - [ ] Every [requirement](docs/non-functional-requirements.md) checked once more
 - [ ] CC Graph in [Anthropic's plugin directory](https://claude.ai/directory), where people find it without knowing this repository
 
+**v1.1: More languages.** Import lines, and the files that import a change and were never opened, also in Vue, Svelte, Java, Kotlin, C, C++, Rust and Go ([#81](https://github.com/kuehn-lars/cc-graph/issues/81)). Today they work in TypeScript, JavaScript and Python.
+
 ## Shipped
 
 | Release | The question it answers | How |
@@ -27,6 +29,5 @@ The details are in the [changelog](CHANGELOG.md).
 
 - Only the files of the subagent you are looking at
 - A sharper graph in terminals that can show images
-- Imports for more languages than TypeScript, JavaScript and Python
 
 Not planned: code intelligence, network access, exact token counts, history across conversations, and anything that changes what Claude sees, such as a tool to log its decisions.

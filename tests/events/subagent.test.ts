@@ -18,8 +18,8 @@ const AGENT = rg.input.agentId as string
 /** The mod, started in the recorded cwd, with the kit's bottom hooks; `call` raises a recorded row and the bottom hook answers its result. */
 async function session($: any, on: any) {
   const answer = engine(on, { tool: '', tool_use_id: '', input: {}, result: null })
-  on('session.surfaces', () => ({ value: [] })) // no surface: /graph answers its text
-  on('command.register', () => ({ value: { command: 'graph' } }))
+  on('session.surfaces', () => ({ value: [] })) // no surface: /cc-graph answers its text
+  on('command.register', () => ({ value: { command: 'cc-graph' } }))
   on('prompt.mention', () => ({ type: 'file' })) // DERIVED: no recording, the type
   await $.session.start({ cwd, surface: null, isInteractive: false })
   const call = async (row: any, input: object = {}) => {
@@ -28,7 +28,7 @@ async function session($: any, on: any) {
     expect(out).toEqual(answer)
     return out
   }
-  const meter = async () => (await $.command.run({ command: 'graph', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })).text.split('\n')[0]
+  const meter = async () => (await $.command.run({ command: 'cc-graph', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } })).text.split('\n')[0]
   return { call, meter }
 }
 
@@ -87,7 +87,7 @@ test('F15-AC7 a compacted main-loop node read by a subagent stays compacted with
   const compacted = { path: 'src/auth/login.ts', state: 'compacted', change: null, reason: null, tokens: 300, seen: '49 lines', hits: 0, added: 0, removed: 0,
     line: null, readId: 'toolu_main', agents: [], mainLoop: true, firstTurn: 0, lastTurn: 0, touched: 1 } satisfies FileNode
   seedGraph(on, { seq: 1, files: { [compacted.path]: compacted }, edges: [], compactions: [] })
-  // The meter sums in-context nodes only (F03-R5), so a node that stays compacted leaves it unchanged; no /graph call here, it would consume the seed.
+  // The meter sums in-context nodes only (F03-R5), so a node that stays compacted leaves it unchanged; no /cc-graph call here, it would consume the seed.
   const { call } = await session($, on)
   await call(agentReadLogin)
   expect(await nodeOf('src/auth/login.ts')).toMatchObject({ state: 'compacted', readId: 'toolu_main', tokens: 300, seen: '49 lines', agents: [AGENT], mainLoop: true })

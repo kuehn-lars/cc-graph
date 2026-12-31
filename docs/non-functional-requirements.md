@@ -51,7 +51,7 @@ CC Graph sees the most sensitive things in a session: file contents in tool resu
 | --- | --- | --- | --- |
 | NFR-C1 | Works on Claude Code v2.1.352 or later. CI runs that oldest version and the newest, and both must pass | CI matrix; `check-calls.mjs`: every place names the version of the manifest (F18-AC1) | v0.1 |
 | NFR-C2 | Draws the graph where the surface's element table has `Raster` (terminal) or `Svg` (desktop), and the list everywhere else. Surfaces that draw no mod output today (the VS Code chat panel, remote surfaces) still run every hook without error | UI tests looping over `terminal`, `desktop`, `vscode`, `mobile` | v0.1 |
-| NFR-C3 | In sessions where nothing draws (`claude -p`, the Agent SDK), hooks run without error and `/graph` answers with a short text summary instead of a pane | Event test with no surface attached | v0.1 |
+| NFR-C3 | In sessions where nothing draws (`claude -p`, the Agent SDK), hooks run without error and `/cc-graph` answers with a short text summary instead of a pane | Event test with no surface attached | v0.1 |
 | NFR-C4 | Paths behave the same on macOS, Linux and Windows (I4) | Unit tests over path fixtures from each platform | v0.1 |
 | NFR-C5 | In a real terminal the graph is on the screen when it opens, under the pointer and after the pointer has left, above the prompt (100 × 44, and in a low window of 100 × 34) and beside the conversation (160 × 45). Above the prompt it has more rows than the pane, and the wheel shows each file (F17) | `terminal-check.py`, on the versions of NFR-C1 | v0.5 |
 
