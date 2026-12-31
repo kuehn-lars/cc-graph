@@ -2,7 +2,9 @@
 
 Versions follow semver. Each release names the Claude Code versions it was tested on.
 
-## Unreleased
+## 0.5.0 (2026-12-31)
+
+**Needs Claude Code 2.1.352 or later.** What happened, and can I click it: step back through the conversation turn by turn (F13), point at a file to light up its imports and click it to open its card, in the fullscreen terminal and in the desktop app (F10), see the graph in the desktop app as pictures (F10), and scroll a graph that is higher than the pane (F17). The pane has a new look and opens with the graph, and imports lead to the file they name (F06, F08, F09). Claude's thinking is gone, and with it the `captureThinking` setting (F05). Tested on Claude Code 2.1.352 and 2.1.358.
 
 - F05 F14 Claude's thinking is gone from the list and the card, and with it the setting "Keep thinking excerpts" (`captureThinking`) and the footer note about `showThinkingSummaries`. Claude Code streams thinking text only with that setting on, which it isn't by default, so most people saw an empty section. CC Graph no longer hooks `turn.step` and keeps nothing Claude thinks; what 0.4.0 kept goes with the update, also in a conversation that is open. To learn why Claude touched a file, press `w` on its card.
 - F17 in a terminal pane too low for all files the graph scrolls instead of leaving files out: with the mouse wheel, Page Up and Page Down, also after a click on the graph. The header and the now line stay, and the last row says how much is above and below: "↑ 16 · ↓ 31 rows". Hover, click, card and light work on the part that is shown, also on a file cut by its edge. Where all files fit nothing changes, and a graph of many folders is drawn faster (F17-AC1 to AC5, AC7, AC12, AC13).
